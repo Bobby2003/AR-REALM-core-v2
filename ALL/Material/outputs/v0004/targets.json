@@ -1,0 +1,169 @@
+{
+  "version": 4,
+  "targets": [
+    {
+      "segment_key": "floor",
+      "segment_type": "floor",
+      "segment_id": null,
+      "display_name": "地面",
+      "current_material": "default_floor",
+      "available_materials": [
+        "default_floor",
+        "3/3_albedo.jpg"
+      ],
+      "model_url": null,
+      "bbox": [
+        [
+          -2.724098861217499,
+          -1.2852440476417542,
+          -3.7581024169921875
+        ],
+        [
+          1.132062777876854,
+          -0.9693898782134056,
+          -1.4399999380111694
+        ]
+      ],
+      "area": 2.202322667311607,
+      "source_module": "Material",
+      "model_path": "Material/outputs/v0004/segments/floor.glb"
+    },
+    {
+      "segment_key": "ceiling",
+      "segment_type": "ceiling",
+      "segment_id": null,
+      "display_name": "天花板",
+      "current_material": "default_ceiling",
+      "available_materials": [
+        "default_ceiling",
+        "3/3_albedo.jpg"
+      ],
+      "model_url": null,
+      "bbox": [
+        [
+          -2.640357092022896,
+          1.7135950281105345,
+          -5.8835755586624146
+        ],
+        [
+          1.0608029771055407,
+          2.011575937271118,
+          -1.9105937033891678
+        ]
+      ],
+      "area": 1.5880922187256705,
+      "source_module": "Material",
+      "model_path": "Material/outputs/v0004/segments/ceiling.glb"
+    },
+    {
+      "segment_key": "others",
+      "segment_type": "others",
+      "segment_id": null,
+      "display_name": "其他",
+      "current_material": "default_others",
+      "available_materials": [
+        "default_others",
+        "1/1_albedo.jpg",
+        "2/2_albedo.jpg",
+        "3/3_albedo.jpg"
+      ],
+      "model_url": null,
+      "bbox": [
+        [
+          -3.3149999380111694,
+          -1.2932811379432678,
+          -5.8835755586624146
+        ],
+        [
+          1.3193528056144714,
+          2.0357013940811157,
+          -0.2154383995316177
+        ]
+      ],
+      "area": 55.88747686990907,
+      "source_module": "Material",
+      "model_path": "Material/outputs/v0004/segments/others.glb"
+    },
+    {
+      "segment_key": "walls/wall_0",
+      "segment_type": "walls",
+      "segment_id": "wall_0",
+      "display_name": "墙面 1",
+      "current_material": "default_wall",
+      "available_materials": [
+        "default_wall",
+        "2/2_albedo.jpg"
+      ],
+      "model_url": null,
+      "bbox": [
+        [
+          -0.8199999928474426,
+          -0.0800771184382608,
+          -3.448710858821869
+        ],
+        [
+          0.8556594741481245,
+          1.7708464562892914,
+          -2.946774259209633
+        ]
+      ],
+      "area": 3.1855300163860147,
+      "source_module": "Material",
+      "model_path": "Material/outputs/v0004/segments/walls_wall_0.glb"
+    },
+    {
+      "segment_key": "walls/wall_1",
+      "segment_type": "walls",
+      "segment_id": "wall_1",
+      "display_name": "墙面 2",
+      "current_material": "default_wall",
+      "available_materials": [
+        "default_wall",
+        "2/2_albedo.jpg"
+      ],
+      "model_url": null,
+      "bbox": [
+        [
+          0.8261969096267975,
+          -1.0426479429006577,
+          -3.1195669174194336
+        ],
+        [
+          1.2350000143051147,
+          1.8707683021678547,
+          -2.0773814908449686
+        ]
+      ],
+      "area": 3.3543478042048753,
+      "source_module": "Material",
+      "model_path": "Material/outputs/v0004/segments/walls_wall_1.glb"
+    },
+    {
+      "segment_key": "doors/door_0",
+      "segment_type": "doors",
+      "segment_id": "door_0",
+      "display_name": "门 1",
+      "current_material": "default_door",
+      "available_materials": [
+        "default_door",
+        "1/1_albedo.jpg"
+      ],
+      "model_url": null,
+      "bbox": [
+        [
+          1.1058632866815397,
+          -0.8340346401859315,
+          -2.257566675375323
+        ],
+        [
+          1.1718598302168661,
+          1.3701951113361606,
+          -1.660103399215159
+        ]
+      ],
+      "area": 0.8759606067851347,
+      "source_module": "Material",
+      "model_path": "Material/outputs/v0004/segments/doors_door_0.glb"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "tris": 170945,
+  "area_med": 0.000135955636656009,
+  "roughness": 0.84404,
+  "combo": "G4+G6+G7",
+  "ok": true,
+  "frames": 120,
+  "t_pre_ms": 0.0,
+  "t_integ_s": 0.73,
+  "t_mc_s": 0.03,
+  "t_mesh_ms": 148.3,
+  "t_calc_s": 2.18,
+  "params": {}
+}

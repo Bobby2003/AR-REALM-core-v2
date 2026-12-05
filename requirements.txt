@@ -1,0 +1,19 @@
+# 推断自 Graduation-Project/ALL 产品 import（源产品树无独立 requirements.txt）
+# 请按本机环境验证；Open3D CUDA 轮子勿被 pip 普通包覆盖。
+
+# Web
+Django>=4.2,<5
+daphne>=4.0
+channels>=4.0
+pymysql>=1.1
+
+# Vision / reconstruction
+numpy>=1.24
+opencv-python>=4.8
+open3d>=0.17
+scipy>=1.10
+trimesh>=4.0
+Pillow>=10.0
+
+# Optional IMU serial tools (Pointcloud2mesh/examples, imu)
+pyserial>=3.5

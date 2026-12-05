@@ -1,0 +1,24 @@
+{
+  "tris": 215089,
+  "verts": 119947,
+  "area_med": 0.00013517893726180496,
+  "roughness": 0.87263,
+  "bbox": {
+    "x": 4.14,
+    "y": 3.12,
+    "z": 3.94
+  },
+  "combo": "G2+G6",
+  "labels": [
+    "G2",
+    "G6"
+  ],
+  "frames": 120,
+  "ok": true,
+  "t_pre_ms": 9696.9,
+  "t_integ_s": 0.79,
+  "t_mc_s": 0.04,
+  "t_mesh_ms": 84.0,
+  "t_render_ms": 615.4,
+  "t_total_s": 8322.81
+}

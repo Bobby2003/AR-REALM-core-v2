@@ -1,0 +1,8 @@
+{
+  "frames": 150,
+  "verts": 358974,
+  "tris": 1877195,
+  "stride": 3,
+  "voxel": 0.02,
+  "diff_thresh": 0.05
+}

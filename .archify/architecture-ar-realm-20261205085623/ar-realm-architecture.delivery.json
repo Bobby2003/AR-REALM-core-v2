@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "e9e66dfc-709a-48eb-8775-2fa0d49dabed",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "C:\\Users\\Bobby2003\\Desktop\\杂项文件夹\\end\\AR-REALM-core-v2 - 副本 - 副本\\.archify\\architecture-ar-realm-20261205085623\\candidate.json",
+  "output": "C:\\Users\\Bobby2003\\Desktop\\杂项文件夹\\end\\AR-REALM-core-v2 - 副本 - 副本\\.archify\\architecture-ar-realm-20261205085623\\ar-realm-architecture.html",
+  "specification": {
+    "sha256": "95d0aaa3771d07e80e79018122997afbe36f51fdaea60afa4b0f3e47916b6429",
+    "bytes": 4978
+  },
+  "artifact": {
+    "sha256": "ca3438418dd3f3d79a2e09e01a54faf71bcec9910256aab8dc3d9a30f8834830",
+    "bytes": 944422
+  }
+}

@@ -1,0 +1,694 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DESKTOP REALM | AR REALM</title>
+    <link href="https://fonts.googleapis.com/css2?family=Syncopate:wght@400;700&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/control-modes.css' %}?v=20260518a">
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+    <script type="module">
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        window.__RealmGLTFLoader = GLTFLoader;
+    </script>
+    <style>
+        :root {
+            --neon: #00f2ff;
+            --purple: #bc00ff;
+            --green: #00ff88;
+            --red: #ff3e3e;
+            --bg: #050608;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body {
+            background: var(--bg);
+            color: #fff;
+            font-family: 'Rajdhani', sans-serif;
+            overflow: hidden;
+            width: 100%;
+            height: 100%;
+        }
+        #realm-canvas-root {
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+        }
+        #realm-canvas-root canvas {
+            display: block;
+            outline: none;
+        }
+        .realm-viewport {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+            overflow: hidden;
+        }
+        /* 立体分屏外框：始终铺满 viewport（桌面 / AR / VR 全屏） */
+        .realm-stereo-frame {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            box-sizing: border-box;
+        }
+        .realm-stereo-frame #realm-canvas-root {
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            width: 100%;
+            height: 100%;
+        }
+        .realm-stereo-eye {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 50%;
+            z-index: 6;
+            overflow: hidden;
+            pointer-events: none;
+            box-sizing: border-box;
+        }
+        .realm-stereo-eye--left {
+            left: 0;
+            border-right: 1px solid rgba(0, 242, 255, 0.2);
+        }
+        .realm-stereo-eye--right {
+            right: 0;
+            border-left: 1px solid rgba(0, 242, 255, 0.2);
+        }
+        .realm-stereo-cursor-host {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            overflow: hidden;
+        }
+        .world-grid { display: none; }
+        .crosshair {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 28px;
+            height: 28px;
+            transform: translate(-50%, -50%);
+            border: 1px solid rgba(0, 242, 255, 0.45);
+            border-radius: 50%;
+            z-index: 15;
+            pointer-events: none;
+        }
+        .crosshair::before,
+        .crosshair::after {
+            content: '';
+            position: absolute;
+            background: var(--neon);
+        }
+        .crosshair::before {
+            width: 2px;
+            height: 8px;
+            left: 50%;
+            top: -12px;
+            transform: translateX(-50%);
+        }
+        .crosshair::after {
+            width: 8px;
+            height: 2px;
+            left: -12px;
+            top: 50%;
+            transform: translateY(-50%);
+            box-shadow: 44px 0 0 var(--neon);
+        }
+        .hud-top {
+            top: 16px;
+            left: 24px;
+            right: 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .hud-top > * { pointer-events: auto; }
+        .realm-title {
+            font-family: 'Syncopate', sans-serif;
+            color: var(--neon);
+            letter-spacing: 3px;
+            font-size: 16px;
+        }
+        .hud-top-right {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .mode-indicator {
+            border: 1px solid var(--purple);
+            color: var(--purple);
+            padding: 6px 14px;
+            font-family: 'Syncopate', sans-serif;
+            font-size: 10px;
+            letter-spacing: 2px;
+            background: rgba(188, 0, 255, 0.08);
+        }
+        .link-exit {
+            font-family: 'Syncopate', sans-serif;
+            font-size: 10px;
+            color: #888;
+            text-decoration: none;
+            letter-spacing: 2px;
+            border: 1px solid #444;
+            padding: 6px 12px;
+        }
+        .link-exit:hover { color: var(--neon); border-color: var(--neon); }
+        .realm-3d-hud {
+            position: absolute;
+            top: 72px;
+            left: 24px;
+            z-index: 35;
+            padding: 12px 16px;
+            background: rgba(5, 8, 12, 0.82);
+            border: 1px solid rgba(0, 242, 255, 0.22);
+            backdrop-filter: blur(8px);
+            font-family: 'Syncopate', sans-serif;
+            font-size: 9px;
+            letter-spacing: 2px;
+            color: rgba(255,255,255,0.75);
+            line-height: 1.8;
+            pointer-events: none;
+        }
+        .realm-3d-hud span { color: var(--neon); }
+        #realm-debug-hud {
+            display: none;
+            position: absolute;
+            top: 200px;
+            left: 24px;
+            z-index: 36;
+            padding: 8px 12px;
+            background: rgba(0, 0, 0, 0.78);
+            border: 1px solid rgba(0, 255, 136, 0.35);
+            font-family: 'Rajdhani', monospace;
+            font-size: 11px;
+            color: #9fdfb0;
+            pointer-events: none;
+            max-width: min(520px, 92vw);
+            white-space: pre-wrap;
+            line-height: 1.45;
+        }
+        #realm-debug-hud.visible { display: block; }
+        .hud-left {
+            position: absolute;
+            left: 24px;
+            bottom: 200px;
+            width: 260px;
+            padding: 16px;
+            background: rgba(5, 8, 12, 0.78);
+            border: 1px solid rgba(0, 242, 255, 0.22);
+            backdrop-filter: blur(8px);
+            z-index: 35;
+        }
+        .player-name {
+            font-family: 'Syncopate', sans-serif;
+            color: var(--neon);
+            font-size: 12px;
+            letter-spacing: 2px;
+            margin-bottom: 10px;
+        }
+        .bar {
+            height: 6px;
+            background: rgba(255,255,255,0.08);
+            margin-bottom: 8px;
+            overflow: hidden;
+        }
+        .bar span { display: block; height: 100%; }
+        .hp span { width: 86%; background: var(--green); }
+        .energy span { width: 64%; background: var(--purple); }
+        .hud-right {
+            position: absolute;
+            right: 24px;
+            top: 100px;
+            width: 280px;
+            padding: 16px;
+            background: rgba(5, 8, 12, 0.78);
+            border: 1px solid rgba(188, 0, 255, 0.22);
+            backdrop-filter: blur(8px);
+            z-index: 35;
+        }
+        .panel-title {
+            font-family: 'Syncopate', sans-serif;
+            color: var(--purple);
+            font-size: 11px;
+            letter-spacing: 3px;
+            margin-bottom: 12px;
+        }
+        .mission-item {
+            font-size: 13px;
+            color: #aaa;
+            margin-bottom: 8px;
+        }
+        .realm-dock {
+            position: absolute;
+            left: 50%;
+            bottom: 22px;
+            transform: translateX(-50%);
+            z-index: 45;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            align-items: center;
+            max-width: 98vw;
+            pointer-events: auto;
+        }
+        .dock-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            justify-content: center;
+            padding: 10px 14px;
+            background: rgba(5, 8, 14, 0.82);
+            border: 1px solid rgba(0, 242, 255, 0.2);
+            backdrop-filter: blur(12px);
+            box-shadow: 0 0 24px rgba(0, 242, 255, 0.08);
+        }
+        .more-protocols.collapsed {
+            display: none;
+        }
+        .material-btn,
+        .dock-more-btn,
+        .dock-save-btn,
+        .dock-link {
+            padding: 8px 14px;
+            border: 1px solid rgba(0, 242, 255, 0.25);
+            background: rgba(0, 242, 255, 0.04);
+            color: #9eefff;
+            font-family: 'Syncopate', sans-serif;
+            font-size: 10px;
+            letter-spacing: 1px;
+            text-decoration: none;
+            cursor: pointer;
+            transition: 0.25s ease;
+        }
+        .material-btn:hover,
+        .dock-more-btn:hover,
+        .dock-save-btn:hover,
+        .dock-link:hover {
+            border-color: #00f2ff;
+            color: #fff;
+            box-shadow: 0 0 14px rgba(0, 242, 255, 0.35);
+        }
+        .material-btn.active {
+            background: rgba(0, 242, 255, 0.18);
+            border-color: #00f2ff;
+            color: #fff;
+            box-shadow: 0 0 18px rgba(0, 242, 255, 0.45);
+        }
+        .center-pipeline-btn {
+            cursor: pointer;
+            width: 100%;
+            padding: 7px 10px;
+            font-family: 'Syncopate', sans-serif;
+            font-size: 9px;
+            letter-spacing: 0.6px;
+            line-height: 1.35;
+            text-align: center;
+            border: 1px solid transparent;
+            transition: 0.2s ease;
+        }
+        .center-pipeline-btn--start {
+            background: #002a33;
+            color: #00f2ff;
+            border-color: #00f2ff;
+        }
+        .center-pipeline-btn--fix {
+            background: #1a1028;
+            color: #d8a8ff;
+            border-color: rgba(188, 0, 255, 0.55);
+        }
+        .center-pipeline-btn--clear {
+            background: #220011;
+            color: #ff88aa;
+            border-color: #ff88aa;
+        }
+        .center-pipeline-btn:hover {
+            filter: brightness(1.12);
+        }
+        .dock-save-btn {
+            border-color: rgba(0, 255, 136, 0.4);
+            color: #00ff88;
+        }
+        .dock-save-btn:hover {
+            border-color: #00ff88;
+            box-shadow: 0 0 14px rgba(0, 255, 136, 0.35);
+        }
+        .dock-link {
+            color: #666;
+        }
+        .dock-link:hover {
+            color: #00f2ff;
+        }
+        .control-help {
+            position: absolute;
+            left: 50%;
+            bottom: 128px;
+            transform: translateX(-50%);
+            color: rgba(255,255,255,0.45);
+            font-size: 12px;
+            letter-spacing: 1px;
+            text-align: center;
+            z-index: 35;
+            pointer-events: none;
+        }
+        /* 沉浸模式兜底（与 control-modes.css 双保险） */
+        body.ar-immersive-3d.realm-mode-gesture .realm-ui-chrome:not(.realm-immersive-keep),
+        body.ar-immersive-3d.realm-mode-vr .realm-ui-chrome:not(.realm-immersive-keep) {
+            display: none !important;
+        }
+        #realm-ar-gesture-status {
+            font-family: Rajdhani, sans-serif;
+            font-size: 14px;
+            color: rgba(0, 242, 255, 0.85);
+            max-width: 280px;
+            text-align: center;
+            line-height: 1.4;
+        }
+    </style>
+</head>
+<body class="ar-immersive-3d" data-ar-audio-bgm-gain="0.28">
+    <form style="display:none;" id="realm-csrf-form">{% csrf_token %}</form>
+    <script type="application/json" id="realm-private-json">{{ private_realm_json }}</script>
+    <script type="application/json" id="realm-bootstrap-config">
+    {
+        "debugAllowed": {% if debug_allowed %}true{% else %}false{% endif %},
+        "user": {
+            "username": "{{ user.username|escapejs }}",
+            "title": "{{ profile.display_title|escapejs }}"
+        },
+        "urls": {
+            "saveRealm": "{% url 'realm_save_api' %}",
+            "progressEvent": "{% url 'progress_event_api' %}",
+            "centerStart": "{% url 'center_start_api' %}",
+            "centerStartImu": "{% url 'center_start_imu_api' %}",
+            "centerStopImu": "{% url 'center_stop_imu_api' %}",
+            "centerStop": "{% url 'center_stop_api' %}",
+            "centerClearMaterial": "{% url 'center_clear_material_api' %}",
+            "centerStatus": "{% url 'center_status_api' %}",
+            "centerResume": "{% url 'center_resume_api' %}",
+            "centerLatestMesh": "{% url 'center_latest_mesh_api' %}",
+            "centerPoseLatest": "{% url 'center_pose_latest_api' %}",
+            "centerMaterialTargets": "{% url 'center_material_targets_api' %}",
+            "centerMaterialLibrary": "{% url 'center_material_library_api' %}",
+            "centerMaterialStatus": "{% url 'center_material_status_api' %}",
+            "centerMaterialSceneLatest": "{% url 'center_material_scene_latest_api' %}",
+            "centerMaterialChange": "{% url 'center_material_change_api' %}",
+            "centerMaterialSceneGlb": "{% url 'center_material_scene_glb' %}"
+        }
+    }
+    </script>
+    <script>
+        (function () {
+            var el = document.getElementById('realm-private-json');
+            var realm = {};
+            try { realm = JSON.parse(el.textContent); } catch (e) {}
+            var cfgEl = document.getElementById('realm-bootstrap-config');
+            var cfg = {};
+            try { cfg = JSON.parse(cfgEl.textContent); } catch (e2) {}
+            var realmRoomHeightM = 6;
+            var realmMeshBaseHeightM = 1.65;
+            var realmEyeHeightM = 1.7;
+            window.REALM_BOOTSTRAP = {
+                mode: "realm",
+                debugAllowed: !!cfg.debugAllowed,
+                roomHeightM: realmRoomHeightM,
+                eyeHeightM: realmEyeHeightM,
+                user: cfg.user || {},
+                realm: realm,
+                meshPlacement: { floorY: realmMeshBaseHeightM, useMetricScale: true, lockSamples: 3 },
+                imuRecenter: {
+                    peaceHoldMs: 2000,
+                    cameraPosition: [0, realmEyeHeightM, 4.2],
+                    cameraRotation: [0, 0, 0],
+                },
+                urls: cfg.urls || {}
+            };
+            window.readRealmEyeHeightM = function () {
+                var b = window.REALM_BOOTSTRAP || {};
+                var h = b.eyeHeightM;
+                if (typeof h === 'number' && Number.isFinite(h)) return h;
+                return 1.7;
+            };
+            window.readRealmMeshBaseHeightM = function () {
+                var b = window.REALM_BOOTSTRAP || {};
+                var mp = b.meshPlacement;
+                if (mp && typeof mp.floorY === 'number' && Number.isFinite(mp.floorY)) return mp.floorY;
+                return 1.65;
+            };
+            window.readRealmRoomHeightM = function () {
+                var b = window.REALM_BOOTSTRAP || {};
+                var h = b.roomHeightM;
+                if (typeof h === 'number' && Number.isFinite(h)) return h;
+                return 6;
+            };
+        })();
+    </script>
+
+    <div class="realm-viewport">
+        <div id="realm-stereo-frame" class="realm-stereo-frame">
+            <div id="realm-canvas-root" aria-label="Desktop Realm 3D viewport"></div>
+            <div class="realm-stereo-eye realm-stereo-eye--left" aria-hidden="true">
+                <div id="realm-cursor-host-left" class="realm-stereo-cursor-host"></div>
+            </div>
+            <div class="realm-stereo-eye realm-stereo-eye--right" aria-hidden="true">
+                <div id="realm-cursor-host-right" class="realm-stereo-cursor-host"></div>
+            </div>
+        </div>
+
+        <div class="realm-immersive-bar realm-immersive-keep" role="navigation" aria-label="沉浸模式切换">
+            <div class="control-mode-switcher">
+                <button type="button" class="mode-btn" data-mode="desktop" title="桌面 · WASD 移动">⌨ 桌面</button>
+                <button type="button" class="mode-btn" data-mode="gesture" title="AR 手势">🖐 AR</button>
+                <button type="button" class="mode-btn" data-mode="vr" title="VR 演示">🥽 VR</button>
+            </div>
+            <button type="button" id="realm-vr-menu-btn" title="打开管理菜单">☰ 菜单</button>
+            <span id="realm-ar-gesture-status" aria-live="polite"></span>
+        </div>
+
+        <div class="hud-top realm-ui-chrome">
+            <div class="realm-title">AR REALM // DESKTOP REALM</div>
+            <div class="hud-top-right">
+                <div class="control-mode-switcher">
+                    <button type="button" class="mode-btn" data-mode="desktop" title="DESKTOP REALM · 桌面位面">⌨ 桌面</button>
+                    <button type="button" class="mode-btn" data-mode="gesture" title="REALITY OVERRIDE · 现实覆写">🖐 AR</button>
+                    <button type="button" class="mode-btn" data-mode="vr" title="VR LINK · 神经接入">🥽 VR</button>
+                </div>
+                <div class="mode-indicator" id="mode-indicator">CONTROL: DESKTOP REALM</div>
+                <a href="{% url 'dashboard' %}" class="link-exit">◄ 返回终端</a>
+            </div>
+        </div>
+
+        <div class="realm-3d-hud realm-ui-chrome">
+            <div>PRIVATE REALM // <span>{{ user.username|upper }}</span></div>
+            <div id="realm-hud-room">ROOM: —</div>
+            <div id="realm-hud-material">MATERIAL: —</div>
+            <div id="realm-hud-lighting">LIGHTING: —</div>
+        </div>
+
+        <div class="realm-center-panel realm-ui-chrome" id="center-realtime-panel" style="position:absolute;top:200px;right:24px;z-index:38;padding:10px 14px;background:rgba(5,8,12,0.88);border:1px solid rgba(0,242,255,0.28);backdrop-filter:blur(8px);font-family:Syncopate,sans-serif;font-size:9px;letter-spacing:1px;pointer-events:auto;max-width:min(360px,92vw);">
+            <div style="color:rgba(0,242,255,0.85);margin-bottom:8px;">CENTER PIPELINE · MEMORY MESH</div>
+            <div class="center-pipeline-actions" style="display:flex;flex-direction:column;gap:6px;align-items:stretch;margin-bottom:8px;">
+                <button type="button" id="center-start-btn" class="center-pipeline-btn center-pipeline-btn--start">Start Reconstruct</button>
+                <button type="button" id="center-fix-material-btn" class="center-pipeline-btn center-pipeline-btn--fix">Fix and Material</button>
+                <button type="button" id="center-stop-clear-btn" class="center-pipeline-btn center-pipeline-btn--clear">Stop and Clear</button>
+            </div>
+            <div id="center-recovery-banner" role="status" aria-live="polite" hidden
+                style="display:none;margin-bottom:8px;padding:8px 10px;font-size:11px;line-height:1.45;font-family:Rajdhani,sans-serif;letter-spacing:0.5px;border:1px solid rgba(255,200,0,0.45);background:rgba(255,180,0,0.08);color:#ffd080;">
+            </div>
+            <div id="center-realtime-status" style="color:#aaa;font-size:10px;line-height:1.5;font-family:Rajdhani,sans-serif;">CENTER: IDLE</div>
+        </div>
+
+        <details class="realm-ui-chrome realm-reconstruction-material-panel"
+            id="center-reconstruction-material-details"
+            style="position:absolute;top:356px;right:24px;z-index:38;pointer-events:auto;max-width:min(360px,92vw);padding:10px 12px;background:rgba(5,8,12,0.88);border:1px solid rgba(188,0,255,0.28);backdrop-filter:blur(8px);font-family:Rajdhani,sans-serif;font-size:11px;letter-spacing:0.35px;line-height:1.45;color:rgba(255,255,255,0.82);">
+            <summary style="cursor:pointer;font-family:Syncopate,sans-serif;font-size:10px;color:rgba(188,0,255,0.92);letter-spacing:1px;list-style:none;">重建材质 · 扫描分区 ▾</summary>
+            <p id="crm-recon-hint" style="margin:8px 0 10px;color:rgba(255,255,255,0.65);font-size:11px;">请先启动扫描并等待分区完成</p>
+            <label style="display:block;margin-bottom:4px;color:rgba(0,242,255,0.62);font-size:9px;font-family:Syncopate,sans-serif;">分区</label>
+            <select id="crm-recon-target" aria-label="扫描重建分区"
+                style="width:100%;margin-bottom:10px;background:#050810;color:#cceeff;border:1px solid rgba(0,242,255,0.25);padding:6px;"></select>
+            <label style="display:block;margin-bottom:4px;color:rgba(188,0,255,0.62);font-size:9px;font-family:Syncopate,sans-serif;">材质（按分区可用筛选）</label>
+            <select id="crm-recon-library" aria-label="重建分区材质库"
+                style="width:100%;margin-bottom:10px;background:#050810;color:#e8dcff;border:1px solid rgba(188,0,255,0.28);padding:6px;"></select>
+            <label style="display:block;margin-bottom:4px;color:#666;font-size:9px;font-family:Syncopate,sans-serif;">Tiling</label>
+            <input id="crm-recon-tiling" type="number" step="0.1" min="0.1" max="40" value="1"
+                style="width:100%;margin-bottom:12px;background:#050810;color:#fff;border:1px solid #333;padding:6px;box-sizing:border-box;" />
+            <button type="button" id="crm-recon-apply"
+                style="cursor:pointer;width:100%;padding:8px;font-size:11px;background:#1a0822;color:#edc6ff;border:1px solid rgba(188,0,255,0.45);font-family:Syncopate,sans-serif;letter-spacing:1px;">
+                应用到分区
+            </button>
+            <div style="margin-top:8px;font-size:10px;color:#555;">与白模实时 mesh 分两图层展示；不改变底部「材质协议」。</div>
+        </details>
+
+        <div id="realm-debug-hud" class="realm-ui-chrome" aria-hidden="true"></div>
+
+        <div class="crosshair"></div>
+
+        <div class="hud-left realm-ui-chrome">
+            <div class="player-name">{{ user.username }}</div>
+            <div class="bar hp"><span></span></div>
+            <div class="bar energy"><span></span></div>
+            <div style="font-size: 11px; color: #666; margin-top: 4px;">{{ profile.display_title }}</div>
+            <div style="font-size: 12px; color: #666;">LV.{{ profile.level }} // REALM WALKER</div>
+            <div id="realm-hud-scan" style="font-size: 11px; color: #00ff88; margin-top: 10px; letter-spacing: 1px;">SCAN: —</div>
+            <div id="realm-hud-ghost-legend" style="display:none;font-size:10px;color:rgba(0,242,255,0.65);margin-top:6px;letter-spacing:0.5px;line-height:1.45;max-width:260px;"></div>
+        </div>
+
+        <div class="hud-right realm-ui-chrome">
+            <div class="panel-title">ACTIVE QUEST</div>
+            {% for m in realm_quests %}
+            <div class="mission-item">▸ {{ m.title }}</div>
+            {% empty %}
+            <div class="mission-item">▸ 暂无主线任务（请 seed）</div>
+            {% endfor %}
+        </div>
+
+        <div class="control-help realm-ui-chrome">
+            桌面模式：WASD 移动（无需锁定）· 点击画布锁定视角 · 1–8 切换协议 · Esc 解锁
+        </div>
+
+        <div id="realm-immersive-hint" class="realm-immersive-keep" aria-live="polite"></div>
+
+        <div id="realm-ar-menu" class="ar-stereo-overlay-menu" aria-hidden="true" aria-label="AR 管理菜单" data-dashboard-href="{% url 'dashboard' %}">
+            <div class="ar-stereo-overlay-row">
+                <div class="ar-stereo-overlay-eye ar-stereo-overlay-eye--left">
+                    <div class="ar-stereo-overlay-backdrop" data-overlay-backdrop></div>
+                    <div class="ar-stereo-overlay-content" data-overlay-content="source" role="dialog" aria-modal="true">
+                        <div class="realm-ar-menu-panel ar-realm-ar-menu-panel">
+                            <h3 class="ar-palm-nav-title">位面管理</h3>
+                            <p class="ar-palm-nav-sub">张掌开 · 握拳关 · 捏合选择</p>
+                            <div class="realm-ar-menu-actions">
+                                <button type="button" data-ar-action="materials">材质替换</button>
+                                <button type="button" data-ar-action="scan-start" class="is-primary">开始扫描</button>
+                                <button type="button" data-ar-action="scan-stop">停止扫描</button>
+                                <button type="button" data-ar-action="mesh-upright">模型回正（地面）</button>
+                                <button type="button" data-ar-action="desktop">返回桌面模式</button>
+                                <button type="button" data-ar-action="dashboard">个人终端</button>
+                                <button type="button" data-ar-action="close">关闭菜单</button>
+                            </div>
+                            <div id="realm-ar-material-grid" class="realm-ar-material-grid" aria-label="材质协议"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="ar-stereo-overlay-eye ar-stereo-overlay-eye--right" aria-hidden="true">
+                    <div class="ar-stereo-overlay-backdrop"></div>
+                    <div class="ar-stereo-overlay-content" data-overlay-content="mirror"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="realm-dock realm-ui-chrome">
+            <div class="dock-row dock-row-main">
+                <button type="button" class="material-btn" data-material="cyber_neon">赛博</button>
+                <button type="button" class="material-btn" data-material="wasteland_rust">废土</button>
+                <button type="button" class="material-btn" data-material="starship_alloy">星舰</button>
+                <button type="button" class="material-btn" data-material="magic_stone">魔法</button>
+                <button type="button" class="dock-more-btn" id="toggle-more-protocols">MORE PROTOCOLS ▾</button>
+                <button type="button" class="dock-save-btn" id="save-realm-btn">保存位面</button>
+                <a class="dock-link" href="{% url 'material_library' %}">材质库 →</a>
+                <a class="dock-link" href="{% url 'worlds' %}?tab=realm">我的位面 →</a>
+            </div>
+            <div id="more-protocols-row" class="dock-row more-protocols collapsed">
+                <button type="button" class="material-btn" data-material="forest_temple">森林</button>
+                <button type="button" class="material-btn" data-material="deep_sea">深海</button>
+                <button type="button" class="material-btn" data-material="pixel_retro">像素</button>
+                <button type="button" class="material-btn" data-material="hacker_matrix">矩阵</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+    <script src="{% static 'js/controls.js' %}?v=20260516n"></script>
+    <script src="{% static 'js/gesture.js' %}?v=20260517y"></script>
+    {% include "partials/hud_audio_scripts.html" %}
+    <script src="{% static 'js/stereo-overlay-sync.js' %}?v=20260517d"></script>
+    <script src="{% static 'js/realm-immersive.js' %}?v=20260517d"></script>
+    <script src="{% static 'js/center-realtime-mesh.js' %}?v=20261115p0"></script>
+    {% include "partials/ar_stereo_scripts.html" %}
+    <script src="{% static 'js/realm/realm-main.js' %}?v=20260518c"></script>
+    <script src="{% static 'js/realm-imu-tracker.js' %}?v=20260517v"></script>
+    <script src="{% static 'js/center-reconstruction-material.js' %}?v=20260519crm1"></script>
+    <script>
+        window.syncControlHelp = window.syncControlHelp || function () {};
+        (function () {
+            var ind = document.getElementById('mode-indicator');
+            var helpEl = document.querySelector('.control-help');
+            var HELP_DESKTOP = '桌面模式：WASD 移动（无需锁定）· 点击画布锁定视角 · 1–8 切换协议 · Esc 解锁';
+
+            function syncControlHelp(mode) {
+                if (!helpEl) return;
+                if (mode === 'desktop') helpEl.textContent = HELP_DESKTOP;
+                else if (mode === 'gesture') helpEl.textContent = 'AR 立体：IMU 漫游 · 张掌菜单 · ✌ 保持 2s 回正视角 · N 调试 · 开始扫描建模';
+                else helpEl.textContent = 'VR 立体：横屏眼镜 · 菜单/桌面 · ✌ 保持 2s 回正 IMU · N 调试';
+            }
+            window.syncControlHelp = syncControlHelp;
+
+            window.addEventListener('realm-action', function (e) {
+                var d = e.detail;
+                if (!d) return;
+                var MODE_UI = {
+                    desktop: 'DESKTOP REALM',
+                    gesture: 'AR GESTURE',
+                    vr: 'VR LINK'
+                };
+                if (d.action === 'control-mode-changed' && ind) {
+                    var label = MODE_UI[d.mode] || String(d.mode).toUpperCase();
+                    ind.textContent = 'CONTROL: ' + label;
+                    syncControlHelp(d.mode);
+                }
+                if (d.action === 'material-protocol-changed') {
+                    console.log('[REALM] material protocol:', d.material);
+                }
+            });
+            function applyQueryMode() {
+                var q = new URLSearchParams(window.location.search).get('mode');
+                if (q && window.ARRealmControls && ['desktop', 'gesture', 'vr'].indexOf(q) >= 0) {
+                    window.ARRealmControls.setMode(q);
+                }
+            }
+            function bootModeUi() {
+                applyQueryMode();
+                var m = (window.ARRealmControls && window.ARRealmControls.getMode()) || 'desktop';
+                if (typeof syncControlHelp === 'function') {
+                    syncControlHelp(m);
+                }
+                if (typeof window.syncRealmBodyMode === 'function') {
+                    window.syncRealmBodyMode(m);
+                }
+            }
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', bootModeUi);
+            } else {
+                requestAnimationFrame(bootModeUi);
+            }
+        })();
+    </script>
+    <script>
+        (function () {
+            var ok =
+                window.__REALM_MAIN_ACTUAL_LOADED === true &&
+                window.__REALM_MAIN_LOADED_VERSION === '2026-05-16-DEBUG';
+            if (!ok) {
+                console.error(
+                    '[REALM] realm-main.js 未加载最新版。请 Ctrl+Shift+R 强刷，并确认 Network 里 realm-main.js?v=20260516d 含 2026-05-16-DEBUG'
+                );
+            }
+            if (typeof window.syncRealmBodyMode !== 'function') {
+                console.error('[REALM] syncRealmBodyMode 仍不可用，请检查 realm-mode-boot.js 是否 200');
+            }
+        })();
+    </script>
+</body>
+</html>

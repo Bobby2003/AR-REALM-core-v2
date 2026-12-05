@@ -1,0 +1,128 @@
+[
+  {
+    "id": 1,
+    "name": "天花板",
+    "iou": 0.962,
+    "area_px": 114408,
+    "mask_png": "masks/01_天花板.png"
+  },
+  {
+    "id": 2,
+    "name": "左墙",
+    "iou": 0.962,
+    "area_px": 151180,
+    "mask_png": "masks/02_左墙.png"
+  },
+  {
+    "id": 3,
+    "name": "正面墙",
+    "iou": 0.931,
+    "area_px": 224499,
+    "mask_png": "masks/03_正面墙.png"
+  },
+  {
+    "id": 4,
+    "name": "地面",
+    "iou": 0.818,
+    "area_px": 45898,
+    "mask_png": "masks/04_地面.png"
+  },
+  {
+    "id": 5,
+    "name": "顶灯",
+    "iou": 0.789,
+    "area_px": 4234,
+    "mask_png": "masks/05_顶灯.png"
+  },
+  {
+    "id": 6,
+    "name": "木柜",
+    "iou": 0.919,
+    "area_px": 90030,
+    "mask_png": "masks/06_木柜.png"
+  },
+  {
+    "id": 7,
+    "name": "柜顶纸箱堆",
+    "iou": 0.94,
+    "area_px": 39107,
+    "mask_png": "masks/07_柜顶纸箱堆.png"
+  },
+  {
+    "id": 8,
+    "name": "纸箱(左侧地上)",
+    "iou": 0.845,
+    "area_px": 8379,
+    "mask_png": "masks/08_纸箱(左侧地上).png"
+  },
+  {
+    "id": 9,
+    "name": "木门",
+    "iou": 0.953,
+    "area_px": 40380,
+    "mask_png": "masks/09_木门.png"
+  },
+  {
+    "id": 10,
+    "name": "门上小窗",
+    "iou": 0.914,
+    "area_px": 4038,
+    "mask_png": "masks/10_门上小窗.png"
+  },
+  {
+    "id": 11,
+    "name": "管道",
+    "iou": 0.863,
+    "area_px": 13122,
+    "mask_png": "masks/11_管道.png"
+  },
+  {
+    "id": 12,
+    "name": "蓝色周转箱",
+    "iou": 0.811,
+    "area_px": 1835,
+    "mask_png": "masks/12_蓝色周转箱.png"
+  },
+  {
+    "id": 13,
+    "name": "办公椅",
+    "iou": 0.859,
+    "area_px": 68772,
+    "mask_png": "masks/13_办公椅.png"
+  },
+  {
+    "id": 14,
+    "name": "小风扇",
+    "iou": 0.924,
+    "area_px": 8240,
+    "mask_png": "masks/14_小风扇.png"
+  },
+  {
+    "id": 15,
+    "name": "水瓶",
+    "iou": 0.718,
+    "area_px": 8434,
+    "mask_png": "masks/15_水瓶.png"
+  },
+  {
+    "id": 16,
+    "name": "绿色切割垫",
+    "iou": 0.738,
+    "area_px": 5538,
+    "mask_png": "masks/16_绿色切割垫.png"
+  },
+  {
+    "id": 17,
+    "name": "橙色小物",
+    "iou": 0.862,
+    "area_px": 2334,
+    "mask_png": "masks/17_橙色小物.png"
+  },
+  {
+    "id": 18,
+    "name": "玻璃桌面",
+    "iou": 0.789,
+    "area_px": 56269,
+    "mask_png": "masks/18_玻璃桌面.png"
+  }
+]

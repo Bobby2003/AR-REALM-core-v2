@@ -1,0 +1,52 @@
+__pycache__/
+*.py[cod]
+*.log
+.env
+ALL/Pointcloud2mesh/log/*
+!ALL/Pointcloud2mesh/log/.gitkeep
+ALL/Material/outputs/*
+!ALL/Material/outputs/.gitkeep
+ALL/MeshFix/outputs_realtime/*
+!ALL/MeshFix/outputs_realtime/.gitkeep
+ALL/ARproject/db.sqlite3
+.accelerate/
+
+# ===== 生成物 / 模型权重 / 数据集（本项目特有）=====
+*.stl
+*.ply
+*.obj
+*.glb
+*.gltf
+*.npz
+*.npy
+*.pcd
+*.ckpt
+*.safetensors
+*.pt
+*.pth
+*.onnx
+**/output/
+**/outputs/
+ALL/Pointcloud2mesh/model/
+Log/
+temp/research_data/
+tree/TripoSR/
+**/sam_weights/
+**/hf_cache/
+
+# ===== 手工备份快照 =====
+temp/p0_backup_*/
+temp/tracker_backup_*/
+temp/rollback_*/
+ALL/**/_backup_*/
+tree/cursor_optimized/
+
+# ===== 图片：默认排除，保留 Django 静态与材质贴图 =====
+*.png
+*.jpg
+*.jpeg
+!ALL/ARproject/static/**
+!ALL/Material/**
+
+# ===== 工具缓存 =====
+.dsh-code-index/

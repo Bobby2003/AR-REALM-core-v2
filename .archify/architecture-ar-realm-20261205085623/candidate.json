@@ -1,0 +1,205 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "AR-REALM 运行时架构",
+    "locale": "zh-CN",
+    "subtitle": "实时 RGB-D 扫描 → 重建 → 精修 → 材质 → Web 沉浸页（依据 AGENT_CONTEXT.md 与目录结构整理，非运行实测）",
+    "output": ".archify/architecture-ar-realm-20261205085623/ar-realm-architecture.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "auto"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "camera",
+      "type": "external",
+      "label": "Gemini 336L 相机",
+      "sublabel": "USB3 · 1280×800 彩色+深度 · 机内 IMU 200Hz"
+    },
+    {
+      "id": "capture",
+      "type": "backend",
+      "label": "采集层 PCAC",
+      "sublabel": "pyorbbecsdk 采帧 · 硬/软对齐",
+      "tag": "in-process"
+    },
+    {
+      "id": "tracking",
+      "type": "backend",
+      "label": "跟踪 TrackingWorker",
+      "sublabel": "IMU 旋转初值 + ICP 位姿"
+    },
+    {
+      "id": "mapping",
+      "type": "backend",
+      "label": "建图 MappingWorker",
+      "sublabel": "Open3D VBG TSDF → Marching Cubes"
+    },
+    {
+      "id": "whitemesh",
+      "type": "database",
+      "label": "白模产物 (PLY)",
+      "sublabel": "抽稀到 60k 面 · 带版本号"
+    },
+    {
+      "id": "meshfix",
+      "type": "backend",
+      "label": "MeshFix 精修",
+      "sublabel": "平面化 + 补洞（slim 路径）"
+    },
+    {
+      "id": "material",
+      "type": "backend",
+      "label": "Material 语义材质",
+      "sublabel": "wall/floor/ceiling → PBR → GLB"
+    },
+    {
+      "id": "center",
+      "type": "backend",
+      "label": "Center_pipeline 编排",
+      "sublabel": "单例 Service · 后台 Worker · 恢复状态机",
+      "tag": "总控"
+    },
+    {
+      "id": "django",
+      "type": "backend",
+      "label": "Django ARproject",
+      "sublabel": "HTTP /api/center/* · Channels"
+    },
+    {
+      "id": "mysql",
+      "type": "database",
+      "label": "MySQL arproject",
+      "sublabel": "位面 / 等级 / 装备 / 任务"
+    },
+    {
+      "id": "browser",
+      "type": "frontend",
+      "label": "浏览器 Three.js 沉浸页",
+      "sublabel": "/realm/ · 轮询 mesh JSON"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "同一 Python 进程（Django 直连 Center，必须 --noreload）",
+      "wraps": [
+        "capture",
+        "tracking",
+        "mapping",
+        "meshfix",
+        "material",
+        "center",
+        "django"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "camera",
+      "to": "capture",
+      "label": "USB3 采帧",
+      "variant": "emphasis"
+    },
+    {
+      "from": "capture",
+      "to": "tracking",
+      "label": "RGBD 帧（只留最新）"
+    },
+    {
+      "from": "tracking",
+      "to": "mapping",
+      "label": "位姿 T_c_w"
+    },
+    {
+      "from": "mapping",
+      "to": "whitemesh",
+      "label": "TSDF 融合 → 白模"
+    },
+    {
+      "from": "whitemesh",
+      "to": "meshfix",
+      "label": "PLY 白模"
+    },
+    {
+      "from": "meshfix",
+      "to": "material",
+      "label": "精修 mesh"
+    },
+    {
+      "from": "material",
+      "to": "center",
+      "label": "scene.glb + segments"
+    },
+    {
+      "from": "center",
+      "to": "django",
+      "label": "同进程直调 Python API"
+    },
+    {
+      "from": "django",
+      "to": "browser",
+      "label": "mesh JSON ≤60k 顶点",
+      "variant": "emphasis"
+    },
+    {
+      "from": "browser",
+      "to": "django",
+      "label": "轮询 /api/center/*"
+    },
+    {
+      "from": "django",
+      "to": "mysql",
+      "label": "ORM 读写"
+    },
+    {
+      "from": "center",
+      "to": "mapping",
+      "label": "读 integrated_frames 版本",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "入口",
+      "items": [
+        "一键启动.bat → run_gemini336l_full.py → start_pipeline()",
+        "CENTER_RENDER=1 才开 Open3D 渲染窗口；否则 start_background()",
+        "后台 Worker 每 8s 巡检、每轮 15s 冷却"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "同进程的代价",
+      "items": [
+        "Django 用 parents[2] 回 ALL/ 再 import Center_pipeline",
+        "runserver 必须 --noreload，否则父子进程抢相机",
+        "Center 直接读自己进程内的 mesh 内存"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "产物与版本",
+      "items": [
+        "白模 PLY / scene.glb / latest 整目录拷贝",
+        "material_version 每次进程重启从 0 开始",
+        "顶点变化 <10% 不进精修与材质"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "红线",
+      "items": [
+        "不拆散 ALL/ 同级结构",
+        "不默认开 gpu_icp（本机 0xC000001D）",
+        "Gemini 模式关闭串口 IMU，避免等 COM6 超时"
+      ]
+    }
+  ]
+}

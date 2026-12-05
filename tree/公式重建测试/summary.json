@@ -1,0 +1,154 @@
+[
+  {
+    "tris": 327045,
+    "verts": 169359,
+    "area_mean": 0.00014039361170668403,
+    "roughness": 0.93784,
+    "bbox": {
+      "x": 4.18,
+      "y": 3.03,
+      "z": 3.54
+    },
+    "combo": "F-245+F-294+F-271",
+    "desc": "PCA法线+鲁棒滤波+Laplacian平滑",
+    "frames": 200,
+    "t_pre_ms": 3468.1,
+    "t_integ_s": 1.38,
+    "t_mc_s": 0.05,
+    "t_total_s": 4.9,
+    "ok": true
+  },
+  {
+    "tris": 358628,
+    "verts": 190383,
+    "area_mean": 0.00014069493602498996,
+    "roughness": 0.94077,
+    "bbox": {
+      "x": 4.22,
+      "y": 3.06,
+      "z": 4.07
+    },
+    "combo": "F-244+F-270",
+    "desc": "高斯卷积+傅里叶频域深度滤波",
+    "frames": 200,
+    "t_pre_ms": 16667.4,
+    "t_integ_s": 1.36,
+    "t_mc_s": 0.06,
+    "t_total_s": 18.09,
+    "ok": true
+  },
+  {
+    "tris": 336140,
+    "verts": 174413,
+    "area_mean": 0.00015346458570385097,
+    "roughness": 0.94092,
+    "bbox": {
+      "x": 4.17,
+      "y": 3.06,
+      "z": 3.66
+    },
+    "combo": "F-289+F-345",
+    "desc": "卡尔曼位姿平滑+最小二乘",
+    "frames": 200,
+    "t_pre_ms": 140.1,
+    "t_integ_s": 1.23,
+    "t_mc_s": 0.04,
+    "t_total_s": 1.42,
+    "ok": true
+  },
+  {
+    "tris": 70379,
+    "verts": 40000,
+    "area_mean": 0.0008160895430080167,
+    "roughness": 0.94797,
+    "bbox": {
+      "x": 4.19,
+      "y": 3.06,
+      "z": 3.71
+    },
+    "combo": "F-329+F-333",
+    "desc": "Delaunay三角+样条曲面",
+    "frames": 200,
+    "t_pre_ms": 135.3,
+    "t_integ_s": 1.2,
+    "t_mc_s": 0.64,
+    "t_total_s": 1.97,
+    "ok": true
+  },
+  {
+    "tris": 328714,
+    "verts": 170331,
+    "area_mean": 0.0001337864322607213,
+    "roughness": 0.93719,
+    "bbox": {
+      "x": 4.18,
+      "y": 3.02,
+      "z": 3.58
+    },
+    "combo": "F-258+F-271",
+    "desc": "Sobolev正则+Laplacian",
+    "frames": 200,
+    "t_pre_ms": 142.7,
+    "t_integ_s": 1.28,
+    "t_mc_s": 0.04,
+    "t_total_s": 1.46,
+    "ok": true
+  },
+  {
+    "tris": 327045,
+    "verts": 169359,
+    "area_mean": 0.00015579325534497625,
+    "roughness": 0.939,
+    "bbox": {
+      "x": 4.18,
+      "y": 3.03,
+      "z": 3.54
+    },
+    "combo": "F-301+F-294",
+    "desc": "两阶段最小二乘+Huber",
+    "frames": 200,
+    "t_pre_ms": 2764.5,
+    "t_integ_s": 1.2,
+    "t_mc_s": 0.04,
+    "t_total_s": 4.0,
+    "ok": true
+  },
+  {
+    "tris": 328714,
+    "verts": 170331,
+    "area_mean": 0.00013978851169659404,
+    "roughness": 0.93808,
+    "bbox": {
+      "x": 4.18,
+      "y": 3.03,
+      "z": 3.58
+    },
+    "combo": "F-245+F-271",
+    "desc": "PCA法线+Laplacian",
+    "frames": 200,
+    "t_pre_ms": 136.9,
+    "t_integ_s": 1.27,
+    "t_mc_s": 0.05,
+    "t_total_s": 1.45,
+    "ok": true
+  },
+  {
+    "tris": 319679,
+    "verts": 166013,
+    "area_mean": 0.00015937888819438526,
+    "roughness": 0.93781,
+    "bbox": {
+      "x": 4.16,
+      "y": 3.03,
+      "z": 3.72
+    },
+    "combo": "F-244+F-294",
+    "desc": "卷积+Huber深度",
+    "frames": 200,
+    "t_pre_ms": 3346.6,
+    "t_integ_s": 1.23,
+    "t_mc_s": 0.05,
+    "t_total_s": 4.63,
+    "ok": true
+  }
+]

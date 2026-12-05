@@ -1,0 +1,18 @@
+{
+  "tris": 327045,
+  "verts": 169359,
+  "area_mean": 0.00014039361170668403,
+  "roughness": 0.93784,
+  "bbox": {
+    "x": 4.18,
+    "y": 3.03,
+    "z": 3.54
+  },
+  "combo": "F-245+F-294+F-271",
+  "desc": "PCA\u6cd5\u7ebf+\u9c81\u68d2\u6ee4\u6ce2+Laplacian\u5e73\u6ed1",
+  "frames": 200,
+  "t_pre_ms": 3468.1,
+  "t_integ_s": 1.38,
+  "t_mc_s": 0.05,
+  "t_total_s": 4.9
+}

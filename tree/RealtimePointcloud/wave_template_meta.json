@@ -1,0 +1,12 @@
+{
+  "frames": 40,
+  "z_ref_mm": 1526.0,
+  "inlier_ratio": 0.9231949042814811,
+  "inlier_pixels": 212477,
+  "template_std_mm": 4.289334297180176,
+  "template_ptp_mm": 27.643774032592773,
+  "width": 640,
+  "height": 400,
+  "captured_at": "2026-11-16 21:46:22",
+  "good": true
+}

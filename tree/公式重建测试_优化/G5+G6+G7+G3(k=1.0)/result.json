@@ -1,0 +1,17 @@
+{
+  "tris": 169052,
+  "area_med": 0.0001381021105480492,
+  "roughness": 0.84424,
+  "combo": "G5+G6+G7+G3(k=1.0)",
+  "ok": true,
+  "frames": 120,
+  "t_pre_ms": 0.0,
+  "t_integ_s": 0.65,
+  "t_mc_s": 0.02,
+  "t_mesh_ms": 149.7,
+  "t_calc_s": 3.5,
+  "params": {
+    "seed": "G5+G6+G7",
+    "g3_k": 1.0
+  }
+}

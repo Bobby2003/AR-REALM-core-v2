@@ -1,0 +1,18 @@
+{
+  "tris": 328714,
+  "verts": 170331,
+  "area_mean": 0.0001337864322607213,
+  "roughness": 0.93719,
+  "bbox": {
+    "x": 4.18,
+    "y": 3.02,
+    "z": 3.58
+  },
+  "combo": "F-258+F-271",
+  "desc": "Sobolev\u6b63\u5219+Laplacian",
+  "frames": 200,
+  "t_pre_ms": 142.7,
+  "t_integ_s": 1.28,
+  "t_mc_s": 0.04,
+  "t_total_s": 1.46
+}

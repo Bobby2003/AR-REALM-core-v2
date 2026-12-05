@@ -1,0 +1,18 @@
+{
+  "tris": 327045,
+  "verts": 169359,
+  "area_mean": 0.00015579325534497625,
+  "roughness": 0.939,
+  "bbox": {
+    "x": 4.18,
+    "y": 3.03,
+    "z": 3.54
+  },
+  "combo": "F-301+F-294",
+  "desc": "\u4e24\u9636\u6bb5\u6700\u5c0f\u4e8c\u4e58+Huber",
+  "frames": 200,
+  "t_pre_ms": 2764.5,
+  "t_integ_s": 1.2,
+  "t_mc_s": 0.04,
+  "t_total_s": 4.0
+}

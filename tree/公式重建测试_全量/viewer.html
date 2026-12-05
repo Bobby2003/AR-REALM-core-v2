@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>STL 批量查看器</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; background:#14161a; color:#ddd; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
+  header { padding:14px 20px; background:#1d2026; border-bottom:1px solid #2c3038; position:sticky; top:0; z-index:10;
+           display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; font-weight:600; }
+  header .meta { color:#8a93a3; font-size:13px; }
+  header input { background:#252a32; border:1px solid #363d48; color:#ddd; padding:6px 10px; border-radius:6px; min-width:220px; }
+  header select { background:#252a32; border:1px solid #363d48; color:#ddd; padding:6px; border-radius:6px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px; padding:16px; }
+  .card { background:#1b1e24; border:1px solid #2a2f38; border-radius:10px; overflow:hidden; cursor:pointer;
+          transition:transform .12s, border-color .12s; }
+  .card:hover { transform:translateY(-2px); border-color:#4a90d9; }
+  .card .thumb { width:100%; height:180px; object-fit:contain; background:#0d0f12; display:block; padding:6px; }
+  .card .info { padding:9px 12px; }
+  .card .name { font-size:13px; font-weight:600; color:#dbe4f0; word-break:break-all; }
+  .card .stats { font-size:11.5px; color:#8a93a3; margin-top:4px; display:flex; gap:10px; flex-wrap:wrap; }
+  .card .stats b { color:#b8c6da; font-weight:600; }
+  .card .vote { display:flex; gap:8px; padding:0 12px 10px; }
+  .card .vote button { flex:1; border:1px solid #363d48; background:#232830; color:#b8c6da; padding:6px 0;
+                       border-radius:6px; cursor:pointer; font-size:13px; transition:all .12s; }
+  .card .vote button:hover { border-color:#4a90d9; color:#fff; }
+  .card.vote-good { border-color:#3aa85a; box-shadow:0 0 0 1px #3aa85a inset; }
+  .card.vote-good .vote .good { background:#2a7a42; color:#fff; border-color:#3aa85a; }
+  .card.vote-bad { border-color:#c04a4a; box-shadow:0 0 0 1px #c04a4a inset; }
+  .card.vote-bad .vote .bad { background:#8a2a2a; color:#fff; border-color:#c04a4a; }
+  header button { background:#2a5a8a; border:none; color:#fff; padding:7px 14px; border-radius:6px; cursor:pointer; font-size:13px; }
+  header button:hover { background:#3570a8; }
+  #modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.85); z-index:100;
+           flex-direction:column; align-items:stretch; }
+  #modal.show { display:flex; }
+  #modal .bar { display:flex; align-items:center; gap:14px; padding:10px 16px; background:#1d2026; border-bottom:1px solid #2c3038; }
+  #modal .bar .title { font-size:14px; font-weight:600; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #modal .bar button { background:#2a5a8a; border:none; color:#fff; padding:6px 14px; border-radius:6px; cursor:pointer; font-size:13px; }
+  #modal .bar button:hover { background:#3570a8; }
+  #modal .bar .hint { font-size:12px; color:#8a93a3; }
+  #cv { flex:1; width:100%; display:block; }
+  .empty { padding:60px; text-align:center; color:#8a93a3; }
+</style>
+</head>
+<body>
+<header>
+  <h1>STL 批量查看器</h1>
+  <span class="meta" id="meta"></span>
+  <input id="search" placeholder="搜索组合名 / 标签..." />
+  <select id="sort">
+    <option value="name">按名称</option>
+    <option value="tris">按三角数</option>
+    <option value="rough">按粗糙度</option>
+    <option value="speed">按耗时</option>
+  </select>
+  <select id="voteFilter">
+    <option value="all">全部</option>
+    <option value="good">👍 好</option>
+    <option value="bad">👎 不好</option>
+    <option value="none">未标记</option>
+  </select>
+  <span class="meta" id="voteCount"></span>
+  <button id="exportGood">导出好模型</button>
+</header>
+<div id="grid" class="grid"></div>
+<div id="modal">
+  <div class="bar">
+    <span class="title" id="mtitle"></span>
+    <span class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</span>
+    <button id="mclose">关闭 (Esc)</button>
+  </div>
+  <canvas id="cv"></canvas>
+</div>
+<script src="lib/three.min.js"></script>
+<script src="lib/STLLoader.js"></script>
+<script>
+const DATA = [{"name": "G1", "path": "G1/mesh.stl", "desc": "", "tris": 166469, "rough": 0.85944, "speed": 8224.07, "sizeKB": 8128.5, "preview": "G1/mesh_preview.jpg"}, {"name": "G1+G10", "path": "G1+G10/mesh.stl", "desc": "", "tris": 166469, "rough": 0.85944, "speed": 8283.93, "sizeKB": 8128.5, "preview": "G1+G10/mesh_preview.jpg"}, {"name": "G1+G2", "path": "G1+G2/mesh.stl", "desc": "", "tris": 192620, "rough": 0.87114, "speed": 8256.34, "sizeKB": 9405.4, "preview": "G1+G2/mesh_preview.jpg"}, {"name": "G1+G2+G10", "path": "G1+G2+G10/mesh.stl", "desc": "", "tris": 192620, "rough": 0.87114, "speed": 8531.49, "sizeKB": 9405.4, "preview": "G1+G2+G10/mesh_preview.jpg"}, {"name": "G1+G2+G3", "path": "G1+G2+G3/mesh.stl", "desc": "", "tris": 173914, "rough": 0.85848, "speed": 8444.76, "sizeKB": 8492.0, "preview": "G1+G2+G3/mesh_preview.jpg"}, {"name": "G1+G2+G4", "path": "G1+G2+G4/mesh.stl", "desc": "", "tris": 192385, "rough": 0.87004, "speed": 8458.56, "sizeKB": 9393.9, "preview": "G1+G2+G4/mesh_preview.jpg"}, {"name": "G1+G2+G5", "path": "G1+G2+G5/mesh.stl", "desc": "", "tris": 192620, "rough": 0.87114, "speed": 8470.29, "sizeKB": 9405.4, "preview": "G1+G2+G5/mesh_preview.jpg"}, {"name": "G1+G2+G6", "path": "G1+G2+G6/mesh.stl", "desc": "", "tris": 192620, "rough": 0.86292, "speed": 8482.12, "sizeKB": 9405.4, "preview": "G1+G2+G6/mesh_preview.jpg"}, {"name": "G1+G2+G7", "path": "G1+G2+G7/mesh.stl", "desc": "", "tris": 192620, "rough": 0.85422, "speed": 8494.09, "sizeKB": 9405.4, "preview": "G1+G2+G7/mesh_preview.jpg"}, {"name": "G1+G2+G8", "path": "G1+G2+G8/mesh.stl", "desc": "", "tris": 71864, "rough": 0.89075, "speed": 8506.08, "sizeKB": 3509.1, "preview": "G1+G2+G8/mesh_preview.jpg"}, {"name": "G1+G2+G9", "path": "G1+G2+G9/mesh.stl", "desc": "", "tris": 192620, "rough": 0.86771, "speed": 8518.22, "sizeKB": 9405.4, "preview": "G1+G2+G9/mesh_preview.jpg"}, {"name": "G1+G3", "path": "G1+G3/mesh.stl", "desc": "", "tris": 166247, "rough": 0.85984, "speed": 8268.02, "sizeKB": 8117.6, "preview": "G1+G3/mesh_preview.jpg"}, {"name": "G1+G3+G10", "path": "G1+G3+G10/mesh.stl", "desc": "", "tris": 166247, "rough": 0.85984, "speed": 8566.94, "sizeKB": 8117.6, "preview": "G1+G3+G10/mesh_preview.jpg"}, {"name": "G1+G3+G4", "path": "G1+G3+G4/mesh.stl", "desc": "", "tris": 166220, "rough": 0.85966, "speed": 8543.55, "sizeKB": 8116.3, "preview": "G1+G3+G4/mesh_preview.jpg"}, {"name": "G1+G3+G5", "path": "G1+G3+G5/mesh.stl", "desc": "", "tris": 166247, "rough": 0.85984, "speed": 8547.36, "sizeKB": 8117.6, "preview": "G1+G3+G5/mesh_preview.jpg"}, {"name": "G1+G3+G6", "path": "G1+G3+G6/mesh.stl", "desc": "", "tris": 166247, "rough": 0.85425, "speed": 8551.2, "sizeKB": 8117.6, "preview": "G1+G3+G6/mesh_preview.jpg"}, {"name": "G1+G3+G7", "path": "G1+G3+G7/mesh.stl", "desc": "", "tris": 166247, "rough": 0.84884, "speed": 8555.08, "sizeKB": 8117.6, "preview": "G1+G3+G7/mesh_preview.jpg"}, {"name": "G1+G3+G8", "path": "G1+G3+G8/mesh.stl", "desc": "", "tris": 72572, "rough": 0.88371, "speed": 8559.03, "sizeKB": 3543.6, "preview": "G1+G3+G8/mesh_preview.jpg"}, {"name": "G1+G3+G9", "path": "G1+G3+G9/mesh.stl", "desc": "", "tris": 166247, "rough": 0.85827, "speed": 8562.91, "sizeKB": 8117.6, "preview": "G1+G3+G9/mesh_preview.jpg"}, {"name": "G1+G4", "path": "G1+G4/mesh.stl", "desc": "", "tris": 166615, "rough": 0.85984, "speed": 8271.82, "sizeKB": 8135.6, "preview": "G1+G4/mesh_preview.jpg"}, {"name": "G1+G4+G10", "path": "G1+G4+G10/mesh.stl", "desc": "", "tris": 166615, "rough": 0.85984, "speed": 8581.22, "sizeKB": 8135.6, "preview": "G1+G4+G10/mesh_preview.jpg"}, {"name": "G1+G4+G5", "path": "G1+G4+G5/mesh.stl", "desc": "", "tris": 166615, "rough": 0.85984, "speed": 8570.78, "sizeKB": 8135.6, "preview": "G1+G4+G5/mesh_preview.jpg"}, {"name": "G1+G4+G6", "path": "G1+G4+G6/mesh.stl", "desc": "", "tris": 166615, "rough": 0.85428, "speed": 8572.78, "sizeKB": 8135.6, "preview": "G1+G4+G6/mesh_preview.jpg"}, {"name": "G1+G4+G7", "path": "G1+G4+G7/mesh.stl", "desc": "", "tris": 166615, "rough": 0.84871, "speed": 8574.81, "sizeKB": 8135.6, "preview": "G1+G4+G7/mesh_preview.jpg"}, {"name": "G1+G4+G8", "path": "G1+G4+G8/mesh.stl", "desc": "", "tris": 72492, "rough": 0.88221, "speed": 8576.86, "sizeKB": 3539.7, "preview": "G1+G4+G8/mesh_preview.jpg"}, {"name": "G1+G4+G9", "path": "G1+G4+G9/mesh.stl", "desc": "", "tris": 166615, "rough": 0.85819, "speed": 8578.91, "sizeKB": 8135.6, "preview": "G1+G4+G9/mesh_preview.jpg"}, {"name": "G1+G5", "path": "G1+G5/mesh.stl", "desc": "", "tris": 166469, "rough": 0.85944, "speed": 8273.77, "sizeKB": 8128.5, "preview": "G1+G5/mesh_preview.jpg"}, {"name": "G1+G5+G10", "path": "G1+G5+G10/mesh.stl", "desc": "", "tris": 166469, "rough": 0.85944, "speed": 8591.75, "sizeKB": 8128.5, "preview": "G1+G5+G10/mesh_preview.jpg"}, {"name": "G1+G5+G6", "path": "G1+G5+G6/mesh.stl", "desc": "", "tris": 166469, "rough": 0.85388, "speed": 8583.27, "sizeKB": 8128.5, "preview": "G1+G5+G6/mesh_preview.jpg"}, {"name": "G1+G5+G7", "path": "G1+G5+G7/mesh.stl", "desc": "", "tris": 166469, "rough": 0.84839, "speed": 8585.42, "sizeKB": 8128.5, "preview": "G1+G5+G7/mesh_preview.jpg"}, {"name": "G1+G5+G8", "path": "G1+G5+G8/mesh.stl", "desc": "", "tris": 72411, "rough": 0.8803, "speed": 8587.55, "sizeKB": 3535.8, "preview": "G1+G5+G8/mesh_preview.jpg"}, {"name": "G1+G5+G9", "path": "G1+G5+G9/mesh.stl", "desc": "", "tris": 166469, "rough": 0.85783, "speed": 8589.59, "sizeKB": 8128.5, "preview": "G1+G5+G9/mesh_preview.jpg"}, {"name": "G1+G6", "path": "G1+G6/mesh.stl", "desc": "", "tris": 166469, "rough": 0.85388, "speed": 8275.7, "sizeKB": 8128.5, "preview": "G1+G6/mesh_preview.jpg"}, {"name": "G1+G6+G10", "path": "G1+G6+G10/mesh.stl", "desc": "", "tris": 166469, "rough": 0.85388, "speed": 8600.16, "sizeKB": 8128.5, "preview": "G1+G6+G10/mesh_preview.jpg"}, {"name": "G1+G6+G7", "path": "G1+G6+G7/mesh.stl", "desc": "", "tris": 166469, "rough": 0.84656, "speed": 8593.7, "sizeKB": 8128.5, "preview": "G1+G6+G7/mesh_preview.jpg"}, {"name": "G1+G6+G8", "path": "G1+G6+G8/mesh.stl", "desc": "", "tris": 72415, "rough": 0.88466, "speed": 8595.86, "sizeKB": 3536.0, "preview": "G1+G6+G8/mesh_preview.jpg"}, {"name": "G1+G6+G9", "path": "G1+G6+G9/mesh.stl", "desc": "", "tris": 166469, "rough": 0.85261, "speed": 8597.94, "sizeKB": 8128.5, "preview": "G1+G6+G9/mesh_preview.jpg"}, {"name": "G1+G7", "path": "G1+G7/mesh.stl", "desc": "", "tris": 166469, "rough": 0.84839, "speed": 8277.7, "sizeKB": 8128.5, "preview": "G1+G7/mesh_preview.jpg"}, {"name": "G1+G7+G10", "path": "G1+G7+G10/mesh.stl", "desc": "", "tris": 166469, "rough": 0.84839, "speed": 8606.64, "sizeKB": 8128.5, "preview": "G1+G7+G10/mesh_preview.jpg"}, {"name": "G1+G7+G8", "path": "G1+G7+G8/mesh.stl", "desc": "", "tris": 72562, "rough": 0.87694, "speed": 8602.21, "sizeKB": 3543.1, "preview": "G1+G7+G8/mesh_preview.jpg"}, {"name": "G1+G7+G9", "path": "G1+G7+G9/mesh.stl", "desc": "", "tris": 166469, "rough": 0.84777, "speed": 8604.32, "sizeKB": 8128.5, "preview": "G1+G7+G9/mesh_preview.jpg"}, {"name": "G1+G8", "path": "G1+G8/mesh.stl", "desc": "", "tris": 72488, "rough": 0.88305, "speed": 8279.71, "sizeKB": 3539.5, "preview": "G1+G8/mesh_preview.jpg"}, {"name": "G1+G8+G10", "path": "G1+G8+G10/mesh.stl", "desc": "", "tris": 72512, "rough": 0.88096, "speed": 8610.93, "sizeKB": 3540.7, "preview": "G1+G8+G10/mesh_preview.jpg"}, {"name": "G1+G8+G9", "path": "G1+G8+G9/mesh.stl", "desc": "", "tris": 72404, "rough": 0.87626, "speed": 8608.73, "sizeKB": 3535.4, "preview": "G1+G8+G9/mesh_preview.jpg"}, {"name": "G1+G9", "path": "G1+G9/mesh.stl", "desc": "", "tris": 166469, "rough": 0.85783, "speed": 8281.73, "sizeKB": 8128.5, "preview": "G1+G9/mesh_preview.jpg"}, {"name": "G1+G9+G10", "path": "G1+G9+G10/mesh.stl", "desc": "", "tris": 166469, "rough": 0.85783, "speed": 8613.03, "sizeKB": 8128.5, "preview": "G1+G9+G10/mesh_preview.jpg"}, {"name": "G10", "path": "G10/mesh.stl", "desc": "", "tris": 170878, "rough": 0.85966, "speed": 8254.56, "sizeKB": 8343.7, "preview": "G10/mesh_preview.jpg"}, {"name": "G2", "path": "G2/mesh.stl", "desc": "", "tris": 215089, "rough": 0.88213, "speed": 8227.88, "sizeKB": 10502.5, "preview": "G2/mesh_preview.jpg"}, {"name": "G2+G10", "path": "G2+G10/mesh.stl", "desc": "", "tris": 215089, "rough": 0.88213, "speed": 8369.45, "sizeKB": 10502.5, "preview": "G2+G10/mesh_preview.jpg"}, {"name": "G2+G3", "path": "G2+G3/mesh.stl", "desc": "", "tris": 190751, "rough": 0.86406, "speed": 8285.89, "sizeKB": 9314.1, "preview": "G2+G3/mesh_preview.jpg"}, {"name": "G2+G3+G10", "path": "G2+G3+G10/mesh.stl", "desc": "", "tris": 190751, "rough": 0.86406, "speed": 8698.5, "sizeKB": 9314.1, "preview": "G2+G3+G10/mesh_preview.jpg"}, {"name": "G2+G3+G4", "path": "G2+G3+G4/mesh.stl", "desc": "", "tris": 190458, "rough": 0.86393, "speed": 8615.24, "sizeKB": 9299.8, "preview": "G2+G3+G4/mesh_preview.jpg"}, {"name": "G2+G3+G5", "path": "G2+G3+G5/mesh.stl", "desc": "", "tris": 190751, "rough": 0.86406, "speed": 8629.1, "sizeKB": 9314.1, "preview": "G2+G3+G5/mesh_preview.jpg"}, {"name": "G2+G3+G6", "path": "G2+G3+G6/mesh.stl", "desc": "", "tris": 190751, "rough": 0.85393, "speed": 8643.04, "sizeKB": 9314.1, "preview": "G2+G3+G6/mesh_preview.jpg"}, {"name": "G2+G3+G7", "path": "G2+G3+G7/mesh.stl", "desc": "", "tris": 190751, "rough": 0.84345, "speed": 8656.93, "sizeKB": 9314.1, "preview": "G2+G3+G7/mesh_preview.jpg"}, {"name": "G2+G3+G8", "path": "G2+G3+G8/mesh.stl", "desc": "", "tris": 71899, "rough": 0.88364, "speed": 8670.79, "sizeKB": 3510.8, "preview": "G2+G3+G8/mesh_preview.jpg"}, {"name": "G2+G3+G9", "path": "G2+G3+G9/mesh.stl", "desc": "", "tris": 190751, "rough": 0.85947, "speed": 8684.61, "sizeKB": 9314.1, "preview": "G2+G3+G9/mesh_preview.jpg"}, {"name": "G2+G4", "path": "G2+G4/mesh.stl", "desc": "", "tris": 214378, "rough": 0.88136, "speed": 8299.66, "sizeKB": 10467.8, "preview": "G2+G4/mesh_preview.jpg"}, {"name": "G2+G4+G10", "path": "G2+G4+G10/mesh.stl", "desc": "", "tris": 214378, "rough": 0.88136, "speed": 8771.38, "sizeKB": 10467.8, "preview": "G2+G4+G10/mesh_preview.jpg"}, {"name": "G2+G4+G5", "path": "G2+G4+G5/mesh.stl", "desc": "", "tris": 214378, "rough": 0.88136, "speed": 8712.26, "sizeKB": 10467.8, "preview": "G2+G4+G5/mesh_preview.jpg"}, {"name": "G2+G4+G6", "path": "G2+G4+G6/mesh.stl", "desc": "", "tris": 214378, "rough": 0.87171, "speed": 8723.97, "sizeKB": 10467.8, "preview": "G2+G4+G6/mesh_preview.jpg"}, {"name": "G2+G4+G7", "path": "G2+G4+G7/mesh.stl", "desc": "", "tris": 214378, "rough": 0.86037, "speed": 8735.77, "sizeKB": 10467.8, "preview": "G2+G4+G7/mesh_preview.jpg"}, {"name": "G2+G4+G8", "path": "G2+G4+G8/mesh.stl", "desc": "", "tris": 71506, "rough": 0.90243, "speed": 8747.65, "sizeKB": 3491.6, "preview": "G2+G4+G8/mesh_preview.jpg"}, {"name": "G2+G4+G9", "path": "G2+G4+G9/mesh.stl", "desc": "", "tris": 214378, "rough": 0.87692, "speed": 8759.37, "sizeKB": 10467.8, "preview": "G2+G4+G9/mesh_preview.jpg"}, {"name": "G2+G5", "path": "G2+G5/mesh.stl", "desc": "", "tris": 215089, "rough": 0.88213, "speed": 8311.26, "sizeKB": 10502.5, "preview": "G2+G5/mesh_preview.jpg"}, {"name": "G2+G5+G10", "path": "G2+G5+G10/mesh.stl", "desc": "", "tris": 215089, "rough": 0.88213, "speed": 8830.36, "sizeKB": 10502.5, "preview": "G2+G5+G10/mesh_preview.jpg"}, {"name": "G2+G5+G6", "path": "G2+G5+G6/mesh.stl", "desc": "", "tris": 215089, "rough": 0.87263, "speed": 8783.14, "sizeKB": 10502.5, "preview": "G2+G5+G6/mesh_preview.jpg"}, {"name": "G2+G5+G7", "path": "G2+G5+G7/mesh.stl", "desc": "", "tris": 215089, "rough": 0.8613, "speed": 8794.89, "sizeKB": 10502.5, "preview": "G2+G5+G7/mesh_preview.jpg"}, {"name": "G2+G5+G8", "path": "G2+G5+G8/mesh.stl", "desc": "", "tris": 71268, "rough": 0.90291, "speed": 8806.65, "sizeKB": 3480.0, "preview": "G2+G5+G8/mesh_preview.jpg"}, {"name": "G2+G5+G9", "path": "G2+G5+G9/mesh.stl", "desc": "", "tris": 215089, "rough": 0.87769, "speed": 8818.32, "sizeKB": 10502.5, "preview": "G2+G5+G9/mesh_preview.jpg"}, {"name": "G2+G6", "path": "G2+G6/mesh.stl", "desc": "", "tris": 215089, "rough": 0.87263, "speed": 8322.81, "sizeKB": 10502.5, "preview": "G2+G6/mesh_preview.jpg"}, {"name": "G2+G6+G10", "path": "G2+G6+G10/mesh.stl", "desc": "", "tris": 215089, "rough": 0.87263, "speed": 8877.61, "sizeKB": 10502.5, "preview": "G2+G6+G10/mesh_preview.jpg"}, {"name": "G2+G6+G7", "path": "G2+G6+G7/mesh.stl", "desc": "", "tris": 215089, "rough": 0.85749, "speed": 8842.05, "sizeKB": 10502.5, "preview": "G2+G6+G7/mesh_preview.jpg"}, {"name": "G2+G6+G8", "path": "G2+G6+G8/mesh.stl", "desc": "", "tris": 71454, "rough": 0.89524, "speed": 8853.96, "sizeKB": 3489.0, "preview": "G2+G6+G8/mesh_preview.jpg"}, {"name": "G2+G6+G9", "path": "G2+G6+G9/mesh.stl", "desc": "", "tris": 215089, "rough": 0.86878, "speed": 8865.63, "sizeKB": 10502.5, "preview": "G2+G6+G9/mesh_preview.jpg"}, {"name": "G2+G7", "path": "G2+G7/mesh.stl", "desc": "", "tris": 215089, "rough": 0.8613, "speed": 8334.43, "sizeKB": 10502.5, "preview": "G2+G7/mesh_preview.jpg"}, {"name": "G2+G7+G10", "path": "G2+G7+G10/mesh.stl", "desc": "", "tris": 215089, "rough": 0.8613, "speed": 8913.37, "sizeKB": 10502.5, "preview": "G2+G7+G10/mesh_preview.jpg"}, {"name": "G2+G7+G8", "path": "G2+G7+G8/mesh.stl", "desc": "", "tris": 71358, "rough": 0.87709, "speed": 8889.38, "sizeKB": 3484.4, "preview": "G2+G7+G8/mesh_preview.jpg"}, {"name": "G2+G7+G9", "path": "G2+G7+G9/mesh.stl", "desc": "", "tris": 215089, "rough": 0.85907, "speed": 8901.18, "sizeKB": 10502.5, "preview": "G2+G7+G9/mesh_preview.jpg"}, {"name": "G2+G8", "path": "G2+G8/mesh.stl", "desc": "", "tris": 71398, "rough": 0.90209, "speed": 8346.06, "sizeKB": 3486.3, "preview": "G2+G8/mesh_preview.jpg"}, {"name": "G2+G8+G10", "path": "G2+G8+G10/mesh.stl", "desc": "", "tris": 71437, "rough": 0.90277, "speed": 8936.98, "sizeKB": 3488.2, "preview": "G2+G8+G10/mesh_preview.jpg"}, {"name": "G2+G8+G9", "path": "G2+G8+G9/mesh.stl", "desc": "", "tris": 71417, "rough": 0.88858, "speed": 8925.15, "sizeKB": 3487.2, "preview": "G2+G8+G9/mesh_preview.jpg"}, {"name": "G2+G9", "path": "G2+G9/mesh.stl", "desc": "", "tris": 215089, "rough": 0.87769, "speed": 8357.62, "sizeKB": 10502.5, "preview": "G2+G9/mesh_preview.jpg"}, {"name": "G2+G9+G10", "path": "G2+G9+G10/mesh.stl", "desc": "", "tris": 215089, "rough": 0.87769, "speed": 8948.83, "sizeKB": 10502.5, "preview": "G2+G9+G10/mesh_preview.jpg"}, {"name": "G3", "path": "G3/mesh.stl", "desc": "", "tris": 169717, "rough": 0.85877, "speed": 8239.58, "sizeKB": 8287.0, "preview": "G3/mesh_preview.jpg"}, {"name": "G3+G10", "path": "G3+G10/mesh.stl", "desc": "", "tris": 169717, "rough": 0.85877, "speed": 8401.54, "sizeKB": 8287.0, "preview": "G3+G10/mesh_preview.jpg"}, {"name": "G3+G4", "path": "G3+G4/mesh.stl", "desc": "", "tris": 169740, "rough": 0.85885, "speed": 8380.97, "sizeKB": 8288.2, "preview": "G3+G4/mesh_preview.jpg"}, {"name": "G3+G4+G10", "path": "G3+G4+G10/mesh.stl", "desc": "", "tris": 169740, "rough": 0.85885, "speed": 8978.07, "sizeKB": 8288.2, "preview": "G3+G4+G10/mesh_preview.jpg"}, {"name": "G3+G4+G5", "path": "G3+G4+G5/mesh.stl", "desc": "", "tris": 169740, "rough": 0.85885, "speed": 8960.83, "sizeKB": 8288.2, "preview": "G3+G4+G5/mesh_preview.jpg"}, {"name": "G3+G4+G6", "path": "G3+G4+G6/mesh.stl", "desc": "", "tris": 169740, "rough": 0.85226, "speed": 8964.23, "sizeKB": 8288.2, "preview": "G3+G4+G6/mesh_preview.jpg"}, {"name": "G3+G4+G7", "path": "G3+G4+G7/mesh.stl", "desc": "", "tris": 169740, "rough": 0.84588, "speed": 8967.63, "sizeKB": 8288.2, "preview": "G3+G4+G7/mesh_preview.jpg"}, {"name": "G3+G4+G8", "path": "G3+G4+G8/mesh.stl", "desc": "", "tris": 72338, "rough": 0.87599, "speed": 8971.07, "sizeKB": 3532.2, "preview": "G3+G4+G8/mesh_preview.jpg"}, {"name": "G3+G4+G9", "path": "G3+G4+G9/mesh.stl", "desc": "", "tris": 169740, "rough": 0.8563, "speed": 8974.5, "sizeKB": 8288.2, "preview": "G3+G4+G9/mesh_preview.jpg"}, {"name": "G3+G5", "path": "G3+G5/mesh.stl", "desc": "", "tris": 169717, "rough": 0.85877, "speed": 8384.38, "sizeKB": 8287.0, "preview": "G3+G5/mesh_preview.jpg"}, {"name": "G3+G5+G10", "path": "G3+G5+G10/mesh.stl", "desc": "", "tris": 169717, "rough": 0.85877, "speed": 8995.19, "sizeKB": 8287.0, "preview": "G3+G5+G10/mesh_preview.jpg"}, {"name": "G3+G5+G6", "path": "G3+G5+G6/mesh.stl", "desc": "", "tris": 169717, "rough": 0.85229, "speed": 8981.41, "sizeKB": 8287.0, "preview": "G3+G5+G6/mesh_preview.jpg"}, {"name": "G3+G5+G7", "path": "G3+G5+G7/mesh.stl", "desc": "", "tris": 169717, "rough": 0.84604, "speed": 8984.77, "sizeKB": 8287.0, "preview": "G3+G5+G7/mesh_preview.jpg"}, {"name": "G3+G5+G8", "path": "G3+G5+G8/mesh.stl", "desc": "", "tris": 72340, "rough": 0.87704, "speed": 8988.19, "sizeKB": 3532.3, "preview": "G3+G5+G8/mesh_preview.jpg"}, {"name": "G3+G5+G9", "path": "G3+G5+G9/mesh.stl", "desc": "", "tris": 169717, "rough": 0.8565, "speed": 8991.64, "sizeKB": 8287.0, "preview": "G3+G5+G9/mesh_preview.jpg"}, {"name": "G3+G6", "path": "G3+G6/mesh.stl", "desc": "", "tris": 169717, "rough": 0.85229, "speed": 8387.79, "sizeKB": 8287.0, "preview": "G3+G6/mesh_preview.jpg"}, {"name": "G3+G6+G10", "path": "G3+G6+G10/mesh.stl", "desc": "", "tris": 169717, "rough": 0.85229, "speed": 9009.16, "sizeKB": 8287.0, "preview": "G3+G6+G10/mesh_preview.jpg"}, {"name": "G3+G6+G7", "path": "G3+G6+G7/mesh.stl", "desc": "", "tris": 169717, "rough": 0.84403, "speed": 8998.56, "sizeKB": 8287.0, "preview": "G3+G6+G7/mesh_preview.jpg"}, {"name": "G3+G6+G8", "path": "G3+G6+G8/mesh.stl", "desc": "", "tris": 72149, "rough": 0.8768, "speed": 9002.06, "sizeKB": 3523.0, "preview": "G3+G6+G8/mesh_preview.jpg"}, {"name": "G3+G6+G9", "path": "G3+G6+G9/mesh.stl", "desc": "", "tris": 169717, "rough": 0.8507, "speed": 9005.53, "sizeKB": 8287.0, "preview": "G3+G6+G9/mesh_preview.jpg"}, {"name": "G3+G7", "path": "G3+G7/mesh.stl", "desc": "", "tris": 169717, "rough": 0.84604, "speed": 8391.17, "sizeKB": 8287.0, "preview": "G3+G7/mesh_preview.jpg"}, {"name": "G3+G7+G10", "path": "G3+G7+G10/mesh.stl", "desc": "", "tris": 169717, "rough": 0.84604, "speed": 9019.76, "sizeKB": 8287.0, "preview": "G3+G7+G10/mesh_preview.jpg"}, {"name": "G3+G7+G8", "path": "G3+G7+G8/mesh.stl", "desc": "", "tris": 72423, "rough": 0.86677, "speed": 9012.57, "sizeKB": 3536.4, "preview": "G3+G7+G8/mesh_preview.jpg"}, {"name": "G3+G7+G9", "path": "G3+G7+G9/mesh.stl", "desc": "", "tris": 169717, "rough": 0.8453, "speed": 9016.12, "sizeKB": 8287.0, "preview": "G3+G7+G9/mesh_preview.jpg"}, {"name": "G3+G8", "path": "G3+G8/mesh.stl", "desc": "", "tris": 72332, "rough": 0.87595, "speed": 8394.6, "sizeKB": 3531.9, "preview": "G3+G8/mesh_preview.jpg"}, {"name": "G3+G8+G10", "path": "G3+G8+G10/mesh.stl", "desc": "", "tris": 72365, "rough": 0.87769, "speed": 9026.7, "sizeKB": 3533.5, "preview": "G3+G8+G10/mesh_preview.jpg"}, {"name": "G3+G8+G9", "path": "G3+G8+G9/mesh.stl", "desc": "", "tris": 72347, "rough": 0.86873, "speed": 9023.18, "sizeKB": 3532.7, "preview": "G3+G8+G9/mesh_preview.jpg"}, {"name": "G3+G9", "path": "G3+G9/mesh.stl", "desc": "", "tris": 169717, "rough": 0.8565, "speed": 8398.02, "sizeKB": 8287.0, "preview": "G3+G9/mesh_preview.jpg"}, {"name": "G3+G9+G10", "path": "G3+G9+G10/mesh.stl", "desc": "", "tris": 169717, "rough": 0.8565, "speed": 9030.11, "sizeKB": 8287.0, "preview": "G3+G9+G10/mesh_preview.jpg"}, {"name": "G4", "path": "G4/mesh.stl", "desc": "", "tris": 170945, "rough": 0.85971, "speed": 8242.97, "sizeKB": 8347.0, "preview": "G4/mesh_preview.jpg"}, {"name": "G4+G10", "path": "G4+G10/mesh.stl", "desc": "", "tris": 170945, "rough": 0.85971, "speed": 8414.18, "sizeKB": 8347.0, "preview": "G4+G10/mesh_preview.jpg"}, {"name": "G4+G5", "path": "G4+G5/mesh.stl", "desc": "", "tris": 170945, "rough": 0.85971, "speed": 8404.91, "sizeKB": 8347.0, "preview": "G4+G5/mesh_preview.jpg"}, {"name": "G4+G5+G10", "path": "G4+G5+G10/mesh.stl", "desc": "", "tris": 170945, "rough": 0.85971, "speed": 9041.17, "sizeKB": 8347.0, "preview": "G4+G5+G10/mesh_preview.jpg"}, {"name": "G4+G5+G6", "path": "G4+G5+G6/mesh.stl", "desc": "", "tris": 170945, "rough": 0.85286, "speed": 9033.7, "sizeKB": 8347.0, "preview": "G4+G5+G6/mesh_preview.jpg"}, {"name": "G4+G5+G7", "path": "G4+G5+G7/mesh.stl", "desc": "", "tris": 170945, "rough": 0.84618, "speed": 9035.51, "sizeKB": 8347.0, "preview": "G4+G5+G7/mesh_preview.jpg"}, {"name": "G4+G5+G8", "path": "G4+G5+G8/mesh.stl", "desc": "", "tris": 72428, "rough": 0.87855, "speed": 9037.37, "sizeKB": 3536.6, "preview": "G4+G5+G8/mesh_preview.jpg"}, {"name": "G4+G5+G9", "path": "G4+G5+G9/mesh.stl", "desc": "", "tris": 170945, "rough": 0.85706, "speed": 9039.18, "sizeKB": 8347.0, "preview": "G4+G5+G9/mesh_preview.jpg"}, {"name": "G4+G6", "path": "G4+G6/mesh.stl", "desc": "", "tris": 170945, "rough": 0.85286, "speed": 8406.69, "sizeKB": 8347.0, "preview": "G4+G6/mesh_preview.jpg"}, {"name": "G4+G6+G10", "path": "G4+G6+G10/mesh.stl", "desc": "", "tris": 170945, "rough": 0.85286, "speed": 9048.83, "sizeKB": 8347.0, "preview": "G4+G6+G10/mesh_preview.jpg"}, {"name": "G4+G6+G7", "path": "G4+G6+G7/mesh.stl", "desc": "", "tris": 170945, "rough": 0.84404, "speed": 9042.94, "sizeKB": 8347.0, "preview": "G4+G6+G7/mesh_preview.jpg"}, {"name": "G4+G6+G8", "path": "G4+G6+G8/mesh.stl", "desc": "", "tris": 72338, "rough": 0.87776, "speed": 9044.87, "sizeKB": 3532.2, "preview": "G4+G6+G8/mesh_preview.jpg"}, {"name": "G4+G6+G9", "path": "G4+G6+G9/mesh.stl", "desc": "", "tris": 170945, "rough": 0.85113, "speed": 9046.74, "sizeKB": 8347.0, "preview": "G4+G6+G9/mesh_preview.jpg"}, {"name": "G4+G7", "path": "G4+G7/mesh.stl", "desc": "", "tris": 170945, "rough": 0.84618, "speed": 8408.49, "sizeKB": 8347.0, "preview": "G4+G7/mesh_preview.jpg"}, {"name": "G4+G7+G10", "path": "G4+G7+G10/mesh.stl", "desc": "", "tris": 170945, "rough": 0.84618, "speed": 9054.66, "sizeKB": 8347.0, "preview": "G4+G7+G10/mesh_preview.jpg"}, {"name": "G4+G7+G8", "path": "G4+G7+G8/mesh.stl", "desc": "", "tris": 72338, "rough": 0.8663, "speed": 9050.66, "sizeKB": 3532.2, "preview": "G4+G7+G8/mesh_preview.jpg"}, {"name": "G4+G7+G9", "path": "G4+G7+G9/mesh.stl", "desc": "", "tris": 170945, "rough": 0.84537, "speed": 9052.59, "sizeKB": 8347.0, "preview": "G4+G7+G9/mesh_preview.jpg"}, {"name": "G4+G8", "path": "G4+G8/mesh.stl", "desc": "", "tris": 72377, "rough": 0.8769, "speed": 8410.42, "sizeKB": 3534.1, "preview": "G4+G8/mesh_preview.jpg"}, {"name": "G4+G8+G10", "path": "G4+G8+G10/mesh.stl", "desc": "", "tris": 72282, "rough": 0.87705, "speed": 9058.52, "sizeKB": 3529.5, "preview": "G4+G8+G10/mesh_preview.jpg"}, {"name": "G4+G8+G9", "path": "G4+G8+G9/mesh.stl", "desc": "", "tris": 72236, "rough": 0.87188, "speed": 9056.57, "sizeKB": 3527.2, "preview": "G4+G8+G9/mesh_preview.jpg"}, {"name": "G4+G9", "path": "G4+G9/mesh.stl", "desc": "", "tris": 170945, "rough": 0.85706, "speed": 8412.21, "sizeKB": 8347.0, "preview": "G4+G9/mesh_preview.jpg"}, {"name": "G4+G9+G10", "path": "G4+G9+G10/mesh.stl", "desc": "", "tris": 170945, "rough": 0.85706, "speed": 9060.35, "sizeKB": 8347.0, "preview": "G4+G9+G10/mesh_preview.jpg"}, {"name": "G5", "path": "G5/mesh.stl", "desc": "", "tris": 170878, "rough": 0.85966, "speed": 8244.75, "sizeKB": 8343.7, "preview": "G5/mesh_preview.jpg"}, {"name": "G5+G10", "path": "G5+G10/mesh.stl", "desc": "", "tris": 170878, "rough": 0.85966, "speed": 8423.61, "sizeKB": 8343.7, "preview": "G5+G10/mesh_preview.jpg"}, {"name": "G5+G6", "path": "G5+G6/mesh.stl", "desc": "", "tris": 170878, "rough": 0.85289, "speed": 8415.96, "sizeKB": 8343.7, "preview": "G5+G6/mesh_preview.jpg"}, {"name": "G5+G6+G10", "path": "G5+G6+G10/mesh.stl", "desc": "", "tris": 170878, "rough": 0.85289, "speed": 9067.97, "sizeKB": 8343.7, "preview": "G5+G6+G10/mesh_preview.jpg"}, {"name": "G5+G6+G7", "path": "G5+G6+G7/mesh.stl", "desc": "", "tris": 170878, "rough": 0.8441, "speed": 9062.31, "sizeKB": 8343.7, "preview": "G5+G6+G7/mesh_preview.jpg"}, {"name": "G5+G6+G8", "path": "G5+G6+G8/mesh.stl", "desc": "", "tris": 72315, "rough": 0.87825, "speed": 9064.21, "sizeKB": 3531.1, "preview": "G5+G6+G8/mesh_preview.jpg"}, {"name": "G5+G6+G9", "path": "G5+G6+G9/mesh.stl", "desc": "", "tris": 170878, "rough": 0.85116, "speed": 9066.01, "sizeKB": 8343.7, "preview": "G5+G6+G9/mesh_preview.jpg"}, {"name": "G5+G7", "path": "G5+G7/mesh.stl", "desc": "", "tris": 170878, "rough": 0.84624, "speed": 8417.85, "sizeKB": 8343.7, "preview": "G5+G7/mesh_preview.jpg"}, {"name": "G5+G7+G10", "path": "G5+G7+G10/mesh.stl", "desc": "", "tris": 170878, "rough": 0.84624, "speed": 9073.64, "sizeKB": 8343.7, "preview": "G5+G7+G10/mesh_preview.jpg"}, {"name": "G5+G7+G8", "path": "G5+G7+G8/mesh.stl", "desc": "", "tris": 72331, "rough": 0.86663, "speed": 9069.72, "sizeKB": 3531.9, "preview": "G5+G7+G8/mesh_preview.jpg"}, {"name": "G5+G7+G9", "path": "G5+G7+G9/mesh.stl", "desc": "", "tris": 170878, "rough": 0.84542, "speed": 9071.59, "sizeKB": 8343.7, "preview": "G5+G7+G9/mesh_preview.jpg"}, {"name": "G5+G8", "path": "G5+G8/mesh.stl", "desc": "", "tris": 72405, "rough": 0.87718, "speed": 8419.72, "sizeKB": 3535.5, "preview": "G5+G8/mesh_preview.jpg"}, {"name": "G5+G8+G10", "path": "G5+G8+G10/mesh.stl", "desc": "", "tris": 72368, "rough": 0.87735, "speed": 9077.4, "sizeKB": 3533.7, "preview": "G5+G8+G10/mesh_preview.jpg"}, {"name": "G5+G8+G9", "path": "G5+G8+G9/mesh.stl", "desc": "", "tris": 72337, "rough": 0.86859, "speed": 9075.48, "sizeKB": 3532.2, "preview": "G5+G8+G9/mesh_preview.jpg"}, {"name": "G5+G9", "path": "G5+G9/mesh.stl", "desc": "", "tris": 170878, "rough": 0.85724, "speed": 8421.6, "sizeKB": 8343.7, "preview": "G5+G9/mesh_preview.jpg"}, {"name": "G5+G9+G10", "path": "G5+G9+G10/mesh.stl", "desc": "", "tris": 170878, "rough": 0.85724, "speed": 9079.26, "sizeKB": 8343.7, "preview": "G5+G9+G10/mesh_preview.jpg"}, {"name": "G6", "path": "G6/mesh.stl", "desc": "", "tris": 170878, "rough": 0.85289, "speed": 8246.56, "sizeKB": 8343.7, "preview": "G6/mesh_preview.jpg"}, {"name": "G6+G10", "path": "G6+G10/mesh.stl", "desc": "", "tris": 170878, "rough": 0.85289, "speed": 8431.17, "sizeKB": 8343.7, "preview": "G6+G10/mesh_preview.jpg"}, {"name": "G6+G7", "path": "G6+G7/mesh.stl", "desc": "", "tris": 170878, "rough": 0.8441, "speed": 8425.39, "sizeKB": 8343.7, "preview": "G6+G7/mesh_preview.jpg"}, {"name": "G6+G7+G10", "path": "G6+G7+G10/mesh.stl", "desc": "", "tris": 170878, "rough": 0.8441, "speed": 9085.33, "sizeKB": 8343.7, "preview": "G6+G7+G10/mesh_preview.jpg"}, {"name": "G6+G7+G8", "path": "G6+G7+G8/mesh.stl", "desc": "", "tris": 72482, "rough": 0.86239, "speed": 9081.23, "sizeKB": 3539.2, "preview": "G6+G7+G8/mesh_preview.jpg"}, {"name": "G6+G7+G9", "path": "G6+G7+G9/mesh.stl", "desc": "", "tris": 170878, "rough": 0.84345, "speed": 9083.17, "sizeKB": 8343.7, "preview": "G6+G7+G9/mesh_preview.jpg"}, {"name": "G6+G8", "path": "G6+G8/mesh.stl", "desc": "", "tris": 72343, "rough": 0.87675, "speed": 8427.28, "sizeKB": 3532.5, "preview": "G6+G8/mesh_preview.jpg"}, {"name": "G6+G8+G10", "path": "G6+G8+G10/mesh.stl", "desc": "", "tris": 72348, "rough": 0.87831, "speed": 9089.22, "sizeKB": 3532.7, "preview": "G6+G8+G10/mesh_preview.jpg"}, {"name": "G6+G8+G9", "path": "G6+G8+G9/mesh.stl", "desc": "", "tris": 72282, "rough": 0.87009, "speed": 9087.25, "sizeKB": 3529.5, "preview": "G6+G8+G9/mesh_preview.jpg"}, {"name": "G6+G9", "path": "G6+G9/mesh.stl", "desc": "", "tris": 170878, "rough": 0.85116, "speed": 8429.11, "sizeKB": 8343.7, "preview": "G6+G9/mesh_preview.jpg"}, {"name": "G6+G9+G10", "path": "G6+G9+G10/mesh.stl", "desc": "", "tris": 170878, "rough": 0.85116, "speed": 9091.12, "sizeKB": 8343.7, "preview": "G6+G9+G10/mesh_preview.jpg"}, {"name": "G7", "path": "G7/mesh.stl", "desc": "", "tris": 170878, "rough": 0.84624, "speed": 8248.37, "sizeKB": 8343.7, "preview": "G7/mesh_preview.jpg"}, {"name": "G7+G10", "path": "G7+G10/mesh.stl", "desc": "", "tris": 170878, "rough": 0.84624, "speed": 8437.04, "sizeKB": 8343.7, "preview": "G7+G10/mesh_preview.jpg"}, {"name": "G7+G8", "path": "G7+G8/mesh.stl", "desc": "", "tris": 72254, "rough": 0.86751, "speed": 8433.04, "sizeKB": 3528.1, "preview": "G7+G8/mesh_preview.jpg"}, {"name": "G7+G8+G10", "path": "G7+G8+G10/mesh.stl", "desc": "", "tris": 72293, "rough": 0.86751, "speed": 9095.33, "sizeKB": 3530.0, "preview": "G7+G8+G10/mesh_preview.jpg"}, {"name": "G7+G8+G9", "path": "G7+G8+G9/mesh.stl", "desc": "", "tris": 72319, "rough": 0.85915, "speed": 9093.18, "sizeKB": 3531.3, "preview": "G7+G8+G9/mesh_preview.jpg"}, {"name": "G7+G9", "path": "G7+G9/mesh.stl", "desc": "", "tris": 170878, "rough": 0.84542, "speed": 8434.97, "sizeKB": 8343.7, "preview": "G7+G9/mesh_preview.jpg"}, {"name": "G7+G9+G10", "path": "G7+G9+G10/mesh.stl", "desc": "", "tris": 170878, "rough": 0.84542, "speed": 9097.24, "sizeKB": 8343.7, "preview": "G7+G9+G10/mesh_preview.jpg"}, {"name": "G8", "path": "G8/mesh.stl", "desc": "", "tris": 72380, "rough": 0.87753, "speed": 8250.24, "sizeKB": 3534.3, "preview": "G8/mesh_preview.jpg"}, {"name": "G8+G10", "path": "G8+G10/mesh.stl", "desc": "", "tris": 72450, "rough": 0.87481, "speed": 8440.88, "sizeKB": 3537.7, "preview": "G8+G10/mesh_preview.jpg"}, {"name": "G8+G9", "path": "G8+G9/mesh.stl", "desc": "", "tris": 72322, "rough": 0.87169, "speed": 8438.87, "sizeKB": 3531.4, "preview": "G8+G9/mesh_preview.jpg"}, {"name": "G8+G9+G10", "path": "G8+G9+G10/mesh.stl", "desc": "", "tris": 72302, "rough": 0.86825, "speed": 9099.36, "sizeKB": 3530.5, "preview": "G8+G9+G10/mesh_preview.jpg"}, {"name": "G9", "path": "G9/mesh.stl", "desc": "", "tris": 170878, "rough": 0.85724, "speed": 8252.55, "sizeKB": 8343.7, "preview": "G9/mesh_preview.jpg"}, {"name": "G9+G10", "path": "G9+G10/mesh.stl", "desc": "", "tris": 170878, "rough": 0.85724, "speed": 8442.76, "sizeKB": 8343.7, "preview": "G9+G10/mesh_preview.jpg"}];
+// ===== 投票（好/不好）=====
+const VOTE_KEY = 'stl_viewer_votes';
+let votes = {};
+try { votes = JSON.parse(localStorage.getItem(VOTE_KEY) || '{}'); } catch (e) { votes = {}; }
+function saveVotes() { try { localStorage.setItem(VOTE_KEY, JSON.stringify(votes)); } catch (e) {} }
+function setVote(name, v) {
+  if (votes[name] === v) delete votes[name]; else votes[name] = v;
+  saveVotes();
+  render();
+  updateVoteCount();
+}
+function updateVoteCount() {
+  const g = Object.values(votes).filter(v => v === 'good').length;
+  const b = Object.values(votes).filter(v => v === 'bad').length;
+  document.getElementById('voteCount').textContent = '👍 ' + g + ' / 👎 ' + b;
+}
+const grid = document.getElementById('grid');
+const search = document.getElementById('search');
+const sortSel = document.getElementById('sort');
+document.getElementById('meta').textContent = DATA.length + ' 个 STL';
+
+let items = DATA.slice();
+function render() {
+  const q = search.value.trim().toLowerCase();
+  const vf = document.getElementById('voteFilter').value;
+  grid.innerHTML = '';
+  items.forEach((d) => {
+    if (q && !(d.name + ' ' + d.desc).toLowerCase().includes(q)) return;
+    const v = votes[d.name];
+    if (vf === 'good' && v !== 'good') return;
+    if (vf === 'bad' && v !== 'bad') return;
+    if (vf === 'none' && v) return;
+    const card = document.createElement('div');
+    card.className = 'card';
+    const thumb = d.preview ? `<img class="thumb" loading="lazy" src="${d.preview}" alt="${d.name}">` :
+      `<div class="thumb" style="display:flex;align-items:center;justify-content:center;color:#5a6270;font-size:12px">无预览图</div>`;
+    card.innerHTML = `${thumb}<div class="info">
+      <div class="name">${d.name}</div>
+      <div class="stats">${d.desc ? '<span>'+d.desc+'</span>' : ''}
+        <span>三角 <b>${d.tris ? d.tris.toLocaleString() : '?'}</b></span>
+        <span>粗糙 <b>${d.rough !== undefined ? d.rough.toFixed(4) : '?'}</b></span>
+        <span>耗时 <b>${d.speed !== undefined ? d.speed.toFixed(2)+'s' : '?'}</b></span>
+        <span>体积 <b>${d.sizeKB ? d.sizeKB.toFixed(0)+'KB' : '?'}</b></span>
+      </div>
+      <div class="vote">
+        <button class="good">👍 好</button>
+        <button class="bad">👎 不好</button>
+      </div></div>`;
+    if (v === 'good') card.classList.add('vote-good');
+    if (v === 'bad') card.classList.add('vote-bad');
+    card.querySelector('.vote .good').onclick = (e) => { e.stopPropagation(); setVote(d.name, 'good'); };
+    card.querySelector('.vote .bad').onclick = (e) => { e.stopPropagation(); setVote(d.name, 'bad'); };
+    card.onclick = () => openViewer(d);
+    grid.appendChild(card);
+  });
+  if (!grid.children.length) grid.innerHTML = '<div class="empty">没有匹配的 STL</div>';
+}
+search.oninput = render;
+document.getElementById('voteFilter').onchange = render;
+document.getElementById('exportGood').onclick = () => {
+  const good = items.filter(d => votes[d.name] === 'good').map(d => ({
+    name: d.name, tris: d.tris, rough: d.rough, speed: d.speed, path: d.path,
+    desc: d.desc, sizeKB: d.sizeKB
+  }));
+  const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), good }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'good_models.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+updateVoteCount();
+sortSel.onchange = () => {
+  const k = sortSel.value;
+  items.sort((a, b) => {
+    if (k === 'name') return a.name.localeCompare(b.name);
+    const av = a[k] ?? 1e18, bv = b[k] ?? 1e18;
+    return av - bv;
+  });
+  render();
+};
+render();
+
+// ===== Three.js 3D 查看器 =====
+let renderer, scene, camera, mesh, animId, resizeObs;
+function openViewer(d) {
+  const modal = document.getElementById('modal');
+  modal.classList.add('show');
+  document.getElementById('mtitle').textContent = d.name + '  |  ' + d.path;
+  const canvas = document.getElementById('cv');
+  if (renderer) { renderer.dispose(); }
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(window.devicePixelRatio || 1);
+  const w = canvas.clientWidth || 1000, h = canvas.clientHeight || 700;
+  renderer.setSize(w, h, false);
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x14161a);
+  camera = new THREE.PerspectiveCamera(45, w / h, 0.01, 100);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+  const dl = new THREE.DirectionalLight(0xffffff, 1.2); dl.position.set(1, -2, 1); scene.add(dl);
+  const dl2 = new THREE.DirectionalLight(0xffffff, 0.6); dl2.position.set(-1, 2, -1); scene.add(dl2);
+  const loader = new THREE.STLLoader();
+  loader.load(d.path, (geom) => {
+    const mat = new THREE.MeshStandardMaterial({ color: 0xbfc7d4, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide });
+    mesh = new THREE.Mesh(geom, mat);
+    geom.computeBoundingBox();
+    const bb = geom.boundingBox;
+    const c = new THREE.Vector3(); bb.getCenter(c);
+    const size = new THREE.Vector3(); bb.getSize(size);
+    const maxd = Math.max(size.x, size.y, size.z) || 1;
+    mesh.position.sub(c);
+    scene.add(mesh);
+    camera.position.set(maxd * 1.6, maxd * 1.1, maxd * 1.6);
+    camera.lookAt(0, 0, 0);
+    // 网格地面
+    const grid = new THREE.GridHelper(maxd * 3, 20, 0x3a4250, 0x262c36);
+    grid.position.y = -size.y / 2;
+    scene.add(grid);
+    animate();
+  }, undefined, (e) => { alert('加载失败: ' + d.path + String.fromCharCode(10) + e); });
+  const animate = () => {
+    animId = requestAnimationFrame(animate);
+    renderer.render(scene, camera);
+  };
+}
+
+// 拖拽旋转
+let dragging = false, last = null, rot = { x: 0, y: 0 };
+document.getElementById('cv').addEventListener('mousedown', (e) => {
+  if (!mesh) return;
+  dragging = true; last = { x: e.clientX, y: e.clientY };
+});
+window.addEventListener('mousemove', (e) => {
+  if (!dragging || !mesh) return;
+  const dx = e.clientX - last.x, dy = e.clientY - last.y;
+  last = { x: e.clientX, y: e.clientY };
+  mesh.rotation.y += dx * 0.008;
+  mesh.rotation.x += dy * 0.008;
+});
+window.addEventListener('mouseup', () => { dragging = false; });
+document.getElementById('cv').addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (!camera) return;
+  const s = 1 + Math.sign(e.deltaY) * 0.08;
+  camera.position.multiplyScalar(s);
+}, { passive: false });
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('show');
+  if (animId) cancelAnimationFrame(animId);
+  animId = null; mesh = null;
+}
+document.getElementById('mclose').onclick = closeModal;
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+window.addEventListener('resize', () => {
+  if (!renderer) return;
+  const c = document.getElementById('cv');
+  renderer.setSize(c.clientWidth, c.clientHeight, false);
+  if (camera) { camera.aspect = c.clientWidth / c.clientHeight; camera.updateProjectionMatrix(); }
+});
+</script>
+</body>
+</html>

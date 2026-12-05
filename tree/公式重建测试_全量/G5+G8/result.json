@@ -1,0 +1,24 @@
+{
+  "tris": 72405,
+  "verts": 40000,
+  "area_med": 0.00040876021375879645,
+  "roughness": 0.87718,
+  "bbox": {
+    "x": 3.9,
+    "y": 2.97,
+    "z": 3.3
+  },
+  "combo": "G5+G8",
+  "labels": [
+    "G5",
+    "G8"
+  ],
+  "frames": 120,
+  "ok": true,
+  "t_pre_ms": 88.2,
+  "t_integ_s": 0.71,
+  "t_mc_s": 0.22,
+  "t_mesh_ms": 0.0,
+  "t_render_ms": 565.7,
+  "t_total_s": 8419.72
+}

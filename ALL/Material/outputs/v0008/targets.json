@@ -1,0 +1,88 @@
+{
+  "version": 8,
+  "targets": [
+    {
+      "segment_key": "floor",
+      "segment_type": "floor",
+      "segment_id": null,
+      "display_name": "地面",
+      "current_material": "default_floor",
+      "available_materials": [
+        "default_floor",
+        "3/3_albedo.jpg"
+      ],
+      "model_url": null,
+      "bbox": [
+        [
+          0.9400000000000001,
+          -0.8913341331481934,
+          -2.123098316192627
+        ],
+        [
+          1.5,
+          -0.8200000000000001,
+          -1.58
+        ]
+      ],
+      "area": 0.13659190002075647,
+      "source_module": "Material",
+      "model_path": "Material/outputs/v0008/segments/floor.glb"
+    },
+    {
+      "segment_key": "ceiling",
+      "segment_type": "ceiling",
+      "segment_id": null,
+      "display_name": "天花板",
+      "current_material": "default_ceiling",
+      "available_materials": [
+        "default_ceiling",
+        "3/3_albedo.jpg"
+      ],
+      "model_url": null,
+      "bbox": [
+        [
+          -1.94,
+          1.6231870651245117,
+          -3.1425747680664062
+        ],
+        [
+          1.54,
+          1.908203718662262,
+          -2.22
+        ]
+      ],
+      "area": 0.41620713352153005,
+      "source_module": "Material",
+      "model_path": "Material/outputs/v0008/segments/ceiling.glb"
+    },
+    {
+      "segment_key": "others",
+      "segment_type": "others",
+      "segment_id": null,
+      "display_name": "其他",
+      "current_material": "default_others",
+      "available_materials": [
+        "default_others",
+        "1/1_albedo.jpg",
+        "2/2_albedo.jpg",
+        "3/3_albedo.jpg"
+      ],
+      "model_url": null,
+      "bbox": [
+        [
+          -2.2237702488899234,
+          -0.86,
+          -3.1776899528503417
+        ],
+        [
+          1.5798283767700196,
+          1.94,
+          -1.1552100874942812
+        ]
+      ],
+      "area": 3.1608001057928172,
+      "source_module": "Material",
+      "model_path": "Material/outputs/v0008/segments/others.glb"
+    }
+  ]
+}

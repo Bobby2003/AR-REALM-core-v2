@@ -1,0 +1,7 @@
+{
+  "frames": 151,
+  "tsdf_verts": 90904,
+  "tsdf_tris": 171330,
+  "voxel": 0.02,
+  "weave_points": 32787
+}

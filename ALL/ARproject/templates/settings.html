@@ -1,0 +1,907 @@
+﻿{% load static %}
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SETTINGS | AR REALM</title>
+    <link href="https://fonts.googleapis.com/css2?family=Syncopate:wght@400;700&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/control-modes.css' %}?v=20260517u">
+    <link rel="stylesheet" href="{% static 'css/settings-theme.css' %}?v=20260517t">
+    <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
+    <style>
+        :root {
+            --neon: #00f2ff;
+            --gold: #ffd700;
+            --purple: #bc00ff;
+            --red: #ff3e3e;
+            --green: #00ff88;
+            --bg-deep: #050608;
+            --panel-bg: rgba(10, 15, 25, 0.85);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: var(--bg-deep);
+            color: #fff;
+            font-family: 'Rajdhani', sans-serif;
+            min-height: 100vh;
+            background-image: 
+                radial-gradient(circle at center, #0a111a 0%, #050608 100%);
+        }
+
+        .top-nav {
+            position: sticky;
+            top: 0;
+            padding: 15px 30px;
+            background: rgba(5, 6, 8, 0.95);
+            backdrop-filter: blur(15px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 100;
+        }
+        
+        .nav-center {
+            display: flex;
+            gap: 5px;
+        }
+        .nav-center a {
+            padding: 8px 14px;
+            font-family: 'Syncopate', sans-serif;
+            font-size: 10px;
+            letter-spacing: 1px;
+            color: rgba(255, 255, 255, 0.5);
+            text-decoration: none;
+            border: 1px solid transparent;
+            transition: 0.3s;
+        }
+        .nav-center a:hover, .nav-center a.active {
+            color: #fff;
+            border-color: rgba(255, 255, 255, 0.3);
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .btn-return {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid #666;
+            color: #888;
+            font-family: 'Syncopate', sans-serif;
+            font-size: 11px;
+            padding: 8px 20px;
+            cursor: pointer;
+            text-decoration: none;
+            clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+            transition: 0.3s;
+        }
+        .btn-return:hover, .btn-return.ar-hover {
+            border-color: #fff;
+            color: #fff;
+        }
+
+        .page-title {
+            font-family: 'Syncopate', sans-serif;
+            font-size: 18px;
+            color: #fff;
+            letter-spacing: 4px;
+        }
+
+        /* 设置容器 */
+        .settings-container {
+            max-width: 900px;
+            margin: 40px auto;
+            padding: 0 30px 60px;
+        }
+
+        /* 设置分组 */
+        .settings-group {
+            background: var(--panel-bg);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            margin-bottom: 25px;
+        }
+
+        .group-header {
+            padding: 20px 25px;
+            background: rgba(0, 0, 0, 0.2);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        .group-icon {
+            font-size: 24px;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .group-title {
+            font-family: 'Syncopate', sans-serif;
+            font-size: 13px;
+            letter-spacing: 3px;
+        }
+        .group-desc {
+            font-size: 12px;
+            color: #666;
+            margin-top: 3px;
+        }
+
+        /* 设置项 */
+        .setting-item {
+            padding: 20px 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+        }
+        .setting-item:last-child {
+            border-bottom: none;
+        }
+        .setting-item:hover {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .setting-info {
+            flex: 1;
+        }
+        .setting-name {
+            font-size: 15px;
+            font-weight: 500;
+            margin-bottom: 3px;
+        }
+        .setting-desc {
+            font-size: 12px;
+            color: #666;
+        }
+
+        /* 开关控件 */
+        .toggle-switch {
+            position: relative;
+            width: 50px;
+            height: 26px;
+        }
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .toggle-slider {
+            position: absolute;
+            cursor: pointer;
+            inset: 0;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 26px;
+            transition: 0.3s;
+        }
+        .toggle-slider::before {
+            content: '';
+            position: absolute;
+            height: 20px;
+            width: 20px;
+            left: 3px;
+            bottom: 3px;
+            background: #666;
+            border-radius: 50%;
+            transition: 0.3s;
+        }
+        .toggle-switch input:checked + .toggle-slider {
+            background: rgba(0, 242, 255, 0.3);
+            border: 1px solid var(--neon);
+        }
+        .toggle-switch input:checked + .toggle-slider::before {
+            transform: translateX(24px);
+            background: var(--neon);
+            box-shadow: 0 0 10px var(--neon);
+        }
+
+        /* 滑块控件 */
+        .slider-control {
+            width: 200px;
+        }
+        .slider-value {
+            font-size: 14px;
+            color: var(--neon);
+            font-family: 'Syncopate', sans-serif;
+            margin-bottom: 8px;
+            text-align: right;
+        }
+        .slider-track {
+            position: relative;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 2px;
+        }
+        .slider-fill {
+            position: absolute;
+            left: 0;
+            top: 0;
+            height: 100%;
+            background: var(--neon);
+            border-radius: 2px;
+            width: 70%;
+        }
+        input[type="range"] {
+            width: 100%;
+            height: 4px;
+            -webkit-appearance: none;
+            background: transparent;
+            position: relative;
+            z-index: 2;
+            margin-top: -4px;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            background: var(--neon);
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 0 10px var(--neon);
+        }
+
+        /* 下拉选择 */
+        .select-control {
+            position: relative;
+        }
+        .select-btn {
+            padding: 10px 40px 10px 15px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #fff;
+            font-family: 'Rajdhani', sans-serif;
+            font-size: 14px;
+            cursor: pointer;
+            min-width: 150px;
+            text-align: left;
+            transition: 0.3s;
+        }
+        .select-btn:hover, .select-btn.ar-hover {
+            border-color: var(--neon);
+        }
+        .settings-select {
+            min-width: 200px;
+            max-width: 100%;
+            padding: 10px 36px 10px 14px;
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #fff;
+            font-family: 'Rajdhani', sans-serif;
+            font-size: 14px;
+            cursor: pointer;
+            appearance: auto;
+            -webkit-appearance: menulist;
+        }
+        .settings-select:hover, .settings-select:focus {
+            border-color: var(--neon);
+            outline: none;
+        }
+
+        .settings-toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 20000;
+            padding: 12px 22px;
+            border-radius: 6px;
+            font-size: 14px;
+            background: rgba(0, 40, 50, 0.95);
+            border: 1px solid var(--neon);
+            color: #bff;
+        }
+        .settings-toast.is-error {
+            border-color: var(--red);
+            color: #faa;
+        }
+        .settings-toast.is-ok {
+            border-color: var(--green);
+            color: #afa;
+        }
+        .btn-save.is-saved {
+            background: rgba(0, 255, 136, 0.2);
+            border-color: var(--green);
+            color: var(--green);
+        }
+
+        .settings-modal {
+            position: fixed;
+            inset: 0;
+            z-index: 15000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.72);
+            padding: 20px;
+        }
+        .settings-modal[hidden] { display: none !important; }
+        .settings-modal-panel {
+            width: min(480px, 96vw);
+            max-height: 90vh;
+            overflow: auto;
+            background: var(--panel-bg);
+            border: 1px solid rgba(0, 242, 255, 0.35);
+            padding: 24px;
+        }
+        .settings-modal-panel h3 {
+            font-family: 'Syncopate', sans-serif;
+            font-size: 13px;
+            letter-spacing: 2px;
+            margin-bottom: 16px;
+        }
+        .avatar-picker-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+        }
+        .avatar-pick-btn {
+            font-size: 32px;
+            padding: 12px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            cursor: pointer;
+            border-radius: 8px;
+        }
+        .avatar-pick-btn:hover {
+            border-color: var(--neon);
+            box-shadow: 0 0 12px rgba(0, 242, 255, 0.25);
+        }
+        .settings-form-field {
+            margin-bottom: 12px;
+        }
+        .settings-form-field label {
+            display: block;
+            font-size: 11px;
+            color: #888;
+            margin-bottom: 4px;
+        }
+        .settings-form-field input {
+            width: 100%;
+            padding: 10px;
+            background: #0a0c10;
+            border: 1px solid #333;
+            color: #fff;
+            font-family: inherit;
+            box-sizing: border-box;
+        }
+        .settings-modal-actions {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+            margin-top: 16px;
+        }
+
+        /* 按钮控件 */
+        .btn-control {
+            padding: 10px 20px;
+            background: transparent;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #888;
+            font-family: 'Syncopate', sans-serif;
+            font-size: 11px;
+            letter-spacing: 2px;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        .btn-control:hover, .btn-control.ar-hover {
+            border-color: var(--neon);
+            color: var(--neon);
+        }
+        .btn-control.danger {
+            border-color: rgba(255, 62, 62, 0.3);
+            color: var(--red);
+        }
+        .btn-control.danger:hover, .btn-control.danger.ar-hover {
+            background: rgba(255, 62, 62, 0.1);
+            border-color: var(--red);
+        }
+
+        /* 头像区域 */
+        .avatar-section {
+            padding: 30px;
+            display: flex;
+            align-items: center;
+            gap: 30px;
+        }
+        .avatar-display {
+            width: 100px;
+            height: 100px;
+            background: linear-gradient(135deg, var(--neon), var(--purple));
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 48px;
+            box-shadow: 0 0 30px rgba(0, 242, 255, 0.3);
+        }
+        .avatar-info {
+            flex: 1;
+        }
+        .avatar-name {
+            font-size: 24px;
+            font-weight: 600;
+            margin-bottom: 5px;
+        }
+        .avatar-id {
+            font-size: 12px;
+            color: #666;
+            font-family: monospace;
+        }
+
+        /* 保存按钮 */
+        .save-section {
+            text-align: center;
+            margin-top: 40px;
+        }
+        .btn-save {
+            padding: 15px 60px;
+            background: linear-gradient(135deg, rgba(0, 242, 255, 0.2), rgba(188, 0, 255, 0.2));
+            border: 1px solid var(--neon);
+            color: var(--neon);
+            font-family: 'Syncopate', sans-serif;
+            font-size: 14px;
+            letter-spacing: 3px;
+            cursor: pointer;
+            transition: 0.3s;
+            clip-path: polygon(15px 0, 100% 0, calc(100% - 15px) 100%, 0 100%);
+        }
+        .btn-save:hover, .btn-save.ar-hover {
+            background: var(--neon);
+            color: #000;
+            box-shadow: 0 0 30px var(--neon);
+        }
+
+        #gesture-status-text {
+            color: #666;
+            font-family: 'Syncopate', sans-serif;
+            font-size: 11px;
+            letter-spacing: 2px;
+        }
+
+        .settings-device-status {
+            min-width: 200px;
+            max-width: min(420px, 92vw);
+            text-align: right;
+            font-size: 12px;
+            line-height: 1.5;
+        }
+        .settings-device-ok {
+            color: var(--green);
+            font-family: 'Syncopate', sans-serif;
+            font-size: 10px;
+            letter-spacing: 1px;
+            margin-bottom: 6px;
+        }
+        .settings-device-ok-inline {
+            color: var(--green);
+        }
+        .settings-camera-line {
+            margin-bottom: 4px;
+        }
+        .settings-camera-name {
+            display: block;
+            color: #bff;
+            font-weight: 600;
+        }
+        .settings-camera-meta {
+            display: block;
+            color: #666;
+            font-size: 11px;
+            font-family: monospace;
+        }
+        .settings-device-muted {
+            color: #888;
+            font-size: 12px;
+        }
+        .settings-device-sub {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            color: #777;
+            font-size: 11px;
+            line-height: 1.45;
+            text-align: right;
+        }
+
+        @media (max-width: 768px) {
+            .setting-item {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 15px;
+            }
+            .settings-device-status {
+                text-align: left;
+            }
+            .settings-device-sub {
+                text-align: left;
+            }
+            .slider-control {
+                width: 100%;
+            }
+            .avatar-section {
+                flex-direction: column;
+                text-align: center;
+            }
+        }
+    </style>
+    <link rel="stylesheet" href="{% static 'css/site-hud-topnav.css' %}">
+</head>
+<body class="ar-portal-page hud-scroll-root settings-page">
+    <form style="display:none;" id="settings-csrf-form">{% csrf_token %}</form>
+    <div class="top-nav">
+        <a href="{% url 'dashboard' %}" class="btn-return">◄ HUD</a>
+        <div class="page-title">SYSTEM SETTINGS</div>
+        {% include "partials/hud_nav_center.html" %}
+        <div style="display:flex; align-items:center; gap:10px;">
+            <div class="control-mode-switcher">
+                <button type="button" class="mode-btn" data-mode="desktop">⌨</button>
+                <button type="button" class="mode-btn" data-mode="gesture">🖐</button>
+                <button type="button" class="mode-btn" data-mode="vr">🥽</button>
+            </div>
+            <div id="gesture-status-text">LOCAL_MODE</div>
+        </div>
+    </div>
+
+    <div class="settings-container ar-portal-stereo-source" id="settings-portal-stereo-root">
+        <!-- 设备与链路（系统层） -->
+        <div class="settings-group" id="devices">
+            <div class="group-header">
+                <div class="group-icon">🔗</div>
+                <div>
+                    <div class="group-title">DEVICE STATUS · 设备管理</div>
+                    <div class="group-desc">深度相机、摄像头、VR 与控制模式；玩家装备见成长中心</div>
+                </div>
+            </div>
+</div>
+        </div>
+
+        <!-- 用户资料 -->
+        <div class="settings-group">
+            <div class="group-header">
+                <div class="group-icon">👤</div>
+                <div>
+                    <div class="group-title">USER PROFILE</div>
+                    <div class="group-desc">Manage your identity and appearance</div>
+                </div>
+            </div>
+            <div class="avatar-section">
+                <div class="avatar-display" id="settings-avatar-display">{{ ui_settings.avatar_emoji }}</div>
+                <div class="avatar-info">
+                    <div class="avatar-name">{{ user.username }}</div>
+                    <div class="avatar-id">ID: {{ user_public_id }}</div>
+                    <div class="setting-desc" style="margin-top:6px;">{{ profile.display_title }} · Lv.{{ profile.level }}</div>
+                </div>
+                <button type="button" class="btn-control" id="btn-change-avatar">CHANGE_AVATAR</button>
+            </div>
+        </div>
+
+        <!-- 现实重构管线（系统层） -->
+        <div class="settings-group">
+            <div class="group-header">
+                <div class="group-icon">📡</div>
+                <div>
+                    <div class="group-title">REALITY PIPELINE · 现实重构</div>
+                    <div class="group-desc">深度流、点云、平面/物体检测与材质覆写（开发者向）</div>
+                </div>
+            </div>
+            
+            <div class="setting-item">
+                <div class="setting-info">
+                    <div class="setting-name">深度相机驱动</div>
+                    <div class="setting-desc">选择奥比中光深度相机的连接模式</div>
+                </div>
+                <div class="select-control">
+                    <select class="settings-select" data-setting="depth_driver" aria-label="深度相机驱动">
+                        {% for value, label in depth_driver_choices %}
+                        <option value="{{ value }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="setting-item">
+                <div class="setting-info">
+                    <div class="setting-name">手势识别灵敏度</div>
+                    <div class="setting-desc">调整手势检测的敏感程度</div>
+                </div>
+                <div class="slider-control">
+                    <div class="slider-value">70%</div>
+                    <div class="slider-track">
+                        <div class="slider-fill" style="width: 70%;"></div>
+                    </div>
+                    <input type="range" value="70" min="0" max="100" data-setting="gesture_sensitivity">
+                </div>
+            </div>
+
+            <div class="setting-item">
+                <div class="setting-info">
+                    <div class="setting-name">深度数据范围</div>
+                    <div class="setting-desc">设置有效的深度检测距离（毫米）</div>
+                </div>
+                <div class="select-control">
+                    <select class="settings-select" data-setting="depth_range" aria-label="深度数据范围">
+                        {% for value, label in depth_range_choices %}
+                        <option value="{{ value }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="setting-item">
+                <div class="setting-info">
+                    <div class="setting-name">帧率限制</div>
+                    <div class="setting-desc">限制相机输出帧率以节省资源</div>
+                </div>
+                <div class="slider-control">
+                    <div class="slider-value">30 FPS</div>
+                    <div class="slider-track">
+                        <div class="slider-fill" style="width: 60%;"></div>
+                    </div>
+                    <input type="range" value="30" min="15" max="60" data-setting="fps_limit" data-slider-unit="fps">
+                </div>
+            </div>
+
+            <div class="setting-item">
+                <div class="setting-info">
+                    <div class="setting-name">手势反馈音效</div>
+                    <div class="setting-desc">识别到手势时播放提示音</div>
+                </div>
+                <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+
+            <div class="setting-item">
+                <div class="setting-info">
+                    <div class="setting-name">AR 光标跟随</div>
+                    <div class="setting-desc">启用虚拟光标跟随手势指向</div>
+                </div>
+                <label class="toggle-switch">
+                    <input type="checkbox" checked>
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+        </div>
+
+        <!-- 显示设置 -->
+        <div class="settings-group">
+            <div class="group-header">
+                <div class="group-icon">🖥️</div>
+                <div>
+                    <div class="group-title">DISPLAY</div>
+                    <div class="group-desc">UI rendering and visual effects</div>
+                </div>
+            </div>
+
+            <div class="setting-item">
+                <div class="setting-info">
+                    <div class="setting-name">UI 主题</div>
+                    <div class="setting-desc">选择系统界面的配色方案</div>
+                </div>
+                <div class="select-control">
+                    <select class="settings-select" data-setting="theme" aria-label="UI 主题">
+                        {% for value, label in theme_choices %}
+                        <option value="{{ value }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="setting-item">
+                <div class="setting-info">
+                    <div class="setting-name">HUD 透明度</div>
+                    <div class="setting-desc">调整界面的整体透明度</div>
+                </div>
+                <div class="slider-control">
+                    <div class="slider-value">85%</div>
+                    <div class="slider-track">
+                        <div class="slider-fill" style="width: 85%;"></div>
+                    </div>
+                    <input type="range" value="85" min="30" max="100" data-setting="hud_opacity">
+                </div>
+            </div>
+
+            <div class="setting-item">
+                <div class="setting-info">
+                    <div class="setting-name">扫描线效果</div>
+                    <div class="setting-desc">显示复古 CRT 扫描线动画</div>
+                </div>
+                <label class="toggle-switch">
+                    <input type="checkbox" checked data-setting="scanlines">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+
+            <div class="setting-item">
+                <div class="setting-info">
+                    <div class="setting-name">粒子特效</div>
+                    <div class="setting-desc">界面交互时的粒子动画效果</div>
+                </div>
+                <label class="toggle-switch">
+                    <input type="checkbox" data-setting="particles">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+        </div>
+
+        <!-- 音频设置 -->
+        <div class="settings-group">
+            <div class="group-header">
+                <div class="group-icon">🔊</div>
+                <div>
+                    <div class="group-title">AUDIO</div>
+                    <div class="group-desc">System sounds and notifications</div>
+                </div>
+            </div>
+
+            <div class="setting-item">
+                <div class="setting-info">
+                    <div class="setting-name">主音量</div>
+                    <div class="setting-desc">系统音效总音量</div>
+                </div>
+                <div class="slider-control">
+                    <div class="slider-value">60%</div>
+                    <div class="slider-track">
+                        <div class="slider-fill" style="width: 60%;"></div>
+                    </div>
+                    <input type="range" value="60" min="0" max="100" data-ar-audio-master>
+                </div>
+            </div>
+
+            <div class="setting-item">
+                <div class="setting-info">
+                    <div class="setting-name">背景音乐</div>
+                    <div class="setting-desc">界面背景音乐开关</div>
+                </div>
+                <label class="toggle-switch">
+                    <input type="checkbox" data-ar-audio-bgm checked>
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+
+            <div class="setting-item">
+                <div class="setting-info">
+                    <div class="setting-name">界面音效</div>
+                    <div class="setting-desc">按钮点击与悬停提示音</div>
+                </div>
+                <label class="toggle-switch">
+                    <input type="checkbox" data-ar-audio-sfx checked>
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+        </div>
+
+        <!-- 账户设置 -->
+        <div class="settings-group">
+            <div class="group-header">
+                <div class="group-icon">🔐</div>
+                <div>
+                    <div class="group-title">ACCOUNT</div>
+                    <div class="group-desc">Security and account management</div>
+                </div>
+            </div>
+
+            <div class="setting-item">
+                <div class="setting-info">
+                    <div class="setting-name">修改密码</div>
+                    <div class="setting-desc">更新您的账户登录密码</div>
+                </div>
+                <button type="button" class="btn-control" id="btn-change-password">CHANGE_PASSWORD</button>
+            </div>
+
+            <div class="setting-item">
+                <div class="setting-info">
+                    <div class="setting-name">双因素认证</div>
+                    <div class="setting-desc">保存登录安全偏好（完整 TOTP 验证后续版本接入）</div>
+                </div>
+                <label class="toggle-switch">
+                    <input type="checkbox" data-setting="two_factor_enabled">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+
+            <div class="setting-item">
+                <div class="setting-info">
+                    <div class="setting-name">数据导出</div>
+                    <div class="setting-desc">导出您的账户数据和设置</div>
+                </div>
+                <button type="button" class="btn-control" id="btn-export-data">EXPORT_DATA</button>
+            </div>
+
+            <div class="setting-item">
+                <div class="setting-info">
+                    <div class="setting-name">注销账户</div>
+                    <div class="setting-desc">永久删除您的账户和所有数据</div>
+                </div>
+                <button type="button" class="btn-control danger" id="btn-delete-account">DELETE_ACCOUNT</button>
+            </div>
+        </div>
+
+        <!-- 保存按钮 -->
+        <div class="save-section">
+            <button class="btn-save">SAVE_SETTINGS</button>
+        </div>
+    </div>
+
+
+    <div id="settings-toast" class="settings-toast" hidden role="status"></div>
+
+    <div id="settings-avatar-modal" class="settings-modal" hidden>
+        <div class="settings-modal-panel">
+            <h3>选择头像</h3>
+            <div class="avatar-picker-grid"></div>
+            <div class="settings-modal-actions">
+                <button type="button" class="btn-control" data-dismiss-modal="settings-avatar-modal">关闭</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="settings-password-modal" class="settings-modal" hidden>
+        <div class="settings-modal-panel">
+            <h3>修改密码</h3>
+            <form id="settings-password-form">
+                <div class="settings-form-field">
+                    <label for="pwd-old">当前密码</label>
+                    <input id="pwd-old" name="old_password" type="password" autocomplete="current-password" required>
+                </div>
+                <div class="settings-form-field">
+                    <label for="pwd-new">新密码</label>
+                    <input id="pwd-new" name="new_password" type="password" autocomplete="new-password" required>
+                </div>
+                <div class="settings-form-field">
+                    <label for="pwd-confirm">确认新密码</label>
+                    <input id="pwd-confirm" name="confirm_password" type="password" autocomplete="new-password" required>
+                </div>
+                <div class="settings-modal-actions">
+                    <button type="button" class="btn-control" data-dismiss-modal="settings-password-modal">取消</button>
+                    <button type="submit" class="btn-control" style="border-color:var(--neon);color:var(--neon);">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="settings-delete-modal" class="settings-modal" hidden>
+        <div class="settings-modal-panel">
+            <h3>注销账户</h3>
+            <p class="setting-desc" style="margin-bottom:12px;">此操作不可恢复，将删除账户及全部游戏数据。</p>
+            <form id="settings-delete-form">
+                <div class="settings-form-field">
+                    <label for="del-username">确认用户名</label>
+                    <input id="del-username" name="confirm_username" type="text" autocomplete="username" required>
+                </div>
+                <div class="settings-form-field">
+                    <label for="del-password">当前密码</label>
+                    <input id="del-password" name="password" type="password" autocomplete="current-password" required>
+                </div>
+                <div class="settings-modal-actions">
+                    <button type="button" class="btn-control" data-dismiss-modal="settings-delete-modal">取消</button>
+                    <button type="submit" class="btn-control danger">永久注销</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        window.SETTINGS_BOOTSTRAP = {
+            ui_settings: {{ ui_settings_json }},
+            avatar_presets: {{ avatar_presets_json }},
+            urls: {
+                save: "{% url 'settings_save_api' %}",
+                changePassword: "{% url 'settings_change_password_api' %}",
+                export: "{% url 'settings_export_api' %}",
+                deleteAccount: "{% url 'settings_delete_account_api' %}"
+            }
+        };
+    </script>
+
+    {% include "partials/hud_controls_scripts.html" %}
+    {% include "partials/ar_stereo_scripts.html" %}
+    <script src="{% static 'js/settings-device-status.js' %}?v=20260516j"></script>
+    <script src="{% static 'js/settings-page.js' %}?v=20260517s"></script>
+</body>
+</html>

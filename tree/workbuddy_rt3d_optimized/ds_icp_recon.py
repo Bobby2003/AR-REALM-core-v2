@@ -1,0 +1,313 @@
+"""用帧间 ICP 位姿（而非 bench_traj2）重建数据集 -> 验证正确性。
+
+关键发现：bench_traj2 轨迹与深度数据不匹配（叠帧错位），帧间 ICP 才对。
+"""
+from __future__ import annotations
+import json, os, sys, time
+from pathlib import Path
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+for _p in (str(ROOT), str(ROOT / "tree" / "RealTime3D"), str(ROOT / "tree" / "RoomScan")):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+os.environ.setdefault("TORCH_CUDA_ARCH_LIST", "8.9")
+from rt3d_ext import load_rt3d_ext
+
+
+def so3_exp(w):
+    th = float(np.linalg.norm(w))
+    if th < 1e-9:
+        return np.eye(3)
+    k = w / th
+    Kk = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+    return np.eye(3) + np.sin(th) * Kk + (1 - np.cos(th)) * (Kk @ Kk)
+
+
+class PoseSmoother:
+    """[workbuddy-fix] 帧间位姿平滑/限幅。
+
+    实测未平滑的逐帧 ICP 位姿噪声极大（帧间位移中位 5.4cm、旋转中位 1.7 度，
+    而 30fps 真实运动仅 1-2cm/0.1 度级）。旋转误差 1.7 度在 3m 远处会造成约 9cm
+    的垂直错位 -> 同一面墙被融合成多个深度平面 -> 模型分层。
+
+    做法：
+      1) 帧间相对运动限幅（位移/旋转各设阈值）；
+      2) 相对运动一阶 EMA 低通。
+    相对运动做平滑，绝对位姿保持累积，避免额外漂移。
+    """
+    def __init__(self, max_trans=0.03, max_rot_deg=2.0, alpha=0.35, alpha_rot=None):
+        self.max_trans = max_trans
+        self.max_rot = np.radians(max_rot_deg)
+        self.alpha = alpha          # 平移 EMA 系数（新观测占比）
+        # [workbuddy-fix] 旋转用独立的、更大的 alpha：EMA 对旋转衰减过强
+        # （实测真实运动 0.86 度/帧，压到 0.1 度会把真实转动当噪声抹掉）
+        self.alpha_rot = alpha if alpha_rot is None else alpha_rot
+        self.prev_rel = None        # 上一帧平滑后的相对运动 (R,t)
+
+    def __call__(self, T_rel_raw):
+        """T_rel_raw: 相机系下的相对变换(当前帧->上一帧)。返回平滑后的相对变换。"""
+        R, t = T_rel_raw[:3, :3].copy(), T_rel_raw[:3, 3].copy()
+        # 1) 限幅
+        nt = np.linalg.norm(t)
+        if nt > self.max_trans:
+            t = t * (self.max_trans / nt)
+        ang = np.arccos(np.clip((np.trace(R) - 1) / 2, -1, 1))
+        if ang > self.max_rot:
+            ax = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
+            na = np.linalg.norm(ax)
+            if na > 1e-9:
+                ax = ax / na
+                K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
+                R = np.eye(3) + np.sin(self.max_rot) * K + (1 - np.cos(self.max_rot)) * (K @ K)
+        # 2) 相对运动 EMA 低通
+        if self.prev_rel is None:
+            self.prev_rel = (R.copy(), t.copy())
+        else:
+            R0, t0 = self.prev_rel
+            # [workbuddy-fix] 旋转/平移用不同 alpha：旋转衰减过强会抹掉真实转动
+            ar = self.alpha_rot
+            Rm = (1 - ar) * R0 + ar * R
+            U, _, Vt = np.linalg.svd(Rm)
+            R = U @ Vt
+            if np.linalg.det(R) < 0:
+                U[:, -1] *= -1
+                R = U @ Vt
+            t = (1 - self.alpha) * t0 + self.alpha * t
+        self.prev_rel = (R.copy(), t.copy())
+        out = np.eye(4)
+        out[:3, :3] = R
+        out[:3, 3] = t
+        return out
+
+
+class PoseStabilizer:
+    """[workbuddy-fix] 全局位姿稳定器：对**累积轨迹**的旋转/平移做低通 + 限幅。
+
+    与 PoseSmoother（逐帧相对运动）互补：相对运动平滑后仍可能每帧带一点系统偏差，
+    累积起来导致轨迹弯曲、表面错位。这里对已累积的绝对位姿做一阶低通，
+    并限制单帧对绝对位姿的最大改变量。
+    """
+    def __init__(self, alpha=0.25, max_abs_trans_step=0.06, max_abs_rot_step_deg=2.5, alpha_rot=None):
+        self.alpha = alpha
+        self.alpha_rot = alpha if alpha_rot is None else alpha_rot
+        self.max_t = max_abs_trans_step
+        self.max_r = np.radians(max_abs_rot_step_deg)
+        self.T = np.eye(4)          # 平滑后的绝对位姿
+        self.init = False
+
+    def __call__(self, T_raw):
+        if not self.init:
+            self.T = T_raw.copy()
+            self.init = True
+            return self.T
+        # 平移：一阶低通 + 单步限幅
+        p_raw = T_raw[:3, 3]
+        p_new = self.T[:3, 3] + (p_raw - self.T[:3, 3]) * self.alpha
+        d = p_new - self.T[:3, 3]
+        nd = np.linalg.norm(d)
+        if nd > self.max_t:
+            p_new = self.T[:3, 3] + d * (self.max_t / nd)
+        # 旋转：R_new = R_smooth * (R_raw * R_prev^T) 的低通
+        R_prev = self.T[:3, :3]
+        dR = R_prev.T @ T_raw[:3, :3]
+        ang = np.arccos(np.clip((np.trace(dR) - 1) / 2, -1, 1))
+        if ang > self.max_r:
+            ax = np.array([dR[2, 1] - dR[1, 2], dR[0, 2] - dR[2, 0], dR[1, 0] - dR[0, 1]])
+            na = np.linalg.norm(ax)
+            if na > 1e-9:
+                ax = ax / na
+                K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
+                dR = np.eye(3) + np.sin(self.max_r) * K + (1 - np.cos(self.max_r)) * (K @ K)
+        Rm = (1 - self.alpha_rot) * np.eye(3) + self.alpha_rot * dR
+        U, _, Vt = np.linalg.svd(Rm)
+        dR = U @ Vt
+        if np.linalg.det(dR) < 0:
+            U[:, -1] *= -1
+            dR = U @ Vt
+        out = np.eye(4)
+        out[:3, :3] = R_prev @ dR
+        out[:3, 3] = p_new
+        self.T = out
+        return out
+
+
+def main() -> int:
+    ap = None
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--frames", type=int, default=366)
+    ap.add_argument("--step", type=int, default=2)
+    ap.add_argument("--voxel", type=float, default=0.02)
+    ap.add_argument("--traj", default=None,
+                    help="外部轨迹 json（[{index,T_wc}]）；给定时用它代替实时 ICP 位姿（对比用）")
+    ap.add_argument("--max-trans", type=float, default=0.03, help="帧间位移限幅（米）")
+    ap.add_argument("--max-rot-deg", type=float, default=2.0, help="帧间旋转限幅（度）")
+    ap.add_argument("--smooth-alpha", type=float, default=0.5, help="相对运动平移 EMA 系数")
+    ap.add_argument("--rot-alpha", type=float, default=0.85, help="相对运动旋转 EMA 系数（默认更大，避免抹掉真实转动）")
+    ap.add_argument("--stab-alpha", type=float, default=0.4, help="绝对位姿平移低通系数")
+    ap.add_argument("--stab-rot-alpha", type=float, default=0.7, help="绝对位姿旋转低通系数")
+    ap.add_argument("--no-smooth", action="store_true", help="关闭位姿平滑（对照用）")
+    args = ap.parse_args()
+
+    import cv2
+    import torch
+    ds = ROOT / "temp" / "research_data" / "dataset_20261116_195550"
+    meta = json.loads((ds / "meta.json").read_text(encoding="utf-8"))
+    itr = meta["intrinsics"]
+    fx, fy, cx, cy = itr["fx"], itr["fy"], itr["cx"], itr["cy"]
+    K = [fx, fy, cx, cy]
+    frames = json.loads((ds / "frames.json").read_text(encoding="utf-8"))
+    out_dir = Path(__file__).resolve().parent / "output" / ("icp_recon_" + time.strftime("%Y%m%d_%H%M%S"))
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    pose_ext = load_rt3d_ext("rt3d_pose2")
+    tsdf_ext = load_rt3d_ext("rt3d_tsdf")
+    mc_ext = load_rt3d_ext("rt3d_mc")
+    # 网格
+    voxel, trunc, iso = args.voxel, 0.06, 0.0
+    nx, ny, nz = int(10 / voxel), int(6 / voxel), int(6 / voxel)
+    nx, ny, nz = ((nx + 7) // 8) * 8, ((ny + 7) // 8) * 8, ((nz + 7) // 8) * 8
+    ox, oy, oz = -5.0, -3.0, 0.0
+    tsdf = torch.zeros(nx * ny * nz, device="cuda")
+    weight = torch.zeros(nx * ny * nz, device="cuda")
+    bs = 8
+    bxb, byb, bzb = nx // bs, ny // bs, nz // bs
+    dirty = torch.zeros(bxb * byb * bzb, dtype=torch.int32, device="cuda")
+    Hb = torch.zeros(42, device="cuda")
+
+    pts_stride = 4
+    n_frames = 0
+    prev_d = None
+    T_c2w = np.eye(4)
+    traj_rec = []   # [workbuddy-fix] 实时位姿记录
+    # [workbuddy-fix] 外部轨迹（对比模式）
+    ext_poses = None
+    if args.traj:
+        tp = Path(args.traj)
+        if not tp.is_absolute():
+            tp = ROOT / tp if (ROOT / tp).exists() else Path(__file__).resolve().parent / tp
+        tr = json.loads(tp.read_text(encoding="utf-8"))
+        ext_poses = {int(p["index"]): np.asarray(p["T_wc"], dtype=np.float64) for p in tr}
+        print(f"[icp] 使用外部轨迹: {tp} ({len(ext_poses)} 条)", flush=True)
+    # [workbuddy-fix] 位姿平滑器（--no-smooth 时用恒等函数做对照）
+    if args.no_smooth:
+        smoother = lambda T: T
+        print("[icp] 位姿平滑: 关闭", flush=True)
+    else:
+        smoother = PoseSmoother(max_trans=args.max_trans, max_rot_deg=args.max_rot_deg,
+                                alpha=args.smooth_alpha, alpha_rot=args.rot_alpha)
+        print(f"[icp] 位姿平滑: 限幅 {args.max_trans*100:.1f}cm/{args.max_rot_deg}deg, "
+              f"alpha 平移{args.smooth_alpha} 旋转{args.rot_alpha}", flush=True)
+    # [workbuddy-fix] 全局位姿稳定器
+    stabilizer = PoseStabilizer(alpha=args.stab_alpha, alpha_rot=args.stab_rot_alpha) \
+        if not args.no_smooth else (lambda T: T)
+    t0 = time.perf_counter()
+    for k in range(0, min(args.frames, len(frames)), args.step):
+        idx = int(frames[k]["index"])
+        d = cv2.imdecode(np.fromfile(str(ds / "depth" / f"{idx:05d}.png"), np.uint8), cv2.IMREAD_UNCHANGED)
+        if d is None:
+            continue
+        d = d.astype(np.float32)
+        if d.max() > 20:
+            d /= 1000.0
+        H, W = d.shape
+        # ICP 用点
+        stride = pts_stride
+        dd = d[::stride, ::stride]
+        yy, xx = np.mgrid[0:H:stride, 0:W:stride]
+        m = (dd > 0.2) & (dd < 4.0)
+        if m.sum() < 100:
+            continue
+        z = dd[m]
+        pts = np.stack([(xx[m] - cx) * z / fx, (yy[m] - cy) * z / fy, z], axis=1).astype(np.float32)
+        if ext_poses is not None:
+            # [workbuddy-fix] 对比模式：直接用外部轨迹，跳过实时 ICP
+            T_c2w = ext_poses.get(idx, T_c2w)
+        elif prev_d is not None:
+            cur_pts = torch.from_numpy(pts).cuda()
+            T_rel = np.eye(4, dtype=np.float32)
+            for _ in range(4):
+                Hb.zero_()
+                pose_ext.icp_v2(cur_pts, prev_d, torch.from_numpy(T_rel).cuda(), fx, fy, cx, cy, Hb)
+                hb = Hb.cpu().numpy()
+                Hm = hb[:36].reshape(6, 6); b = hb[36:42]
+                try:
+                    dx = np.linalg.solve(Hm + np.eye(6) * 1e-4, -b)
+                except Exception:
+                    dx = np.zeros(6)
+                dT = np.eye(4); dT[:3, :3] = so3_exp(dx[:3]); dT[:3, 3] = dx[3:]
+                T_rel = (dT @ T_rel).astype(np.float32)
+            # [workbuddy-fix] 帧间位姿平滑/限幅：抑制逐帧 ICP 抖动导致的模型分层
+            T_rel = smoother(T_rel)
+            T_c2w = T_c2w @ np.linalg.inv(T_rel.astype(np.float64))
+            # [workbuddy-fix] 全局位姿稳定：再对累积绝对位姿低通，进一步压掉旋转抖动
+            T_c2w = stabilizer(T_c2w)
+        # 融合
+        d_gpu = torch.from_numpy(d).cuda()
+        T_w2c = np.linalg.inv(T_c2w).astype(np.float32)
+        tsdf_ext.integrate(d_gpu, K, torch.from_numpy(T_w2c).cuda(), tsdf, weight,
+                           [nx, ny, nz], [ox, oy, oz], voxel, trunc, 4.0, dirty)
+        prev_d = d_gpu
+        n_frames += 1
+        # [workbuddy-fix] 记录实时位姿（供顶点色投影使用，必须与融合位姿一致）
+        traj_rec.append({"index": idx, "T_wc": T_c2w.tolist()})
+        if n_frames % 60 == 0:
+            print(f"  {n_frames} 帧 ({time.perf_counter()-t0:.1f}s)", flush=True)
+    torch.cuda.synchronize()
+    print(f"[icp] {n_frames} 帧融合完成 ({time.perf_counter()-t0:.1f}s)", flush=True)
+    w3 = weight.reshape(nx, ny, nz).reshape(bxb, bs, byb, bs, bzb, bs)
+    blocks = torch.nonzero(w3.any(dim=1).any(dim=2).any(dim=3).flatten()).flatten().to(torch.int32)
+    out = mc_ext.mc_incremental(tsdf, weight, nx, ny, nz, voxel, ox, oy, oz, iso, blocks, bxb, byb, bzb, bs, 12_000_000)
+    torch.cuda.synchronize()
+    tris = int(out[3].item())
+    print(f"[icp] MC: {tris} 三角", flush=True)
+    V = out[0][:tris * 3].cpu().numpy()
+    Nraw = out[1][:tris * 3].cpu().numpy()   # kernel 的 TSDF 梯度法线（备用）
+    F = out[2][:tris * 3].cpu().numpy().reshape(-1, 3).astype(np.int64)
+    q = np.round(V * 10000).astype(np.int64)
+    uniq, inv = np.unique(q, axis=0, return_inverse=True)
+    Vo = uniq / 10000.0; Fo = inv.reshape(-1, 3)
+    print(f"[icp] 去重: {len(Vo)} verts {len(Fo)} tris", flush=True)
+    # [workbuddy-fix] 保存 mesh：STL + 带法线的 PLY（供软件渲染出实体图）
+    from pointcloud_to_mesh import _write_stl, _write_ply
+    _write_stl(out_dir / "mesh_icp.stl", Vo, Fo)
+    Vf = Vo.astype(np.float32)
+    # [workbuddy-fix] 法线改用**三角面法线**（逐三角叉积），比 kernel 的中心差分可靠：
+    #   TSDF 表面带很窄(trunc=0.06 仅 3 体素)，立方体中心 ±1 采样常落在同一侧 -> 梯度恒 0。
+    #   面法线由几何直接给出，且三角绕向统一。
+    v0, v1, v2 = Vf[Fo[:, 0]], Vf[Fo[:, 1]], Vf[Fo[:, 2]]
+    fn = np.cross((v1 - v0).astype(np.float64), (v2 - v0).astype(np.float64))
+    fl = np.linalg.norm(fn, axis=1, keepdims=True); fl[fl < 1e-12] = 1.0
+    fn = fn / fl
+    # 统一朝向：与"三角重心相对模型中心的外向"同号
+    cen = Vf.mean(axis=0)
+    tri_c = (v0 + v1 + v2) / 3.0
+    outward = tri_c - cen
+    flip = np.einsum("ij,ij->i", fn, outward) < 0
+    fn[flip] *= -1.0
+    Nv = np.zeros((len(Vo), 3), dtype=np.float64)
+    for k in range(3):
+        np.add.at(Nv, Fo[:, k], fn)
+    nl = np.linalg.norm(Nv, axis=1, keepdims=True)
+    # 聚合后过短的（相互抵消）用面法线直接填
+    bad = nl.ravel() < 0.15
+    if bad.any():
+        Nv[bad] = fn.mean(axis=0) if not fn.size else np.array([0, 0, 1.0])
+    nl = np.linalg.norm(Nv, axis=1, keepdims=True); nl[nl < 1e-9] = 1
+    Nv = Nv / nl
+    print(f"[icp] 法线: 面法线聚合 |n|均值 {np.linalg.norm(Nv,axis=1).mean():.3f} "
+          f"退化顶点 {int(bad.sum())} ({bad.mean()*100:.2f}%)", flush=True)
+    _write_ply(out_dir / "mesh_icp.ply", Vf, Nv.astype(np.float32), Fo)
+
+    (out_dir / "traj_icp.json").write_text(json.dumps(traj_rec), encoding="utf-8")
+    (out_dir / "stats.json").write_text(
+        json.dumps(dict(frames=n_frames, integ_s=round(time.perf_counter()-t0, 1),
+                        tris=int(len(Fo)), verts=int(len(Vo))), indent=2), encoding="utf-8")
+    # [workbuddy-note] 原 Open3D offscreen 渲染在本机 segfault，改由 render_model.py 出图
+    print(f"[icp] 完成: {out_dir}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

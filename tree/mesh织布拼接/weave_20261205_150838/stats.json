@@ -1,0 +1,8 @@
+{
+  "frames_used": 150,
+  "verts": 161824,
+  "faces": 1235235,
+  "stride": 3,
+  "voxel": 0.015,
+  "depth_diff_mm": 35.0
+}
