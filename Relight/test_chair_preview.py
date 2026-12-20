@@ -52,6 +52,38 @@ class ChairTests(unittest.TestCase):
         np.testing.assert_array_equal(other, mask)
         self.assertGreater((image != plaid).any(axis=2).sum(), 300)
 
+    def test_no_half_chair_when_depth_cuts_off(self):
+        self.depth[:, 56:] = 0
+        strict, mask = render(self.rgb, self.depth, self.pose, self.intr, require_depth=True)
+        self.assertTrue(mask[:, :, 1].any() and mask[:, :, 2].any())
+        np.testing.assert_array_equal(strict, self.rgb)
+        self.depth[:, 42:] = 0
+        preview, _ = render(self.rgb, self.depth, self.pose, self.intr)
+        np.testing.assert_array_equal(preview, self.rgb)
+
+    def test_plaid_tracks_local_shading(self):
+        self.rgb[:50] = [7, 10, 23]
+        image, _ = render(self.rgb, self.depth, self.pose, self.intr, "teal", pattern="plaid")
+        dark = image[25:42, 30:70].mean()
+        bright = image[58:75, 30:70].mean()
+        self.assertGreater(bright, dark * 1.2)
+        self.assertLess(bright, 55.)
+
+    @unittest.skipUnless(CLIPS[0].exists(), "chair sample unavailable")
+    def test_real_depth_dropout_and_recovery(self):
+        for name, rgb, depth, pose, intr in frames(CLIPS[0]):
+            if name not in {"530-unused", "534-unused", "540-unused", "546-unused"}:
+                continue
+            image, mask = render(rgb, depth, pose, intr, "teal", pattern="plaid")
+            strict, diagnostic = render(rgb, depth, pose, intr, require_depth=True)
+            np.testing.assert_array_equal(mask, diagnostic)
+            if name in {"530-unused", "534-unused"}:
+                np.testing.assert_array_equal(image, rgb)
+            if name == "546-unused":
+                self.assertGreater((strict != rgb).any(axis=2).sum(), 40000)
+            else:
+                np.testing.assert_array_equal(strict, rgb)
+
     @unittest.skipUnless(all(p.exists() for p in CLIPS), "chair samples unavailable")
     def test_both_clips_protect_landmarks_and_share_world_support(self):
         occupied = []
