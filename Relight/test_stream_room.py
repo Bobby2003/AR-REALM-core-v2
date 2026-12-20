@@ -7,6 +7,23 @@ from stream_room import Structure
 
 
 class RoomStreamTests(unittest.TestCase):
+    @staticmethod
+    def _scene(h=480,w=640):
+        scene=Structure.__new__(Structure)
+        scene.intr=[510,510,w/2,h/2,w,h]
+        scene.rng=np.random.default_rng(12)
+        y,x=np.mgrid[:h:2,:w:2].astype('f')
+        scene.ray=np.stack(((x-w/2)/510,(y-h/2)/510,np.ones_like(x)),2)
+        scene.reset()
+        return scene
+
+    @staticmethod
+    def _capture(scene,rgb,depth,labels,seq):
+        packet,meta=scene.packet(rgb,depth,np.eye(4,dtype='f'),seq,0,False,True,False,labels)
+        offset=4+int.from_bytes(packet[:4],'little')
+        raw=np.frombuffer(packet,'B',depth.size*4,offset=offset).reshape(*depth.shape,4)
+        return raw[:,:,2]>>5,meta
+
     def test_wall_material_identity(self):
         scene=Structure.__new__(Structure)
         scene.reset()
@@ -30,12 +47,7 @@ class RoomStreamTests(unittest.TestCase):
         for height in (400,480):
             with self.subTest(height=height):
                 w=640
-                scene=Structure.__new__(Structure)
-                scene.intr=[510,510,w/2,height/2,w,height]
-                scene.rng=np.random.default_rng(12)
-                y,x=np.mgrid[:height:2,:w:2].astype('f')
-                scene.ray=np.stack(((x-w/2)/510,(y-height/2)/510,np.ones_like(x)),2)
-                scene.reset()
+                scene=self._scene(height,w)
                 depth=np.full((height,w),2200,'H')
                 depth[80:250,260:350]=900
                 rgb=np.full((height,w,3),172,'B')
@@ -62,12 +74,7 @@ class RoomStreamTests(unittest.TestCase):
 
     def test_wall_history_expires_before_vote_and_matches_basis(self):
         h,w=480,640
-        scene=Structure.__new__(Structure)
-        scene.intr=[510,510,w/2,h/2,w,h]
-        scene.rng=np.random.default_rng(12)
-        y,x=np.mgrid[:h:2,:w:2].astype('f')
-        scene.ray=np.stack(((x-w/2)/510,(y-h/2)/510,np.ones_like(x)),2)
-        scene.reset()
+        scene=self._scene()
         depth=np.full((h,w),2200,'H')
         rgb=np.full((h,w,3),172,'B')
         labels=np.ones_like(depth,dtype='B')
@@ -81,12 +88,7 @@ class RoomStreamTests(unittest.TestCase):
 
     def test_bright_white_wall_bridges_connected_zero_depth(self):
         h,w=480,640
-        scene=Structure.__new__(Structure)
-        scene.intr=[510,510,w/2,h/2,w,h]
-        scene.rng=np.random.default_rng(12)
-        y,x=np.mgrid[:h:2,:w:2].astype('f')
-        scene.ray=np.stack(((x-w/2)/510,(y-h/2)/510,np.ones_like(x)),2)
-        scene.reset()
+        scene=self._scene()
         depth=np.full((h,w),2200,'H')
         # Wide IR-glare z==0 band (>48 px wide) directly touching measured wall.
         depth[80:360,320:560]=0
@@ -98,6 +100,82 @@ class RoomStreamTests(unittest.TestCase):
         mask=raw[:,:,2]>>5
         self.assertTrue(mask[200,500]>0)
         self.assertGreater(metadata['coverage'],.85)
+
+    def test_dim_lintel_above_wood_trim(self):
+        h,w=480,640
+        scene=self._scene()
+        rgb=np.full((h,w,3),[114,98,90],'B')
+        rgb[164:]=[88,46,12]
+        depth=np.full((h,w),2550,'H')
+        labels=np.full_like(depth,6,dtype='B')
+        labels[100:164]=1
+        labels[164:]=4
+        ids,_=self._capture(scene,rgb,depth,labels,1)
+        self.assertGreater((ids[100:164]>0).mean(),.65)
+        self.assertFalse(ids[164:].any())
+
+    def test_print_and_cables_do_not_veto_empty_wall_inside_their_box(self):
+        h,w=480,640
+        rgb=np.full((h,w,3),211,'B')
+        depth=np.full((h,w),2550,'H')
+        labels=np.ones_like(depth,dtype='B')
+        labels[72:230,32:156]=5
+        # Text-like strokes form an L. Its bounding box contains bare wall.
+        for y in range(72,350,12):
+            rgb[y:y+2,40:200]=45
+            if y<148:rgb[y:y+2,190:515]=45
+        ids,_=self._capture(self._scene(),rgb,depth,labels,1)
+        self.assertFalse(ids[85:215,55:134].any())
+        self.assertFalse(ids[90:130,240:456].any())
+        self.assertGreater((ids[205:308,270:467]>0).mean(),.95)
+
+    def test_small_wall_patch_needs_established_plane_and_fresh_depth(self):
+        scene=self._scene()
+        rgb=np.full((480,640,3),190,'B')
+        depth=np.full((480,640),2400,'H')
+        labels=np.full_like(depth,6,dtype='B')
+        labels[100:196,300:400]=1
+        ids,_=self._capture(scene,rgb,depth,labels,1)
+        self.assertFalse(ids.any())
+        self._capture(scene,rgb,depth,np.ones_like(labels),2)
+        depth[100:196,330:400]=0
+        ids,_=self._capture(scene,rgb,depth,labels,12)
+        self.assertFalse(ids.any())
+        depth[:]=2400
+        ids,_=self._capture(scene,rgb,depth,labels,22)
+        self.assertTrue(ids[114:180,312:390].all())
+
+    def test_parallel_wall_bands_keep_distinct_materials_across_a_pan(self):
+        h,w=480,640
+        scene=self._scene()
+        rgb=np.full((h,w,3),142,'B')
+        depth=np.full((h,w),2600,'H')
+        labels=np.ones_like(depth,dtype='B')
+
+        self._capture(scene,rgb,depth,labels,1)
+        # A new, parallel foreground panel must not become a second wall.
+        depth[:110]=2380
+        ids,_=self._capture(scene,rgb,depth,labels,2)
+        self.assertFalse(ids[30:80,400:560].any())
+        # After observing each wall on its own, both are valid in one view.
+        depth[:]=2380
+        self._capture(scene,rgb,depth,labels,3)
+        depth[110:]=2600
+        labels[110:230]=4
+        depth[35:95,240:320]=850
+        for seq,split in ((4,230),(5,390)):
+            labels[:split]=1
+            labels[split-120:split]=4
+            depth[:split-120]=2380
+            depth[35:95,240:320]=850
+            ids,meta=self._capture(scene,rgb,depth,labels,seq)
+            self.assertEqual(len(meta['planes']),2)
+            self.assertFalse(ids[45:85,250:310].any())
+            self.assertFalse(ids[split-110:split-10].any())
+            for row,level in ((60,2.38),(430,2.60)):
+                index=int(ids[row,450])
+                self.assertGreater(index,0)
+                self.assertAlmostEqual(meta['basis'][index-1][3],level,places=3)
 
 
 if __name__=='__main__':
