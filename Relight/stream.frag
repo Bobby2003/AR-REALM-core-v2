@@ -337,6 +337,11 @@ void main(){
  radiance+=.012*(1.-rough)*incident(reflect(-V,N))*ambient*(.71+.29*power);
  radiance+=floorReflection*(.71+.29*power);
  vec3 uncertain=fallback*(.65+.24*power)*mix(vec3(1.),incident(V)+.65,.2);
- radiance=mix(uncertain,radiance,max(confidence,replacing?mask:0.));
+ float blend=max(confidence,replacing?mask:0.);
+ if(mode==3&&k==1&&!replacing){
+   float darkStep=max(0.,luma(uncertain)-luma(radiance));
+   blend*=1.-.85*smoothstep(.04,.18,darkStep);
+ }
+ radiance=mix(uncertain,radiance,blend);
  result=vec4(display(radiance),1.);
 }
