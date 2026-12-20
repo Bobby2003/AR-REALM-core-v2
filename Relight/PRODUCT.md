@@ -71,8 +71,9 @@
 
 - `window_preview.py`：窗框改装（象牙白十字 / 石墨上亮窗 / 无分格；`--require-depth` 严格诊断）——独立验收默认款 **8–9/10，直觉 8/10 PASS**（压线/稳过）。
 - `chair_preview.py`：转椅软包换面料（青绿格纹 plaid / 铁锈斜纹 rust；v3 渐暗滚边 + 相邻帧权重渐变 ≤0.2）——独立验收 **plaid 默认 9/10 直觉 8 PASS；rust 默认 / strict 8/10 直觉 8 PASS（压线）**。
+- `chair_model.py`：**整椅三维模型替换 v1**（压线 PASS）——程序化三维转椅：弧形竖槽靠背、坐垫、包覆式扶手、底盘/气杆、五爪腿+脚轮；实测深度遮挡与地面接触；棕色 saddle / 苔绿 moss 皮面，按法向近似窗光。独立验收 **saddle 8.5/10 直觉 8 PASS（压线）；moss 8.5/10 直觉 8 PASS（压线）**；strict 仅 556–563 局部靠背为诊断档。仍存渐出叠影/脚轮接触简化；用较大新椅覆盖旧椅，原旧椅仍在、未接入 3DGS/在线。
 - `cup_preview.py`：桌面饮料罐 → 程序化三维陶瓷杯（青釉 jade / 珊瑚 coral，带/不带把手，杯沿/液面/接触阴影）——独立验收 **jade / coral 默认 9/10 直觉 8 PASS**；strict 8/10 直觉 7（边缘）。
-- `desk_preview.py`：白色键盘桌面 → 木纹 oak / 灰石 slate（v3：低饱和灰棕木纹轻微弯曲、多尺度灰石颗粒+浅色矿脉与弱掠射亮泽、31 训练视角 5 mm 网格校正键盘/鼠标/纸张邻域白边、接触暗化）；`--scene` 同屏叠加桌面 oak v3 + 椅子 plaid v2 + 陶瓷杯 jade v2——独立验收 oak/slate 默认 5 项 8/10（直觉 7，压线未稳过）；**scene v3 8/10 直觉 8 PASS（压线）**；strict 为诊断档。
+- `desk_preview.py`：白色键盘桌面 → 木纹 oak / 灰石 slate（v4：低饱和灰棕木纹+细纤维、多尺度灰石颗粒+低反差矿脉、弱光泽；3 px 邻域柔化键鼠/纸张亮边并单列轮廓混合推断；沿桌面法向镜像实测物件生成近似倒影；接触阴影/后缘倒角）；`--scene` 同屏叠加桌面 oak v4 + 椅子 plaid v2 + 陶瓷杯 jade v2——独立验收 **oak v4 / slate v4 / scene v4 均 8.5/10、直觉 8 → 压线 PASS**（桌面 oak/slate 直觉分首次达 8）；strict 为诊断档。
 - 输入样本：`temp/tum/samples/{window_1200,chair_540,chair_666,objects_candidates}/`；`export_object_clip.py` 可导出同格式 clip。
 - **交互画廊**：`python Relight/objects_gallery.py` 生成 `Relight/objects_gallery.html`（已入库），经 `serve.py` 打开 `http://127.0.0.1:8791/objects_gallery.html`（支持 `#cat=chair&set=2&f=666&mode=compare` 深链）。预览图在 `Relight/outputs/accept_*`（gitignore，按 `OBJECT_REPLACEMENTS.md` 命令重建）。
-- 逐件方法/命令/独立验收记分板/逐项问题与局限见 `OBJECT_REPLACEMENTS.md`；各件详情 `WINDOW_PREVIEW.md`、`CHAIR_PREVIEW.md`、`CUP_PREVIEW.md`、`DESK_PREVIEW.md`；完整往返记录见 GitHub issue #1。尚未做整椅移除/换整椅模型、窗内玻璃/百叶替换、整桌换模型等更深层替换；公开片段仅开发验证、非盲测。
+- 逐件方法/命令/独立验收记分板/逐项问题与局限见 `OBJECT_REPLACEMENTS.md`；各件详情 `WINDOW_PREVIEW.md`、`CHAIR_PREVIEW.md`、`CUP_PREVIEW.md`、`DESK_PREVIEW.md`；完整往返记录见 GitHub issue #1。整椅三维模型（saddle/moss，压线 PASS）与桌面 v4（oak/slate/scene，压线 PASS）已合并；窗内百叶/罗马帘 v1（PR #14，walnut 7.0/直觉 6、linen 6.5/直觉 5 FAIL）与整桌三维模型 v1（PR #17，7.7/直觉 6 FAIL）已实测评审、待修后重提；公开片段仅开发验证、非盲测。

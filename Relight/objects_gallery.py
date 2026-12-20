@@ -18,20 +18,23 @@ CATEGORIES = [
      [('accept_window_v3', '十字窗 · 象牙白（默认）', ['1185', '1190', '1196', '1198', '1200', '1203', '1208', '1210']),
       ('accept_window_v3_graphite', '上亮窗 · 石墨色', ['1185', '1196', '1198', '1200', '1203', '1208']),
       ('accept_window_v3_strict', '严格 --require-depth（保守诊断）', ['1190', '1191', '1196', '1198', '1200'])]),
-    ('chair', '转椅 · 软包换面料', 'chair_preview v3：靠背 + 坐垫两段 clip 联合定位（f520–570 与 f640–700）；青绿格纹 plaid / 铁锈斜纹 rust（v3 降饱和、双尺度斜纹、渐暗滚边，连续帧换装权重差 ≤0.2 柔化切换）；覆盖不足的帧保留原椅；strict 不改进推断区。',
-     [('accept_chair_v3_plaid', '青绿格纹 plaid v3（默认）', ['540', '546', '552', '660', '666', '672', '684']),
-      ('accept_chair_v3_rust', '铁锈斜纹 rust v3（默认）', ['540', '546', '552', '660', '666', '672', '684']),
-      ('accept_chair_v3_strict', '铁锈斜纹 · 严格 v3（渐入）', ['534', '540', '545', '546', '548', '552', '666', '684']),
-      ('accept_chair_v3_teal_strict', '青绿格纹 · 严格 v3', ['534', '540', '545', '546', '548', '666', '684'])]),
+    ('chair', '转椅 · 软包换面料 / 整椅三维模型', '软包 chair_preview v3：靠背 + 坐垫两段 clip 联合定位，青绿格纹 plaid / 铁锈斜纹 rust（降饱和、双尺度斜纹、渐暗滚边、相邻帧权重差 ≤0.2）；覆盖不足保留原椅；strict 不改进推断区。整椅 chair_model v1（压线 PASS）：程序化三维转椅——弧形竖槽靠背、坐垫、包覆扶手、底盘气杆、五爪腿+脚轮，棕色 saddle / 苔绿 moss 皮面，深度遮挡与地面接触；较大新椅覆盖旧椅（原场景旧椅仍在；渐出 560–563/688–690 有轻微叠影）。',
+     [('accept_chair_v3_plaid', '青绿格纹 plaid v3（软包·默认）', ['540', '546', '552', '660', '666', '672', '684']),
+      ('accept_chair_v3_rust', '铁锈斜纹 rust v3（软包·默认）', ['540', '546', '552', '660', '666', '672', '684']),
+      ('accept_chair_v3_strict', '铁锈斜纹 · 严格 v3（软包·渐入）', ['534', '540', '545', '546', '548', '552', '666', '684']),
+      ('accept_chair_v3_teal_strict', '青绿格纹 · 严格 v3（软包）', ['534', '540', '545', '546', '548', '666', '684']),
+      ('accept_chair_model_saddle', '整椅 3D · 棕色皮面 saddle（整椅模型 v1）', ['540', '546', '552', '562', '666', '672', '688', '690']),
+      ('accept_chair_model_moss', '整椅 3D · 苔绿皮面 moss（整椅模型 v1）', ['540', '546', '552', '562', '666', '672', '688', '690']),
+      ('accept_chair_model_strict', '整椅 3D · 严格诊断（仅 556–563 局部靠背）', ['556', '558', '560', '563'])]),
     ('cup', '陶瓷杯 · 饮料罐 → 三维陶瓷杯', 'cup_preview v2：把黄色花盆左侧的蓝银饮料罐换成程序化陶瓷杯（杯沿/咖啡液面/可选环形把手/接触阴影），逐帧蓝色标签配准；strict 在缺测过多时整帧保留原物（640–649）。',
      [('accept_cup_v2_jade', '青釉 jade · 带把手（默认）', ['640', '646', '650', '660', '664', '666', '672', '684', '690', '700']),
       ('accept_cup_v2_coral', '珊瑚 coral · 无把手', ['640', '646', '660', '666', '672', '700']),
       ('accept_cup_v2_strict', '青釉 · 严格（640–649 保留原罐）', ['640', '646', '650', '666', '690', '700'])]),
-    ('desk', '键盘桌面 · 木纹 oak / 灰石 slate / 三件同屏', 'desk_preview v3：世界平面锚定；oak 低饱和灰棕木纹（轻微弯曲）、slate 多尺度灰石颗粒+浅色矿脉与弱掠射亮泽；用 31 个训练视角 5 mm 网格校正键盘左端/鼠标/显示器下纸张邻域的 RGB-深度错位（列为推断区 registration_changes）；键盘/鼠标/订书机/本子/线缆保留并加接触暗化。--scene 同屏叠加桌面 oak v3 + 椅子 plaid v2 + 陶瓷杯 jade v2（仅适用三目标互不遮挡的片段）。',
-     [('accept_desk_v3_oak', '木纹 oak v3（默认）', ['640', '646', '650', '660', '666', '672', '684', '690', '700']),
-      ('accept_desk_v3_slate', '灰石 slate v3（默认，矿脉）', ['640', '646', '666', '672', '684', '690', '700']),
-      ('accept_desk_v3_scene', '同屏 scene：桌面 oak v3 + 椅 v2 + 杯 v2', ['640', '646', '660', '666', '672', '690', '700']),
-      ('accept_desk_v3_slate_strict', '灰石 · 严格 v3（仅 679–689 改，诊断档）', ['678', '679', '684', '689', '690'])]),
+    ('desk', '键盘桌面 · 木纹 oak / 灰石 slate / 三件同屏', 'desk_preview v4（压线 PASS）：世界平面锚定；oak 低饱和灰棕木纹+细纤维、slate 多尺度灰石颗粒+低反差矿脉与弱光泽；31 训练视角 5 mm 网格校正键盘/鼠标/纸张邻域；v4 用 3 px 邻域估算旧白桌面与深色物体混合，柔化键鼠亮边（轮廓混合推断 mixed_changes RGB 0,0,64），沿桌面法向镜像实测物件生成近似倒影（灰石略强），调整接触阴影/后缘倒角。oak/slate 默认与 scene（桌面 oak v4 + 椅 plaid v2 + 杯 jade v2）均 8.5/10、直觉 8 压线 PASS；strict 诊断档仅 679–689 改。',
+     [('accept_desk_v4_oak', '木纹 oak v4（默认）', ['640', '646', '650', '660', '666', '672', '684', '690', '700']),
+      ('accept_desk_v4_slate', '灰石 slate v4（默认，低反差矿脉）', ['640', '646', '650', '666', '672', '684', '690', '700']),
+      ('accept_desk_v4_scene', '同屏 scene：桌面 oak v4 + 椅 v2 + 杯 v2', ['640', '646', '660', '666', '672', '690', '700']),
+      ('accept_desk_v4_slate_strict', '灰石 · 严格 v4（仅 679–689 改，诊断档）', ['678', '679', '684', '689', '690'])]),
 ]
 
 
@@ -133,8 +136,8 @@ kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;paddi
   <div class="stage"><img id="view" alt="preview"></div>
   <div class="caption"><span id="cap"></span><span class="badge">键盘：← → 换帧 · [ ] 换变体 · 1/2/3 切对照/结果/掩码 · G 跳下一组</span></div>
   <div class="note">
-    <b>怎么来的：</b>窗框 <code>Relight/window_preview.py</code>；转椅软包 <code>Relight/chair_preview.py</code>；饮料罐→陶瓷杯 <code>Relight/cup_preview.py</code>；键盘桌面 oak/slate 与三件同屏 <code>Relight/desk_preview.py</code>。数据样本在 <code>temp/tum/samples/</code>，脚本与命令见 <a href="OBJECT_REPLACEMENTS.md">OBJECT_REPLACEMENTS.md</a>、<a href="WINDOW_PREVIEW.md">WINDOW_PREVIEW.md</a>、<a href="CHAIR_PREVIEW.md">CHAIR_PREVIEW.md</a>、<a href="CUP_PREVIEW.md">CUP_PREVIEW.md</a>、<a href="DESK_PREVIEW.md">DESK_PREVIEW.md</a>。<br>
-    <b>局限：</b>这些是近似 3D/平面模型的<b>覆盖式</b>替换或换装（未补旧物后方背景、未接入在线流或 3DGS 查看器，光照/接触阴影为近似）；各档独立验收分数与逐项问题见 GitHub issue #1 与 <a href="OBJECT_REPLACEMENTS.md">OBJECT_REPLACEMENTS.md</a>（当前：窗框 v3 默认、转椅 plaid v2、陶瓷杯 jade/coral v2 与同屏 scene v2 过直觉 8 线；桌面 oak/slate 默认 5 项压线 8 直觉 7；所有 strict 变体为保守诊断档）。<br>
+    <b>怎么来的：</b>窗框 <code>Relight/window_preview.py</code>；转椅软包 <code>Relight/chair_preview.py</code>、整椅三维模型 <code>Relight/chair_model.py</code>；饮料罐→陶瓷杯 <code>Relight/cup_preview.py</code>；键盘桌面 oak/slate v4 与三件同屏 <code>Relight/desk_preview.py</code>。数据样本在 <code>temp/tum/samples/</code>，脚本与命令见 <a href="OBJECT_REPLACEMENTS.md">OBJECT_REPLACEMENTS.md</a>、<a href="WINDOW_PREVIEW.md">WINDOW_PREVIEW.md</a>、<a href="CHAIR_PREVIEW.md">CHAIR_PREVIEW.md</a>、<a href="CUP_PREVIEW.md">CUP_PREVIEW.md</a>、<a href="DESK_PREVIEW.md">DESK_PREVIEW.md</a>。<br>
+    <b>局限：</b>这些是近似 3D/平面模型的<b>覆盖式</b>替换或换装（未补旧物后方背景、未接入在线流或 3DGS 查看器，光照/接触阴影为近似）；各档独立验收分数与逐项问题见 GitHub issue #1 与 <a href="OBJECT_REPLACEMENTS.md">OBJECT_REPLACEMENTS.md</a>（当前：窗框 v3 ivory 8/10 直觉 8、graphite 9/10 直觉 8；转椅软包 plaid v3 9/10 直觉 8、rust 默认/strict 8/10 直觉 8；整椅三维模型 saddle/moss 8.5/10 直觉 8；陶瓷杯 jade v2/coral v2 9/10 直觉 8；桌面 v4 oak/slate/scene 8.5/10 直觉 8 —— 以上均独立复评 PASS（多数压线）；桌面/窗框/杯各 strict 变体为保守诊断档（不单独 PASS）；整椅模型会遮挡更多背景、窗内帘与整桌模型待修未入画廊。<br>
     <b>提示：</b><code>outputs/</code> 不入库；新检出仓库请先按 OBJECT_REPLACEMENTS.md 运行对应脚本生成 <code>Relight/outputs/accept_*</code>，再运行 <code>python Relight/objects_gallery.py</code> 重建本页清单；经 <code>python Relight/serve.py</code> 打开 <code>http://127.0.0.1:8791/objects_gallery.html</code>。
   </div>
 </div>
