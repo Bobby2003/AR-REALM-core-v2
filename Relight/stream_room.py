@@ -83,7 +83,7 @@ class Structure:
         return anchor
 
     @staticmethod
-    def refine_floor(pts,anchor):
+    def refine_plane(pts,anchor):
         # Fit geometry to current observations while keeping the texture frame
         # fixed. A strip under a desk cannot reliably constrain both slopes.
         error=pts@anchor[:3]+anchor[3]
@@ -106,6 +106,28 @@ class Structure:
             if (residual<.05).sum()<.94*(abs(pts@live[:3]+live[3])<.05).sum():break
             live=candidate
         return live,anchor
+
+    # Keep the original entry point for floor-only callers.
+    refine_floor=refine_plane
+
+    @staticmethod
+    def refine_wall(pts,eq):
+        # A trusted normal can drift far enough to lose one side of a broad
+        # wall. Refit only if we gain substantial support without trading away
+        # the already aligned region. Never loosen the foreground threshold.
+        if len(pts)<300:return eq
+        residual=abs(pts@eq[:3]+eq[3])
+        aligned=residual<.04
+        count=aligned.sum()
+        if count<80 or np.count_nonzero((residual>=.04)&(residual<.16))<.25*count:
+            return eq
+        fit=Structure.refine_plane(pts,eq)
+        if fit is None:return eq
+        current=fit[0]
+        error=abs(pts@current[:3]+current[3])
+        if (error<.04).sum()<1.25*count or np.count_nonzero(aligned&(error>.06))>.03*count:
+            return eq
+        return current
 
     def fit(self,p,k,eye):
         # Sample only semantic support. Reject narrow strips and non-structural normals.
@@ -299,7 +321,7 @@ class Structure:
             parallel=False
             for _ in range(2 if k==1 else 1):
                 if k==2 and floor is not None and len(pts)>25:
-                    fit=self.refine_floor(pts,floor)
+                    fit=self.refine_plane(pts,floor)
                     if fit is None:break
                 else:
                     fit=self.fit(pts,k,eye)
@@ -325,6 +347,8 @@ class Structure:
                 fits.append((eq,anchor))
                 pts=pts[abs(pts@eq[:3]+eq[3])>.10]
             for index,(eq,anchor) in enumerate(fits):
+                if k==1 and len(fits)==1 and tuple(anchor) in self.trusted_walls:
+                    eq=self.refine_wall(p[mask],eq)
                 basis.append((self.wall_material(anchor) if k==1 else anchor).tolist())
                 planes.append([k,*eq.tolist()])
                 den=cv2.transform(self.ray,(eq[:3]@R)[None])
@@ -384,6 +408,9 @@ class Structure:
         ids[(z.astype('i')-near>85)|(lab==4)]=0
         clean=np.zeros_like(ids)
         self.history=[s for s in self.history if seq-s[0]<7]
+        # Bright glare can make a varnished partition look neutral. Use its
+        # connected warm neighbourhood once per frame for all wall candidates.
+        wood=None
         for i in range(1,len(planes)+1):
             kind=planes[i-1][0]
             plane_key=tuple(basis[i-1]) if kind==1 else kind
@@ -405,8 +432,6 @@ class Structure:
             area=stats[:,4]
             minimum=2750 if kind==1 else 250
             keep=(area>minimum)|((area>minimum*.28)&(votes>12))
-            if kind==1 and area[1:].max(initial=0)>minimum:
-                keep|=area>750
             if kind==1:
                 # A previously established wall can shrink behind foliage or
                 # a monitor. Require fresh semantic AND measured support when
@@ -414,28 +439,36 @@ class Structure:
                 if plane_key in self.trusted_walls:
                     observed=np.bincount(cc[valid&(lab==1)],minlength=len(stats))
                     keep|=(area>.70*minimum)&(observed>.80*area)
+                    # A monitor can leave only a small, well measured patch
+                    # of white paint. Do not relax the test for depth holes.
+                    pale=(valid&(low>135)&(high-low<30)&(warmth<14)
+                          &(abs(hits[i]-depth*np.float32(.001))<.065))
+                    paint=np.bincount(cc[pale],minlength=len(stats))
+                    keep|=(area>.50*minimum)&(observed>.40*area)&(paint>.75*area)
                 # Reject surviving islands along the boundary of a wood panel.
                 adjacent=cv2.dilate(panel,np.ones((27,27),'B'))
                 overlap=np.bincount(cc[adjacent>0],minlength=len(stats))
-                keep&=overlap<.50*area
+                eligible=overlap<.50*area
                 # A narrow strip cut by the image edge cannot establish wall
                 # continuity next to a poster or an occluding cabinet.
                 edge=(stats[:,0]==0)|(stats[:,0]+stats[:,2]>=gray.shape[1]-2)
-                keep[edge&(stats[:,2]<gray.shape[1]*.21)&(stats[:,3]>stats[:,2])]=False
-                # A bright warm wood panel (door / partition) can be misread as
-                # wall. Veto wall components dominated by a large bright-warm
-                # region (grey>150 and R-B>18 at half resolution). Legitimate
-                # warm walls are dim (e.g. the lintel band), neutral bright
-                # walls have R-B<=0, and early wallpaper walls overlap only a
-                # few percent (<=25%) and overlap well under 1500 half-res pixels, so those keep their wall support.
-                wb=((gray>150)&(cv2.subtract(red,blue)>18)).astype('B')
-                wb=cv2.morphologyEx(wb,cv2.MORPH_CLOSE,np.ones((15,15),'B'))
-                wbn,wcl,wst,_=cv2.connectedComponentsWithStats(wb)
-                if wbn>1:
-                    big=np.zeros(wbn,bool)
-                    big[1:]=wst[1:,4]>=1500
-                    wov=np.bincount(cc[big[wcl]],minlength=len(stats))
-                    keep&=~((wov>.30*area)&(wov>1500))
+                eligible[edge&(stats[:,2]<gray.shape[1]*.21)&(stats[:,3]>stats[:,2])]=False
+                if wood is None:
+                    # Closing groups the observations, but its synthetic fill
+                    # must not turn sparse warm highlights into votes for wood.
+                    warm=(gray>150)&(warmth>18)
+                    joined=cv2.morphologyEx(warm.astype('B'),cv2.MORPH_CLOSE,np.ones((15,15),'B'))
+                    _,labels,sizes,_=cv2.connectedComponentsWithStats(joined)
+                    large=sizes[:,4]>=1500
+                    large[0]=False
+                    wood=warm&large[labels]
+                covered=np.bincount(cc[wood],minlength=len(stats))
+                eligible&=~((covered>.30*area)&(covered>1500))
+                eligible[0]=False
+                # Rejected wood must not validate a smaller disconnected patch.
+                if np.any(eligible&(area>minimum)):
+                    keep|=area>750
+                keep&=eligible
             keep[0]=False
             if kind==1 and area[keep].sum()>4500:
                 self.trusted_walls[tuple(basis[i-1])]=np.asarray(basis[i-1],dtype='f')

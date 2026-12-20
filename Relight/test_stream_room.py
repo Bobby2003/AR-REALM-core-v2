@@ -114,6 +114,65 @@ class RoomStreamTests(unittest.TestCase):
         self.assertGreater((ids[100:164]>0).mean(),.65)
         self.assertFalse(ids[164:].any())
 
+    def test_pale_door_strip_cannot_validate_disconnected_cabinet(self):
+        rgb=np.full((480,640,3),40,'B')
+        depth=np.full((480,640),2400,'H')
+        labels=np.full_like(depth,6,dtype='B')
+        # A glossy panel loses saturation along one side. The narrow pale
+        # strip is otherwise large enough to promote the small inset at left.
+        rgb[:240,340:430]=[191,174,168]
+        rgb[:300,430:]=[185,162,143]
+        rgb[40:120,50:110]=[212,208,238]
+        labels[:240,340:]=1
+        labels[40:120,50:110]=1
+        ids,_=self._capture(self._scene(),rgb,depth,labels,1)
+        self.assertFalse(ids[:,340:].any())
+        self.assertFalse(ids[40:120,50:110].any())
+
+    def test_sparse_warm_speckles_do_not_turn_a_wall_into_a_door(self):
+        rgb=np.full((480,640,3),[164,153,150],'B')
+        # Morphological closing links the speckles across an otherwise
+        # neutral wall. Only actual colour measurements can veto the wall.
+        rgb[::12,::12]=[248,177,139]
+        depth=np.full((480,640),2400,'H')
+        labels=np.ones_like(depth,dtype='B')
+        ids,_=self._capture(self._scene(),rgb,depth,labels,1)
+        self.assertGreater((ids>0).mean(),.95)
+
+    def test_trusted_white_wall_above_monitor_needs_real_depth(self):
+        rgb=np.full((480,640,3),[202,191,201],'B')
+        depth=np.full((480,640),2400,'H')
+        scene=self._scene()
+        labels=np.ones_like(depth,dtype='B')
+        self._capture(scene,rgb,depth,labels,1)
+        labels[:]=6
+        labels[120:176,310:430]=1
+        labels[120:176,310:350]=0  # neutral extension, same measured depth
+        rgb[176:,310:430]=32
+        depth[176:,310:430]=1300
+        ids,_=self._capture(scene,rgb,depth,labels,12)
+        self.assertTrue(ids[132:160,320:420].all())
+        self.assertFalse(ids[178:,310:430].any())
+        depth[120:176,351:430]=0
+        ids,_=self._capture(scene,rgb,depth,labels,24)
+        self.assertFalse(ids.any())
+
+    def test_wide_wall_refits_slope_without_moving_material_or_covering_foreground(self):
+        scene=self._scene()
+        rgb=np.full((480,640,3),[131,124,121],'B')
+        labels=np.ones((480,640),'B')
+        depth=np.full((480,640),2100,'H')
+        _,first=self._capture(scene,rgb,depth,labels,1)
+        # A small normal error leaves a large depth residual across the view.
+        ray_x=(np.arange(640)-320)/510.
+        depth[:]=np.rint(2100/(1.+.095*ray_x)).astype('H')
+        depth[80:225,455:540]=1600
+        ids,second=self._capture(scene,rgb,depth,labels,2)
+        self.assertEqual(first['basis'],second['basis'])
+        self.assertTrue(ids[75:400,595:625].all())
+        self.assertTrue(ids[75:400,15:45].all())
+        self.assertFalse(ids[90:212,468:525].any())
+
     def test_print_and_cables_do_not_veto_empty_wall_inside_their_box(self):
         h,w=480,640
         rgb=np.full((h,w,3),211,'B')
