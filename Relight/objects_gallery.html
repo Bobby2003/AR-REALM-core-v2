@@ -121,13 +121,25 @@ function update(){
   $('#m-'+state.mode).style.borderColor='var(--accent)';
   document.querySelectorAll('#keys .chip').forEach((b)=>b.classList.toggle('on', b.textContent==='★ '+f.frame));
   $('#cap').innerHTML='<b style="color:var(--txt)">'+s.label+'</b> · '+f.name+' · '+(state.mode==='compare'?'左原图 / 右结果并排对照':state.mode==='rgb'?'仅结果（640×480）':'掩码：绿=有实测深度支持 · 蓝=缺测推断 · 红=前景保留（各脚本语义见对应 md）');
+  syncHash();
+}
+function applyHash(){
+  const q=new URLSearchParams(location.hash.replace(/^#/,''));
+  if(q.get('cat')){const i=MANIFEST.categories.findIndex(c=>c.id===q.get('cat')); if(i>=0)state.c=i;}
+  const co=MANIFEST.categories[state.c];
+  if(q.get('set') && /^\d+$/.test(q.get('set')) && +q.get('set')<co.sets.length) state.s=+q.get('set');
+  if(q.get('mode') && ['compare','rgb','mask'].includes(q.get('mode'))) state.mode=q.get('mode');
+  if(q.get('f')){const k=co.sets[state.s].frames.findIndex(x=>x.frame===q.get('f')); if(k>=0)state.f=k;}
+}
+function syncHash(){
+  try{history.replaceState(null,'','#cat='+cat().id+'&set='+state.s+'&f='+frame().frame+'&mode='+state.mode);}catch(e){}
 }
 function buildAll(){
   $('#desc').textContent=cat().desc;
   // Prefer the first highlighted key frame when entering a category/variant.
   const k0=set().keys && set().keys[0];
   if(k0 && state.f===0){const ki=set().frames.findIndex(x=>x.frame===k0); if(ki>=0)state.f=ki;}
-  buildTabs(); buildVariants(); buildFrameCtl(); update();
+  buildTabs(); buildVariants(); buildFrameCtl(); update(); syncHash();
 }
 window.addEventListener('keydown',e=>{
   if(e.target && e.target.tagName==='INPUT')return;
@@ -141,7 +153,8 @@ window.addEventListener('keydown',e=>{
   else if(e.key==='3'){state.mode='mask';update()}
   else if(e.key==='g'||e.key==='G'){state.c=(state.c+1)%MANIFEST.categories.length;state.s=0;state.f=0;state.mode='compare';buildAll()}
 });
-buildAll();
+applyHash(); buildAll();
+window.addEventListener('hashchange',()=>{applyHash(); buildAll();});
 </script>
 </body>
 </html>

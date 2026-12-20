@@ -63,3 +63,16 @@
 - r/v 是同一 3DGS 渲染的**显示分级**（不是物理重光照/albedo 分解）。
 - 3DGS 视图依赖 `splat_server.py` 常驻（回退网格版仅 5.2）。
 - 相机仍离线；实时扫描路径（`live_scan.py`）保留，设备恢复后可直接再用。
+
+
+## 物品与材质替换（objects）与交互画廊
+
+除在线墙/地/顶 remat 与 3DGS 查看器外，`Relight/` 还包含一组离线「物品与材质替换」预览（TUM `fr1_room` 真实 RGB-D 片段、相机视角、覆盖式近似，非 3DGS 任意视角、未接入在线流）：
+
+- `window_preview.py`：窗框改装（象牙白十字 / 石墨上亮窗 / 无分格；`--require-depth` 严格诊断）——独立验收默认款 **8–9/10，直觉 8/10 PASS**（压线/稳过）。
+- `chair_preview.py`：转椅软包换面料（青绿格纹 plaid / 铁锈斜纹 rust；v3 渐暗滚边 + 相邻帧权重渐变 ≤0.2）——独立验收 **plaid 默认 9/10 直觉 8 PASS；rust 默认 / strict 8/10 直觉 8 PASS（压线）**。
+- `cup_preview.py`：桌面饮料罐 → 程序化三维陶瓷杯（青釉 jade / 珊瑚 coral，带/不带把手，杯沿/液面/接触阴影）——独立验收 **jade / coral 默认 9/10 直觉 8 PASS**；strict 8/10 直觉 7（边缘）。
+- `desk_preview.py`：白色键盘桌面 → 木纹 oak / 灰石 slate（v2 低饱和灰棕木纹、灰石颗粒、接触暗化）；`--scene` 同屏叠加桌面 oak + 椅子 plaid v2 + 陶瓷杯 jade v2——独立验收 oak/slate 默认 5 项 8/10（直觉 7，压线未稳过）；**scene 8/10 直觉 8 PASS（压线）**；strict 为诊断档。
+- 输入样本：`temp/tum/samples/{window_1200,chair_540,chair_666,objects_candidates}/`；`export_object_clip.py` 可导出同格式 clip。
+- **交互画廊**：`python Relight/objects_gallery.py` 生成 `Relight/objects_gallery.html`（已入库），经 `serve.py` 打开 `http://127.0.0.1:8791/objects_gallery.html`（支持 `#cat=chair&set=2&f=666&mode=compare` 深链）。预览图在 `Relight/outputs/accept_*`（gitignore，按 `OBJECT_REPLACEMENTS.md` 命令重建）。
+- 逐件方法/命令/独立验收记分板/逐项问题与局限见 `OBJECT_REPLACEMENTS.md`；各件详情 `WINDOW_PREVIEW.md`、`CHAIR_PREVIEW.md`、`CUP_PREVIEW.md`、`DESK_PREVIEW.md`；完整往返记录见 GitHub issue #1。尚未做整椅移除/换整椅模型、窗内玻璃/百叶替换、整桌换模型等更深层替换；公开片段仅开发验证、非盲测。
