@@ -77,6 +77,28 @@ class WindowTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             render(self.rgb, self.depth[:-1], self.pose, self.intr)
 
+    def test_skip_unobserved_rgbd_and_preserve_validated_occluder(self):
+        empty, mask = render(self.rgb, self.depth * 0, self.pose, self.intr)
+        self.assertTrue(mask[:, :, 2].any())
+        np.testing.assert_array_equal(empty, self.rgb)
+        # The new side trim is outside the old calibrated sash.
+        self.rgb[:, :17] = [108, 54, 20]
+        self.depth[30:70, 11] = 900
+        image, mask = render(self.rgb, self.depth, self.pose, self.intr)
+        np.testing.assert_array_equal(mask[45, 11], [255, 0, 0])
+        np.testing.assert_array_equal(image[30:70, 11], self.rgb[30:70, 11])
+        self.assertTrue(np.any(image[45, 12] != self.rgb[45, 12]))
+
+    def test_skip_broken_grille_as_a_unit(self):
+        self.depth[42:50, 47:54] = 0
+        info: dict = {}
+        image, mask = render(self.rgb, self.depth, self.pose, self.intr,
+                             require_depth=True, diagnostics=info)
+        self.assertTrue(info["grille_omitted"])
+        np.testing.assert_array_equal(image[35:65, 35:65], self.rgb[35:65, 35:65])
+        self.assertTrue(mask[:, :, 2].any())
+        self.assertTrue(np.any(image != self.rgb))
+
     def test_clip_pngs_and_no_overwrite(self):
         with tempfile.TemporaryDirectory() as folder:
             clip, out = Path(folder) / "clip.npz", Path(folder) / "output"
@@ -120,13 +142,38 @@ class WindowTests(unittest.TestCase):
             if name not in {"1198-train", "1200-heldout"}:
                 continue
             count += 1
-            image, mask = render(rgb, depth, pose, intr, require_depth=True)
+            image, mask = render(rgb, depth, pose, intr)
             red, green, blue = np.count_nonzero(mask, axis=(0, 1))
             # The v1 wall anchor wrongly rejected 13385 / 5320 pixels here.
             self.assertLess(red, 200)
             self.assertGreater(green, 15000)
             self.assertGreater(blue, 0)
-            protected = mask[:, :, 1] == 0
+            protected = ~mask[:, :, 1:].any(axis=2)
             np.testing.assert_array_equal(image[protected], rgb[protected])
             self.assertTrue(np.any(image != rgb))
+            # Both original dark posts must be covered, not just the inner sash.
+            for x in (103, 449):
+                self.assertGreater(image[123, x].mean(), rgb[123, x].mean() + 40)
+            info: dict = {}
+            strict, diag = render(rgb, depth, pose, intr, require_depth=True, diagnostics=info)
+            np.testing.assert_array_equal(strict[diag[:, :, 1] == 0], rgb[diag[:, :, 1] == 0])
+            if name == "1200-heldout":
+                self.assertEqual(info["skip"], "incomplete_sash")
+                np.testing.assert_array_equal(strict, rgb)
+            else:
+                self.assertTrue(info["grille_omitted"])
+                self.assertTrue(np.any(strict != rgb))
         self.assertEqual(count, 2)
+
+    @unittest.skipUnless(SAMPLE.exists(), "fr1_room development sample unavailable")
+    def test_no_floating_fragments_on_entry_or_exit(self):
+        targets = {"1179", "1180", "1214", "1215"}
+        for name, rgb, depth, pose, intr in frames(SAMPLE):
+            number = name.split("-")[0]
+            if number in targets:
+                info: dict = {}
+                image, _ = render(rgb, depth, pose, intr, diagnostics=info)
+                self.assertEqual(info["skip"], "insufficient_support")
+                np.testing.assert_array_equal(image, rgb)
+                targets.remove(number)
+        self.assertFalse(targets)
