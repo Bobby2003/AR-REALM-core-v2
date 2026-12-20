@@ -1,0 +1,434 @@
+{
+  "finish": "oak",
+  "scene": false,
+  "require_depth": false,
+  "frames": [
+    {
+      "name": "640-test",
+      "occluded": 22502,
+      "visible": 83862,
+      "inferred": 12056,
+      "changed": 95918
+    },
+    {
+      "name": "641-unused",
+      "occluded": 23573,
+      "visible": 82180,
+      "inferred": 10917,
+      "changed": 93097
+    },
+    {
+      "name": "642-unused",
+      "occluded": 22567,
+      "visible": 80602,
+      "inferred": 10341,
+      "changed": 90943
+    },
+    {
+      "name": "643-unused",
+      "occluded": 21697,
+      "visible": 78862,
+      "inferred": 11079,
+      "changed": 89941
+    },
+    {
+      "name": "644-unused",
+      "occluded": 21873,
+      "visible": 75953,
+      "inferred": 12483,
+      "changed": 88436
+    },
+    {
+      "name": "645-unused",
+      "occluded": 21409,
+      "visible": 72603,
+      "inferred": 13583,
+      "changed": 86186
+    },
+    {
+      "name": "646-unused",
+      "occluded": 22700,
+      "visible": 68915,
+      "inferred": 14868,
+      "changed": 83783
+    },
+    {
+      "name": "647-unused",
+      "occluded": 23304,
+      "visible": 67648,
+      "inferred": 16314,
+      "changed": 83962
+    },
+    {
+      "name": "648-test",
+      "occluded": 24648,
+      "visible": 62735,
+      "inferred": 17008,
+      "changed": 79743
+    },
+    {
+      "name": "649-unused",
+      "occluded": 24253,
+      "visible": 59354,
+      "inferred": 16797,
+      "changed": 76151
+    },
+    {
+      "name": "650-unused",
+      "occluded": 23357,
+      "visible": 56590,
+      "inferred": 15832,
+      "changed": 72422
+    },
+    {
+      "name": "651-unused",
+      "occluded": 23225,
+      "visible": 53111,
+      "inferred": 13625,
+      "changed": 66736
+    },
+    {
+      "name": "652-unused",
+      "occluded": 22077,
+      "visible": 51169,
+      "inferred": 11716,
+      "changed": 62885
+    },
+    {
+      "name": "653-unused",
+      "occluded": 20568,
+      "visible": 49327,
+      "inferred": 10344,
+      "changed": 59671
+    },
+    {
+      "name": "654-unused",
+      "occluded": 19542,
+      "visible": 46469,
+      "inferred": 9585,
+      "changed": 56054
+    },
+    {
+      "name": "655-unused",
+      "occluded": 17250,
+      "visible": 43849,
+      "inferred": 9639,
+      "changed": 53488
+    },
+    {
+      "name": "656-test",
+      "occluded": 15206,
+      "visible": 41234,
+      "inferred": 10021,
+      "changed": 51255
+    },
+    {
+      "name": "657-unused",
+      "occluded": 13329,
+      "visible": 37622,
+      "inferred": 9898,
+      "changed": 47520
+    },
+    {
+      "name": "658-unused",
+      "occluded": 10994,
+      "visible": 35465,
+      "inferred": 7799,
+      "changed": 43264
+    },
+    {
+      "name": "659-unused",
+      "occluded": 8980,
+      "visible": 33624,
+      "inferred": 8872,
+      "changed": 42496
+    },
+    {
+      "name": "660-unused",
+      "occluded": 7093,
+      "visible": 30778,
+      "inferred": 8768,
+      "changed": 39546
+    },
+    {
+      "name": "661-unused",
+      "occluded": 5322,
+      "visible": 28028,
+      "inferred": 8678,
+      "changed": 36706
+    },
+    {
+      "name": "662-unused",
+      "occluded": 3588,
+      "visible": 25860,
+      "inferred": 8372,
+      "changed": 34232
+    },
+    {
+      "name": "663-unused",
+      "occluded": 2467,
+      "visible": 23597,
+      "inferred": 7987,
+      "changed": 31584
+    },
+    {
+      "name": "664-test",
+      "occluded": 1401,
+      "visible": 22456,
+      "inferred": 7780,
+      "changed": 30236
+    },
+    {
+      "name": "665-train",
+      "occluded": 681,
+      "visible": 20931,
+      "inferred": 7732,
+      "changed": 28663
+    },
+    {
+      "name": "666-train",
+      "occluded": 237,
+      "visible": 19492,
+      "inferred": 7776,
+      "changed": 27268
+    },
+    {
+      "name": "667-train",
+      "occluded": 103,
+      "visible": 18181,
+      "inferred": 7415,
+      "changed": 25596
+    },
+    {
+      "name": "668-train",
+      "occluded": 36,
+      "visible": 17822,
+      "inferred": 6744,
+      "changed": 24566
+    },
+    {
+      "name": "669-train",
+      "occluded": 19,
+      "visible": 17919,
+      "inferred": 6308,
+      "changed": 24227
+    },
+    {
+      "name": "670-train",
+      "occluded": 22,
+      "visible": 18218,
+      "inferred": 5863,
+      "changed": 24081
+    },
+    {
+      "name": "671-train",
+      "occluded": 124,
+      "visible": 18994,
+      "inferred": 4893,
+      "changed": 23887
+    },
+    {
+      "name": "672-test",
+      "occluded": 339,
+      "visible": 19773,
+      "inferred": 3803,
+      "changed": 23576
+    },
+    {
+      "name": "673-train",
+      "occluded": 806,
+      "visible": 20233,
+      "inferred": 2716,
+      "changed": 22949
+    },
+    {
+      "name": "674-train",
+      "occluded": 1371,
+      "visible": 20682,
+      "inferred": 2136,
+      "changed": 22818
+    },
+    {
+      "name": "675-train",
+      "occluded": 1908,
+      "visible": 20604,
+      "inferred": 1572,
+      "changed": 22176
+    },
+    {
+      "name": "676-train",
+      "occluded": 2404,
+      "visible": 20449,
+      "inferred": 1286,
+      "changed": 21735
+    },
+    {
+      "name": "677-train",
+      "occluded": 2859,
+      "visible": 20595,
+      "inferred": 1114,
+      "changed": 21709
+    },
+    {
+      "name": "678-train",
+      "occluded": 3550,
+      "visible": 21092,
+      "inferred": 1084,
+      "changed": 22176
+    },
+    {
+      "name": "679-train",
+      "occluded": 4023,
+      "visible": 21487,
+      "inferred": 1097,
+      "changed": 22584
+    },
+    {
+      "name": "680-test",
+      "occluded": 4579,
+      "visible": 22135,
+      "inferred": 1037,
+      "changed": 23172
+    },
+    {
+      "name": "681-train",
+      "occluded": 5274,
+      "visible": 21580,
+      "inferred": 479,
+      "changed": 22059
+    },
+    {
+      "name": "682-train",
+      "occluded": 6199,
+      "visible": 22483,
+      "inferred": 1459,
+      "changed": 23942
+    },
+    {
+      "name": "683-train",
+      "occluded": 7099,
+      "visible": 23223,
+      "inferred": 186,
+      "changed": 23409
+    },
+    {
+      "name": "684-train",
+      "occluded": 8747,
+      "visible": 23743,
+      "inferred": 1674,
+      "changed": 25417
+    },
+    {
+      "name": "685-train",
+      "occluded": 10296,
+      "visible": 24747,
+      "inferred": 1316,
+      "changed": 26063
+    },
+    {
+      "name": "686-train",
+      "occluded": 11452,
+      "visible": 25490,
+      "inferred": 722,
+      "changed": 26212
+    },
+    {
+      "name": "687-train",
+      "occluded": 11971,
+      "visible": 26603,
+      "inferred": 429,
+      "changed": 27032
+    },
+    {
+      "name": "688-test",
+      "occluded": 13003,
+      "visible": 27420,
+      "inferred": 307,
+      "changed": 27727
+    },
+    {
+      "name": "689-train",
+      "occluded": 14621,
+      "visible": 28284,
+      "inferred": 327,
+      "changed": 28611
+    },
+    {
+      "name": "690-train",
+      "occluded": 17368,
+      "visible": 30173,
+      "inferred": 2501,
+      "changed": 32674
+    },
+    {
+      "name": "691-train",
+      "occluded": 20314,
+      "visible": 31675,
+      "inferred": 3110,
+      "changed": 34785
+    },
+    {
+      "name": "692-train",
+      "occluded": 22003,
+      "visible": 32930,
+      "inferred": 4337,
+      "changed": 37267
+    },
+    {
+      "name": "693-train",
+      "occluded": 22951,
+      "visible": 35799,
+      "inferred": 8030,
+      "changed": 43829
+    },
+    {
+      "name": "694-train",
+      "occluded": 24301,
+      "visible": 39279,
+      "inferred": 9808,
+      "changed": 49087
+    },
+    {
+      "name": "695-train",
+      "occluded": 24859,
+      "visible": 43533,
+      "inferred": 10783,
+      "changed": 54316
+    },
+    {
+      "name": "696-test",
+      "occluded": 24253,
+      "visible": 48520,
+      "inferred": 10463,
+      "changed": 58983
+    },
+    {
+      "name": "697-train",
+      "occluded": 24011,
+      "visible": 53159,
+      "inferred": 10027,
+      "changed": 63186
+    },
+    {
+      "name": "698-train",
+      "occluded": 23286,
+      "visible": 57575,
+      "inferred": 9342,
+      "changed": 66917
+    },
+    {
+      "name": "699-train",
+      "occluded": 23641,
+      "visible": 61704,
+      "inferred": 8579,
+      "changed": 70283
+    },
+    {
+      "name": "700-unused",
+      "occluded": 22954,
+      "visible": 65769,
+      "inferred": 8329,
+      "changed": 74098
+    }
+  ]
+}
