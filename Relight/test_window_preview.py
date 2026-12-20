@@ -13,10 +13,12 @@ from window_preview import (
     CENTER,
     HALF_HEIGHT,
     HALF_WIDTH,
+    RAIL_WIDTH,
     frames,
     preview,
     render,
     trace,
+    window_rays,
 )
 
 
@@ -67,6 +69,57 @@ class WindowTests(unittest.TestCase):
         np.testing.assert_array_equal(bars, dark_bars)
         self.assertGreater(np.count_nonzero(bars), np.count_nonzero(mask))
         self.assertGreater(transom[37, 50, 0], dark[37, 50, 0])
+
+    def test_blind_stays_behind_rails_and_respects_measured_foreground(self):
+        self.depth[:, 42] = 1000
+        self.depth[40, 41] = 0
+        original = self.rgb.copy()
+        _, frame_mask = render(self.rgb, self.depth, self.pose, self.intr)
+        # The rigid frame is antialiased against the inserted material.
+        # Its rails must exclude both blinds even when the glass is missing.
+        frame = frame_mask.any(axis=2)
+        for blind in ("walnut", "linen"):
+            with self.subTest(blind=blind):
+                info: dict = {}
+                image, mask = render(self.rgb, self.depth, self.pose, self.intr,
+                                     blind=blind, diagnostics=info)
+                self.assertGreater(info["blind_changed"], 500)
+                self.assertEqual(info["blind_inferred_changes"], 1)
+                self.assertTrue(np.any(image[40, 41] != original[40, 41]))
+                np.testing.assert_array_equal(mask[40, 41], [0, 0, 255])
+                np.testing.assert_array_equal(mask[40, 42], [255, 0, 0])
+                np.testing.assert_array_equal(image[:, 42], original[:, 42])
+                np.testing.assert_array_equal(mask[frame], frame_mask[frame])
+                self.assertEqual(info["blind_changed"],
+                                 np.count_nonzero((image != original).any(axis=2) & ~frame))
+                np.testing.assert_array_equal(image[:15], original[:15])
+                strict, _ = render(self.rgb, self.depth, self.pose, self.intr,
+                                   blind=blind, require_depth=True)
+                np.testing.assert_array_equal(strict[40, 41], original[40, 41])
+        np.testing.assert_array_equal(self.rgb, original)
+
+    def test_strict_blind_skips_large_depth_holes_as_one_unit(self):
+        self.depth[37:57, 33:67] = 0
+        frame, _ = render(self.rgb, self.depth, self.pose, self.intr, "single", require_depth=True)
+        info: dict = {}
+        strict, _ = render(self.rgb, self.depth, self.pose, self.intr, "single",
+                           require_depth=True, blind="linen", diagnostics=info)
+        np.testing.assert_array_equal(strict, frame)
+        self.assertEqual(info["blind_changed"], 0)
+        self.assertEqual(info["blind_skip"], "incomplete_depth")
+        empty, _ = render(self.rgb, self.depth * 0, self.pose, self.intr, blind="walnut")
+        np.testing.assert_array_equal(empty, self.rgb)
+
+    def test_unobserved_opening_with_a_fully_measured_frame(self):
+        self.depth[23:78, 22:79] = 0
+        info: dict = {}
+        frame, _ = render(self.rgb, self.depth, self.pose, self.intr, "single")
+        image, mask = render(self.rgb, self.depth, self.pose, self.intr, "single",
+                             blind="walnut", diagnostics=info)
+        self.assertTrue(np.any(frame != self.rgb))
+        self.assertEqual(info["blind_skip"], "incomplete_depth")
+        np.testing.assert_array_equal(mask[50, 50], [0, 0, 255])
+        np.testing.assert_array_equal(image, self.rgb)
 
     def test_looking_away_and_misaligned_depth(self):
         back = self.pose.copy()
@@ -164,6 +217,56 @@ class WindowTests(unittest.TestCase):
                 self.assertTrue(info["grille_omitted"])
                 self.assertTrue(np.any(strict != rgb))
         self.assertEqual(count, 2)
+
+    @unittest.skipUnless(SAMPLE.exists(), "fr1_room development sample unavailable")
+    def test_real_blind_coverage_and_exit(self):
+        weights = {}
+        for name, rgb, depth, pose, intr in frames(SAMPLE):
+            number = int(name.split("-")[0])
+            if number not in (1181, 1182, 1198, 1200, 1205, 1206, 1207, 1212):
+                continue
+            origin = (pose[:3, 3] - CENTER) @ AXES
+            rays = window_rays(depth.shape, pose, intr)
+            back = -origin[2] / np.minimum(rays[..., 2], -1.e-8)
+            u, v = (origin[:2] + back[..., None] * rays[..., :2]).transpose(2, 0, 1)
+            opening = (abs(u) < HALF_WIDTH - RAIL_WIDTH) & (abs(v) < HALF_HEIGHT - RAIL_WIDTH)
+            y, x, _, _ = trace(depth.shape, pose, intr, "single")
+            opening[y, x] = False
+            for blind in ("walnut", "linen"):
+                info: dict = {}
+                image, mask = render(rgb, depth, pose, intr, "single", blind=blind, diagnostics=info)
+                changed = np.any(image != rgb, axis=2)
+                self.assertEqual(info["blind_changed"], (changed & opening).sum())
+                self.assertEqual(info["blind_inferred_changes"], (changed & opening & (depth == 0)).sum())
+                self.assertFalse(np.any(changed & ~mask[..., 1:].any(axis=2)))
+                if number in (1181, 1207, 1212):
+                    np.testing.assert_array_equal(image, rgb)
+                if number in (1198, 1200):
+                    self.assertGreater(info["blind_changed"], 40000)
+                    self.assertEqual(info["blind_weight"], 1.)
+                weights[number, blind] = info["blind_weight"]
+        for blind in ("walnut", "linen"):
+            for number in (1181, 1182, 1205, 1206, 1207, 1212):
+                self.assertEqual(weights[number, blind], float(1182 <= number <= 1206))
+
+    @unittest.skipUnless(SAMPLE.exists(), "fr1_room development sample unavailable")
+    def test_real_lintel_and_material_contrast(self):
+        _, rgb, depth, pose, intr = next(item for item in frames(SAMPLE) if item[0] == "1200-heldout")
+        for material, finish in (("walnut", "ivory"), ("linen", "graphite")):
+            image, mask = render(rgb, depth, pose, intr, "single", finish, blind=material)
+            # The centre of the old lintel is beyond the v3 distance limit.
+            lintel = np.s_[4:13, 260:320]
+            self.assertTrue(np.all(mask[lintel][..., 2] == 255))
+            self.assertTrue(np.all(np.any(image[lintel] != rgb[lintel], axis=2)))
+            patch = image[lintel].astype(float)
+            self.assertLess((patch[..., 0] - patch[..., 2]).mean(), 20.)
+            panel = image[42:206, 215:365].mean(axis=2)
+            if material == "walnut":
+                self.assertGreater(panel.std(), 24.)
+                self.assertGreater(np.percentile(panel, 95), 133.)
+            else:
+                self.assertLess(panel.mean(), 155.)
+                self.assertGreater(panel.std(), 14.)
 
     @unittest.skipUnless(SAMPLE.exists(), "fr1_room development sample unavailable")
     def test_no_floating_fragments_on_entry_or_exit(self):
