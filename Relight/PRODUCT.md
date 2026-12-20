@@ -4,7 +4,7 @@
 
 验收时先在扫描过程中运行 `node Relight/check_stream.cjs record`。等采集和浏览器记录都结束后，依次运行 `python Relight/stream_metrics.py` 和 `python Relight/archive_stream.py v23`，每次使用新的字母数字编号。归档脚本检查截图元数据和扫描时间戳，保存同轮截图、日志、性能与时序数据，拒绝覆盖已有归档。时序比较只用于诊断，四个模式的视觉分数仍需独立评审。
 
-[实时换装](http://127.0.0.1:8791/stream.html) 支持单独开关砖墙、木地板和涂料顶。[扫描实录对照](http://127.0.0.1:8791/stream_compare.html) 可拖动分隔线检查同一帧的前景、掩码、受光和换装效果。各轮评分见 [在线验收记录](out/stream/acceptance.md)。
+[实时换装](http://127.0.0.1:8791/stream.html) 支持单独开关砖墙、木地板和涂料顶。[扫描实录对照](http://127.0.0.1:8791/stream_compare.html) 可拖动分隔线检查同一帧的前景、掩码、受光和换装效果。各轮评分见 [在线验收记录](out/stream/acceptance.md)。**最新独立复评（v34，PR #13 合并 `502a820`）：整体 PASS（压线）—— t 8.5（稳过）、r 8.1、v 8.0、remat 8.0；t/r/v/remat 四项均 ≥8。** 归档见分支 `online-v34-archive`（`98d0939`），详情见在线验收记录顶部“v34 实时结果”。
 
 - 在项目根目录运行 `./Relight/start_product.ps1` 启动相机优先的扫描进程，支持显式传入 `-Scan`。相机探测失败、进程提前退出或 20 秒未更新彩色帧时，扫描进程改用 TUM 数据重建。日志在 `scan/session.log`。本次未检测到相机，使用数据集真值位姿，按每秒 30 帧送入 1362 帧。根据负载，浏览器显示最新发布的同步帧。
 - [实时换装](http://127.0.0.1:8791/stream.html?mode=remat) 也可通过旧的 `?source=auto` 入口进入。相机和 TUM 回放走同一 RGB-D 数据通道，只需 8791 端口。每次启动扫描从头建立结构平面和材质坐标。数据集回放一遍约 46 秒，结束后显示末帧。空格定格，M 换视图，窗光滑杆调节直接光。网页关闭后采集进程仍可继续至扫描结束。
@@ -72,7 +72,7 @@
 - `window_preview.py`：窗框改装（象牙白十字 / 石墨上亮窗 / 无分格；`--require-depth` 严格诊断）——独立验收默认款 **8–9/10，直觉 8/10 PASS**（压线/稳过）。
 - `chair_preview.py`：转椅软包换面料（青绿格纹 plaid / 铁锈斜纹 rust；v3 渐暗滚边 + 相邻帧权重渐变 ≤0.2）——独立验收 **plaid 默认 9/10 直觉 8 PASS；rust 默认 / strict 8/10 直觉 8 PASS（压线）**。
 - `cup_preview.py`：桌面饮料罐 → 程序化三维陶瓷杯（青釉 jade / 珊瑚 coral，带/不带把手，杯沿/液面/接触阴影）——独立验收 **jade / coral 默认 9/10 直觉 8 PASS**；strict 8/10 直觉 7（边缘）。
-- `desk_preview.py`：白色键盘桌面 → 木纹 oak / 灰石 slate（v2 低饱和灰棕木纹、灰石颗粒、接触暗化）；`--scene` 同屏叠加桌面 oak + 椅子 plaid v2 + 陶瓷杯 jade v2——独立验收 oak/slate 默认 5 项 8/10（直觉 7，压线未稳过）；**scene 8/10 直觉 8 PASS（压线）**；strict 为诊断档。
+- `desk_preview.py`：白色键盘桌面 → 木纹 oak / 灰石 slate（v3：低饱和灰棕木纹轻微弯曲、多尺度灰石颗粒+浅色矿脉与弱掠射亮泽、31 训练视角 5 mm 网格校正键盘/鼠标/纸张邻域白边、接触暗化）；`--scene` 同屏叠加桌面 oak v3 + 椅子 plaid v2 + 陶瓷杯 jade v2——独立验收 oak/slate 默认 5 项 8/10（直觉 7，压线未稳过）；**scene v3 8/10 直觉 8 PASS（压线）**；strict 为诊断档。
 - 输入样本：`temp/tum/samples/{window_1200,chair_540,chair_666,objects_candidates}/`；`export_object_clip.py` 可导出同格式 clip。
 - **交互画廊**：`python Relight/objects_gallery.py` 生成 `Relight/objects_gallery.html`（已入库），经 `serve.py` 打开 `http://127.0.0.1:8791/objects_gallery.html`（支持 `#cat=chair&set=2&f=666&mode=compare` 深链）。预览图在 `Relight/outputs/accept_*`（gitignore，按 `OBJECT_REPLACEMENTS.md` 命令重建）。
 - 逐件方法/命令/独立验收记分板/逐项问题与局限见 `OBJECT_REPLACEMENTS.md`；各件详情 `WINDOW_PREVIEW.md`、`CHAIR_PREVIEW.md`、`CUP_PREVIEW.md`、`DESK_PREVIEW.md`；完整往返记录见 GitHub issue #1。尚未做整椅移除/换整椅模型、窗内玻璃/百叶替换、整桌换模型等更深层替换；公开片段仅开发验证、非盲测。
