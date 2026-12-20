@@ -10,6 +10,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 FINISHES = {"ivory": (240, 232, 221), "graphite": (75, 79, 87)}
 STYLES = ("single", "cross", "transom")
+BLINDS = ("none", "walnut", "linen")
 
 
 # Fixed fit to the sash, not the surrounding wall. Reproduce with calibrate_window.py.
@@ -20,11 +21,12 @@ AXES = np.array([[.99793450, .01683908, -.06199335],
                  [-.06368870, .38546046, -.92052375]])
 HALF_WIDTH, HALF_HEIGHT = .673, .652
 THICKNESS = .055
+RAIL_WIDTH = .128
 
 
 def rails(style):
-    """Local box centres and half-sizes. Leave the original blinds between rails."""
-    w, h, edge = HALF_WIDTH, HALF_HEIGHT, .128
+    """Local box centres and half-sizes, with an optional grille."""
+    w, h, edge = HALF_WIDTH, HALF_HEIGHT, RAIL_WIDTH
     for sign in (-1, 1):
         yield (sign * (w - edge / 2), 0), (edge / 2, h)
         yield (0, sign * (h - edge / 2)), (w - edge, edge / 2)
@@ -37,16 +39,20 @@ def rails(style):
         raise ValueError(f"Unknown style {style}")
 
 
+def window_rays(shape, pose, intr):
+    # Ray parameter is camera z (not Euclidean distance), as in tum_to_scene.py.
+    fx, fy, cx, cy = intr
+    rotation = pose[:3, :3].T @ AXES
+    y, x = np.indices(shape, dtype=np.float32)
+    return np.stack(((x - cx) / fx, (y - cy) / fy, np.ones_like(y)), -1) @ rotation
+
+
 def trace(shape, pose, intr, style, wood=None, fittings=None, dividers=None):
     """Intersect camera rays with the extruded frame and return hit pixels, z and shading."""
-    fx, fy, cx, cy = intr
-    # Ray parameter is camera z (not Euclidean distance), as in tum_to_scene.py.
     origin = (pose[:3, 3] - CENTER) @ AXES
     if origin[2] <= THICKNESS:
         return None
-    rotation = pose[:3, :3].T @ AXES
-    y, x = np.indices(shape, dtype=np.float32)
-    rays = np.stack(((x - cx) / fx, (y - cy) / fy, np.ones_like(y)), -1) @ rotation
+    rays = window_rays(shape, pose, intr)
 
     # Intersect the front and back of the common extrusion first. This also
     # limits the per-rail work to the projected window, even in a grazing view.
@@ -116,11 +122,109 @@ def trace(shape, pose, intr, style, wood=None, fittings=None, dividers=None):
     return yy, xx, z, shade[hit]
 
 
+def shade_blind(result, debug, depth_mm, pose, intr, blind, require_depth, ambient, residual, diagnostics):
+    """Project a fitted blind behind the sash. Leave rails and foreground untouched."""
+    origin = (pose[:3, 3] - CENTER) @ AXES
+    fx, fy = intr[:2]
+    rays = window_rays(debug.shape[:2], pose, intr)
+    back = -origin[2] / np.minimum(rays[:, :, 2], -1e-8)
+    w, h = HALF_WIDTH - RAIL_WIDTH, HALF_HEIGHT - RAIL_WIDTH
+    inside = ((rays[:, :, 2] < -.1) & ~debug.any(axis=2)
+              & (abs(origin[0] + back * rays[:, :, 0]) < w)
+              & (abs(origin[1] + back * rays[:, :, 1]) < h))
+    y, x = np.nonzero(inside)
+    if not len(x):
+        return
+    dx, dy, dz = rays[y, x].T
+    plane = (.018 - origin[2]) / dz
+    u, v = origin[0] + plane * dx, origin[1] + plane * dy
+    light = ambient[y, x] / 255.
+    if blind == "walnut":
+        # Intersect each ray with the inclined face of the nearest slat.
+        # Gaps transmit a low-pass sample of the original daylight.
+        pitch = 2 * h / 21
+        row = np.floor((v + h) / pitch)
+        center = (row + .5) * pitch - h
+        slope = .48
+        tilt = np.maximum(1. - slope * dy / dz, .1)
+        offset = (v - center) / tilt
+        face = np.abs(offset) <= .022
+        tape = abs(abs(u) - .385) < .011
+        z = plane + np.where(tape, .014, np.where(face, slope * offset, -.014)) / dz
+        along = origin[0] + z * dx
+        grain = np.sin(offset * 1040 + 1.7 * np.sin(along * 13 + row))
+        tone = (.64 + .56 * light) * (.91 + .07 * np.cos(row * 2.3) + .035 * grain)
+        tone *= 1. - .42 * np.exp(-np.maximum(.022 + offset, 0.) / .008)
+        tone += .14 * np.exp(-np.square((offset - .018) / .004))
+        color = tone[:, None] * [145, 115, 90]
+        # Integrate the narrow daylight gap over a pixel. A binary test makes
+        # the slats look dashed when the camera rolls by a few degrees.
+        pixel = plane / (fy * -dz)
+        half_gap = np.maximum(pitch * .5 - .022 * tilt, 0.)
+        distance = pitch * .5 - abs(v - center)
+        gap = (np.clip(.5 + (half_gap - distance) / pixel, 0., 1.)
+               - np.clip(.5 - (half_gap + distance) / pixel, 0., 1.))
+        daylight = (54 + 192 * light[:, None]) * [1., .98, .93]
+        color += gap[:, None] * (daylight - color)
+        color[tape] = (.61 + .43 * light[tape, None]) * [95, 81, 68]
+    else:
+        # A translucent Roman shade with a rounded return at each batten.
+        # Iterate the small relief displacement in the local window frame.
+        pitch = 2 * h / 6
+        z = plane
+        for _ in range(3):
+            u, v = origin[0] + z * dx, origin[1] + z * dy
+            fold = ((v + h + .013 * (1. - (u / w)**2)) / pitch) % 1.
+            relief = .011 + .022 * np.sin(np.pi * fold)**2
+            z = (relief - origin[2]) / dz
+        transmission = .50 + .58 * light
+        transmission *= 1. - .25 * np.exp(-fold * 8) + .07 * np.sin(2 * np.pi * fold)
+        transmission *= 1. - .14 * np.exp(-np.square((fold - .96) / .034))
+        transmission *= 1. + .023 * np.sin(u * 41 + v * 2) + .013 * np.cos(u * 245)
+        color = transmission[:, None] * [228, 218, 194]
+    measured = np.zeros_like(z) if depth_mm is None else depth_mm[y, x] / 1000.
+    unknown = measured == 0
+    front = ~unknown & (measured < z - .02)
+    debug[y, x] = np.stack((front, ~front & ~unknown, unknown), axis=1) * 255
+    support = (~front & ~unknown).mean()
+    if (require_depth and unknown.mean() > .025) or (depth_mm is not None and support < .10):
+        diagnostics["blind_skip"] = "incomplete_depth"
+        return
+    # Ease the insert out as depth support is lost or the pane leaves the
+    # image. Projected pixel area on the sash plane is z² / (fx fy |dz|).
+    weight = 1.
+    if depth_mm is not None:
+        coverage = (back[y, x] ** 2 / (-dz * fx * fy)).sum() / (4 * w * h)
+        weight = min(1., coverage / .75) * min(1., (support - .10) / .24)
+    diagnostics["blind_weight"] = round(float(weight), 4)
+    # Soft recess shading, a hem rail and a little camera-scale texture.
+    edge = np.minimum(w - abs(u), h - abs(v))
+    color *= (1. - .34 * np.exp(-np.maximum(0., edge) / .025))[:, None]
+    color[abs(v) > h - .022] *= .59
+    editable = ~front & ~(unknown & require_depth)
+    y, x = y[editable], x[editable]
+    layer = result.copy()
+    layer[y, x] = np.clip(color[editable], 0, 255)
+    filtered = cv2.GaussianBlur(layer, (7, 7), 1.18)
+    color = filtered[y, x] + .55 * residual[y, x, None].clip(-3, 3)
+    output = np.clip(weight * color + (1. - weight) * result[y, x], 0, 255).round().astype(np.uint8)
+    changed = np.any(result[y, x] != output, axis=1)
+    diagnostics["blind_changed"] = int(changed.sum())
+    diagnostics["blind_inferred_changes"] = int((changed & unknown[editable]).sum())
+    result[y, x] = output
+
+
 def render(rgb, depth_mm, pose, intr, style="cross", finish="ivory", require_depth=False,
-           diagnostics=None):
+           diagnostics=None, blind="none"):
     """Return RGB and a diagnostic mask: red occluded, green visible, blue unknown."""
     if depth_mm is not None and depth_mm.shape != rgb.shape[:2]:
         raise ValueError("Depth must be registered to RGB")
+    if blind not in BLINDS:
+        raise ValueError(f"Unknown blind {blind}")
+    if blind != "none":
+        if diagnostics is None:
+            diagnostics = {}
+        diagnostics.update(blind_changed=0, blind_inferred_changes=0, blind_weight=0.)
     result, debug = rgb.copy(), np.zeros_like(rgb)
     r, g, b = cv2.GaussianBlur(rgb, (5, 5), 1.).astype(np.int16).transpose(2, 0, 1)
     wood = (r > g + 17) & (r > b + 25) & (r < 220)
@@ -199,6 +303,8 @@ def render(rgb, depth_mm, pose, intr, style="cross", finish="ivory", require_dep
                 & (gray > 65) & (gray < 222) & (abs(r - b) < 32))
         result[wall] = rgb[wall] * (1. - .25 * shadow[wall, None])
         debug[wall, 1] = 255
+    if blind != "none":
+        shade_blind(result, debug, depth_mm, pose, intr, blind, require_depth, ambient, residual, diagnostics)
     return result, debug
 
 
@@ -233,13 +339,13 @@ def frames(clip):
             yield f"{int(frame)}-{splits[i]}", rgb[i], depth[i], poses[i], intr
 
 
-def preview(clip, out, style, finish, require_depth=False):
+def preview(clip, out, style, finish, require_depth=False, blind="none"):
     out.mkdir(parents=True, exist_ok=False)
     rows = []
     for name, rgb, depth, pose, intr in frames(clip):
         start = perf_counter()
         diagnostics: dict = {}
-        image, mask = render(rgb, depth, pose, intr, style, finish, require_depth, diagnostics)
+        image, mask = render(rgb, depth, pose, intr, style, finish, require_depth, diagnostics, blind)
         elapsed = (perf_counter() - start) * 1000
         changed = np.any(image != rgb, axis=2)
         editable = mask[:, :, 1] > 0
@@ -254,6 +360,8 @@ def preview(clip, out, style, finish, require_depth=False):
             cv2.imencode(".png", pixels[:, :, ::-1])[1].tofile(out / f"{name}-{suffix}.png")
         print(f"{name}  occluded={red}  visible={green}  unknown={blue}")
     report = {"style": style, "finish": finish, "require_depth": require_depth, "frames": rows}
+    if blind != "none":
+        report["blind"] = blind
     (out / "review.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     if any(row["protected_changes"] for row in rows):
         raise RuntimeError("Modified protected pixels; see review.json")
@@ -265,6 +373,7 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, required=True, help="New directory for PNG outputs")
     parser.add_argument("--style", choices=STYLES, default="cross")
     parser.add_argument("--finish", choices=FINISHES, default="ivory")
+    parser.add_argument("--blind", choices=BLINDS, default="none", help="Optional insert behind the sash")
     parser.add_argument("--require-depth", action="store_true", help="Keep unknown pixels unchanged")
     args = parser.parse_args()
-    preview(args.clip, args.out, args.style, args.finish, args.require_depth)
+    preview(args.clip, args.out, args.style, args.finish, args.require_depth, args.blind)

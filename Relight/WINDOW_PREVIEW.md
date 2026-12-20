@@ -1,6 +1,6 @@
 # 中间窗改装预览
 
-这是 [Issue #1](https://github.com/Bobby2003/AR-REALM-core-v2/issues/1) 的离线几何验证。用固定在 TUM `fr1_room` 世界坐标中的实体框条覆盖原窗扇，并改装中央窗两侧共用的木立柱。保留原玻璃、百叶和相邻窗扇。输入为相机照片，结果单独输出，不改动在线管线、3DGS 或原有评分。
+这是 [Issue #1](https://github.com/Bobby2003/AR-REALM-core-v2/issues/1) 的离线几何验证。用固定在 TUM `fr1_room` 世界坐标中的实体框条覆盖原窗扇，并改装中央窗两侧共用的木立柱。默认保留原玻璃和百叶，可单独为中央窗加装木百叶或布帘。相邻窗扇保持原样。输入为相机照片，结果单独输出，不改动在线管线、3DGS 或原有评分。
 
 ## 在仓库中复测 61 帧 RGB-D
 
@@ -16,6 +16,22 @@ python Relight/window_preview.py --clip temp/tum/samples/window_1200/window_1200
 标定脚本打印参数供复核，不会改写源码。预览使用固定参数，不需要逐帧标定。从 `1198-train-compare.png` 和 `1200-heldout-compare.png` 开始看，左侧是原图，右侧是改装预览。每帧还输出 `-rgb.png` 和 `-mask.png`。
 
 公开样本的帧号和毫米深度来自 `frame_ids` 和 `depth_mm`。保留样本原始的 36 个 train 和 25 个 heldout 标签。此处 heldout 指训练集以外的所有帧，包含正式测试帧和未使用帧，不能将它们全部计入 3DGS 测试集。
+
+## 可选的窗内百叶和布帘
+
+`--blind none` 为默认值，沿用 v3 的窗框预览。选 `walnut` 加装 21 片倾斜的胡桃木百叶和两条带子，选 `linen` 加装六折透光亚麻罗马帘。两者都使用窗扇的标定坐标，保留前方的窗框和分格。建议先用无分格窗检查帘面。
+
+```shell
+python Relight/window_preview.py --clip temp/tum/samples/window_1200/window_1200_sample.npz --style single --blind walnut --out Relight/outputs/walnut
+python Relight/window_preview.py --clip temp/tum/samples/window_1200/window_1200_sample.npz --style single --finish graphite --blind linen --out Relight/outputs/linen
+python Relight/window_preview.py --clip temp/tum/samples/window_1200/window_1200_sample.npz --style single --blind walnut --require-depth --out Relight/outputs/walnut_strict
+```
+
+百叶用射线和斜面求交，按像素覆盖面积估计缝隙透光。布帘沿折线起伏，用原图局部亮度近似透光。两者都覆盖旧百叶，没有重建透明玻璃、反射或窗外景物。缺测时可能遮住细绳，旧框边缘和曝光变化仍可能透出。
+
+RGB-D 模式先检查 v3 窗框。开口内实测可见像素不足 10% 时跳过整幅帘子。画面中开口面积不足完整开口的 75% 或实测可见比例不足 34% 时降低叠加权重，减轻出入画跳变。严格模式下，开口缺测超过 2.5% 也跳过整幅帘子。报告中的 `blind_weight` 为该帧叠加权重，`blind_changed`、`blind_inferred_changes` 分别为帘面改动和其中的缺测像素数。窗框可用但帘面深度不足时记录 `blind_skip`。
+
+在这段 61 帧开发样本上，两款窗帘在 1181–1206 有像素改动，其中 1186–1203 权重为 1。1207–1212 仅保留窗框改装。严格模式只有 1191–1198 的窗框可用，**全部 61 帧都没有绘制帘面**。见 [胡桃木百叶 1198](out/objects/blinds_v1/walnut-1198.png)、[亚麻帘 1200](out/objects/blinds_v1/linen-1200.png) 和 [三组报告](out/objects/blinds_v1)。
 
 ## 只用 v22 归档照片
 
@@ -33,9 +49,9 @@ python Relight/window_preview.py --style transom --finish graphite --out Relight
 | 掩码颜色 | 判定 | 输出 |
 |---|---|---|
 | 黑 | 不在合成范围内 | 原图 |
-| 红 | 实测深度比框条交点近超过 2 cm | 保留前景 |
-| 绿 | 有深度的候选框条和通过深度检查的接触阴影 | 通过整帧和格条检查后显示 |
-| 蓝 | 无深度或深度为零 | 默认限制推断距离，指定 `--require-depth` 时保留原图 |
+| 红 | 实测深度比框条或帘面交点近超过 2 cm | 保留前景 |
+| 绿 | 有深度的候选框条、帘面和通过深度检查的接触阴影 | 通过相应的覆盖检查后显示 |
+| 蓝 | 无深度或深度为零 | 默认限制窗框推断距离并检查帘面覆盖比例，指定 `--require-depth` 时保留原图 |
 
 v22 归档只有 JPEG 和拍摄参数，命中区全部标蓝。此时无法验证遮挡，例如斜视下框条会覆盖部分拉绳。使用 `--require-depth` 时这四张归档照片应逐像素不变。
 
@@ -74,7 +90,7 @@ RGB-D 帧中，实测可见区不足投影 52% 或远端缺测区超过投影 3.
 | 项目 | 核对内容 |
 |---|---|
 | 定位尺度 | 侧视和俯仰时窗扇是否贴合开口，有无浮动 |
-| 旧物残留与背景 | 新框内缘有无旧木条，原百叶与相邻窗是否保留 |
+| 旧物残留与背景 | 新框内缘有无旧木条，相邻窗是否保留，换帘时旧百叶是否穿透 |
 | 前景遮挡 | 对照红色与蓝色区域，检查细绳、线缆和遮挡边缘 |
 | 受光与接触 | 倒角亮暗、窗台接触和周围曝光是否协调 |
 | 运动稳定 | 连续播放检查跳变、拉伸和突然恢复旧材质 |
