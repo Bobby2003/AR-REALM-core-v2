@@ -252,7 +252,7 @@ class Structure:
             cv2.fillConvexPoly(protected,pixels.astype('i'),1)
         self.sheets.extend(observed)
         protected=cv2.dilate(protected,np.ones((11,11),'B'))
-        trim=(low<54)|(high>246)|((high-low)>44)|(protected>0)
+        trim=(low<54)|(high>253)|((high-low)>44)|(protected>0)
         # A hard per-pixel chroma cut fragments varnished panels into pale
         # "wall" islands. Reject connected warm wood neighbourhoods when the
         # surrounding finish has both a red-green and green-blue gradient.
@@ -317,7 +317,15 @@ class Structure:
                     support &= abs(den)>.36
                     # Grow onto adjoining neutral wall paint with the same measured depth.
                     halo=cv2.dilate(support.astype('B'),np.ones((17,17),'B'))
-                    support|=(halo>0)&(lab==0)&~trim&(ids==0)&(err<.042)&(gray>104)&(z>0)
+                    wall_neutral=(lab==0)&~trim&(ids==0)&(den<-.09)&(abs(den)>.36)&(hit>.25)&(hit<5.5)&(err<(.042+.006*hit*hit))&(gray>80)&(z>0)
+                    support|=(halo>0)&wall_neutral
+                    cand_neutral=wall_neutral&((high-low)<28)
+                    if cand_neutral.any() and support.any():
+                        _,cc_n=cv2.connectedComponents(cand_neutral.astype('B'))
+                        touch_n=cv2.dilate(support.astype('B'),np.ones((7,7),'B'))>0
+                        linked_n=np.unique(cc_n[touch_n&(cc_n>0)])
+                        if linked_n.size:
+                            support|=np.isin(cc_n,linked_n)
                 if k==2:
                     # Recover dim floor beneath desks where semantic logits favour furniture.
                     halo=cv2.dilate(support.astype('B'),np.ones((47,47),'B'))
@@ -327,6 +335,16 @@ class Structure:
                 radius=24
                 spread=cv2.dilate(support.astype('B'),np.ones((2*radius+1,)*2,'B'))
                 extend=region&(z==0)&(spread>0)
+                if k==1:
+                    # Bridge wider IR-washed z==0 holes on bright neutral white walls
+                    # when directly connected to measured support on the same plane.
+                    cand=region&(z==0)&((high-low)<28)&(gray>110)
+                    if cand.any() and support.any():
+                        _,cc_z=cv2.connectedComponents(cand.astype('B'))
+                        touch=cv2.dilate(support.astype('B'),np.ones((7,7),'B'))>0
+                        linked=np.unique(cc_z[touch&(cc_z>0)])
+                        if linked.size:
+                            extend|=np.isin(cc_z,linked)
                 if k==2:
                     extend&=((gray>36)|warm)&(cv2.absdiff(broad,gray)<17)
                 z[extend]=(hit[extend]*1000).astype('H')
@@ -336,16 +354,18 @@ class Structure:
         near = cv2.erode(np.where(z>0,z,65535).astype(np.uint16),np.ones((3,3),np.uint8))
         ids[(z.astype('i')-near>85)|(lab==4)]=0
         clean=np.zeros_like(ids)
+        self.history=[s for s in self.history if seq-s[0]<7]
         for i in range(1,len(planes)+1):
             kind=planes[i-1][0]
+            plane_key=tuple(basis[i-1]) if kind==1 else kind
             width=5 if kind==1 else 3
             part=cv2.morphologyEx((ids==i).astype('B'),cv2.MORPH_OPEN,
                                    cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(width,width)))
             _,cc,stats,_=cv2.connectedComponentsWithStats(part)
             # Reproject previously accepted surface points to vote for ambiguous patches.
             votes=np.zeros(len(stats),'i')
-            for old_seq,old_k,points in self.history:
-                if old_k!=kind:continue
+            for old_seq,old_key,points in self.history:
+                if old_key!=plane_key:continue
                 q=(points-eye)@R
                 uv=(q[:,:2]*[fx,fy]/np.maximum(q[:,2:],.1)+[cx,cy]).astype('i')
                 x,y=uv.T
@@ -384,13 +404,12 @@ class Structure:
                 meet=np.minimum(hits[ci],hits[wi])
                 join&=(gray>74)&(high-low<42)&(abs(z*np.float32(.001)-meet)<.17)
                 clean[join]=np.where(hits[ci][join]<hits[wi][join],ci,wi)
-        self.history=[s for s in self.history if seq-s[0]<7]
         reflectance=[]
         for i,plane in enumerate(planes,1):
             observed=(clean[ys,xs]==i)&valid[ys,xs]
             history_pts=p[observed]
-            if len(history_pts):self.history.append((seq,plane[0],history_pts[::3]))
             key=tuple(basis[i-1]) if plane[0]==1 else plane[0]
+            if len(history_pts):self.history.append((seq,key,history_pts[::3]))
             if len(history_pts)>35:
                 # Robust running diffuse prior under changing camera exposure.
                 ref=np.median(colors[observed],axis=0)**2.2
@@ -420,7 +439,8 @@ class Structure:
         preserve[0]=False
         thin=preserve[cc].astype('B')
         cable=(thin>0)&(clean==floor_id)&(cv2.subtract(broad,gray)>9)&(broad>58)
-        clean[(thin>0)|((clean==floor_id)&(gray<10))]=0
+        cable|=(cv2.dilate(cable.astype('B'),np.ones((3,3),'B'))>0)&(thin>0)&(clean==floor_id)&(gray<np.minimum(255,broad.astype('i')+10))
+        clean[((thin>0)&~cable)|((clean==floor_id)&(gray<10))]=0
         for i,plane in enumerate(planes,1):
             if plane[0]==1:
                 gaps=cv2.morphologyEx((clean==i).astype('B'),cv2.MORPH_CLOSE,np.ones((9,9),'B'))
@@ -489,7 +509,7 @@ class Structure:
             bright=(gray>137)&(cv2.subtract(gray,broad)>10)&(
                 (cv2.subtract(rgb[:,:,0],rgb[:,:,2])<24)|(gray>218))
             clean[(clean==floor_id)&(front|bright)]=0
-            cable&=~front&(gray<broad)
+            cable&=~front&(gray<np.minimum(255,broad.astype('i')+10))
         clean[(clean!=0)&(cv2.subtract(broad,gray)>36)]=0
         mask=(clean>0).astype('B')*255
         if hasattr(getattr(cv2,'ximgproc',None),'guidedFilter'):

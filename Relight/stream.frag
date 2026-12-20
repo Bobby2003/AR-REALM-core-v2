@@ -230,14 +230,17 @@ void main(){
    vec3 priorRGB=pow(estimate,vec3(1./2.2));
    float consistent=1.-smoothstep(.24,.74,length(chroma-priorRGB/luma(priorRGB)));
    float diffuseTexture=clamp(luma(ratio),.62,1.42);
-   vec3 detail=clamp(mix(refL*ratio,estimate*diffuseTexture,k==2?.68:.53),0.,1.);
+   vec3 detail=clamp(mix(refL*ratio,estimate*diffuseTexture,k==2?.42:.53),0.,1.);
    if(k==2){
-     consistent=max(consistent,.72);
-     detail=mix(detail,estimate*clamp(diffuseTexture,.76,1.25),.52);
+     consistent=max(consistent,.55);
    }
    // Avoid lifting black furniture to the plane's prior in low signal areas.
    float signal=smoothstep(.055,.29,dat.a);
-   float strength=(k==3?.96:k==1?.92:.94)*consistent*mask*signal;
+   float strength=(k==3?.96:k==1?.92:.45)*consistent*mask*signal;
+   if(k==1){
+     float drop=max(0.,luma(albedo)-luma(detail));
+     strength*=1.-.88*smoothstep(.03,.16,drop);
+   }
    albedo=mix(albedo,detail,strength);
    if(cable)albedo=mix(albedo,estimate*clamp(luma(ratio),.14,1.),signal);
    confidence=max(confidence,mask*signal);
