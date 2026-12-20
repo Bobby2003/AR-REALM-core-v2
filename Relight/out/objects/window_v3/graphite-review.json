@@ -1,0 +1,627 @@
+{
+  "style": "transom",
+  "finish": "graphite",
+  "require_depth": false,
+  "frames": [
+    {
+      "name": "1170-heldout",
+      "render_ms": 14.15,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 0,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0
+    },
+    {
+      "name": "1171-heldout",
+      "render_ms": 9.73,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 0,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0
+    },
+    {
+      "name": "1172-heldout",
+      "render_ms": 9.49,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 0,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0
+    },
+    {
+      "name": "1173-heldout",
+      "render_ms": 9.52,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 0,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0
+    },
+    {
+      "name": "1174-heldout",
+      "render_ms": 9.55,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 0,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0
+    },
+    {
+      "name": "1175-heldout",
+      "render_ms": 9.55,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 0,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0
+    },
+    {
+      "name": "1176-heldout",
+      "render_ms": 9.4,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 0,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0
+    },
+    {
+      "name": "1177-heldout",
+      "render_ms": 9.46,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 0,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0
+    },
+    {
+      "name": "1178-heldout",
+      "render_ms": 12.76,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 1414,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0,
+      "skip": "insufficient_support"
+    },
+    {
+      "name": "1179-heldout",
+      "render_ms": 14.46,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 8378,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0,
+      "skip": "insufficient_support"
+    },
+    {
+      "name": "1180-heldout",
+      "render_ms": 16.93,
+      "occluded": 0,
+      "visible": 2927,
+      "unknown": 12211,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0,
+      "skip": "insufficient_support"
+    },
+    {
+      "name": "1181-train",
+      "render_ms": 29.85,
+      "occluded": 0,
+      "visible": 15041,
+      "unknown": 6648,
+      "changed": 21689,
+      "protected_changes": 0,
+      "inferred_changes": 6648
+    },
+    {
+      "name": "1182-train",
+      "render_ms": 30.69,
+      "occluded": 0,
+      "visible": 21774,
+      "unknown": 6472,
+      "changed": 28246,
+      "protected_changes": 0,
+      "inferred_changes": 6472
+    },
+    {
+      "name": "1183-train",
+      "render_ms": 33.72,
+      "occluded": 0,
+      "visible": 26118,
+      "unknown": 7157,
+      "changed": 33275,
+      "protected_changes": 0,
+      "inferred_changes": 7157
+    },
+    {
+      "name": "1184-heldout",
+      "render_ms": 37.59,
+      "occluded": 0,
+      "visible": 29680,
+      "unknown": 7564,
+      "changed": 37244,
+      "protected_changes": 0,
+      "inferred_changes": 7564
+    },
+    {
+      "name": "1185-train",
+      "render_ms": 40.84,
+      "occluded": 0,
+      "visible": 32721,
+      "unknown": 10752,
+      "changed": 42328,
+      "protected_changes": 0,
+      "inferred_changes": 9607
+    },
+    {
+      "name": "1186-train",
+      "render_ms": 42.21,
+      "occluded": 32,
+      "visible": 37005,
+      "unknown": 11540,
+      "changed": 48545,
+      "protected_changes": 0,
+      "inferred_changes": 11540
+    },
+    {
+      "name": "1187-train",
+      "render_ms": 43.33,
+      "occluded": 6,
+      "visible": 43406,
+      "unknown": 7815,
+      "changed": 51221,
+      "protected_changes": 0,
+      "inferred_changes": 7815
+    },
+    {
+      "name": "1188-train",
+      "render_ms": 45.45,
+      "occluded": 24,
+      "visible": 46346,
+      "unknown": 10720,
+      "changed": 57066,
+      "protected_changes": 0,
+      "inferred_changes": 10720
+    },
+    {
+      "name": "1189-train",
+      "render_ms": 49.8,
+      "occluded": 1,
+      "visible": 49564,
+      "unknown": 15309,
+      "changed": 64873,
+      "protected_changes": 0,
+      "inferred_changes": 15309
+    },
+    {
+      "name": "1190-train",
+      "render_ms": 48.01,
+      "occluded": 2,
+      "visible": 55674,
+      "unknown": 8766,
+      "changed": 64440,
+      "protected_changes": 0,
+      "inferred_changes": 8766
+    },
+    {
+      "name": "1191-train",
+      "render_ms": 47.37,
+      "occluded": 13,
+      "visible": 61506,
+      "unknown": 3179,
+      "changed": 64685,
+      "protected_changes": 0,
+      "inferred_changes": 3179
+    },
+    {
+      "name": "1192-heldout",
+      "render_ms": 45.49,
+      "occluded": 14,
+      "visible": 60513,
+      "unknown": 1768,
+      "changed": 62281,
+      "protected_changes": 0,
+      "inferred_changes": 1768
+    },
+    {
+      "name": "1193-train",
+      "render_ms": 48.76,
+      "occluded": 9,
+      "visible": 59339,
+      "unknown": 2095,
+      "changed": 61434,
+      "protected_changes": 0,
+      "inferred_changes": 2095
+    },
+    {
+      "name": "1194-train",
+      "render_ms": 47.35,
+      "occluded": 19,
+      "visible": 58371,
+      "unknown": 2769,
+      "changed": 61140,
+      "protected_changes": 0,
+      "inferred_changes": 2769
+    },
+    {
+      "name": "1195-train",
+      "render_ms": 45.86,
+      "occluded": 23,
+      "visible": 58171,
+      "unknown": 3317,
+      "changed": 61488,
+      "protected_changes": 0,
+      "inferred_changes": 3317
+    },
+    {
+      "name": "1196-train",
+      "render_ms": 46.99,
+      "occluded": 39,
+      "visible": 59803,
+      "unknown": 3128,
+      "changed": 62931,
+      "protected_changes": 0,
+      "inferred_changes": 3128
+    },
+    {
+      "name": "1197-train",
+      "render_ms": 46.95,
+      "occluded": 34,
+      "visible": 61191,
+      "unknown": 3000,
+      "changed": 64191,
+      "protected_changes": 0,
+      "inferred_changes": 3000
+    },
+    {
+      "name": "1198-train",
+      "render_ms": 47.17,
+      "occluded": 13,
+      "visible": 58158,
+      "unknown": 6254,
+      "changed": 64412,
+      "protected_changes": 0,
+      "inferred_changes": 6254
+    },
+    {
+      "name": "1199-train",
+      "render_ms": 48.92,
+      "occluded": 17,
+      "visible": 51981,
+      "unknown": 14029,
+      "changed": 66010,
+      "protected_changes": 0,
+      "inferred_changes": 14029
+    },
+    {
+      "name": "1200-heldout",
+      "render_ms": 47.02,
+      "occluded": 10,
+      "visible": 46924,
+      "unknown": 14304,
+      "changed": 61228,
+      "protected_changes": 0,
+      "inferred_changes": 14304
+    },
+    {
+      "name": "1201-train",
+      "render_ms": 46.32,
+      "occluded": 19,
+      "visible": 43046,
+      "unknown": 10074,
+      "changed": 53120,
+      "protected_changes": 0,
+      "inferred_changes": 10074
+    },
+    {
+      "name": "1202-train",
+      "render_ms": 44.41,
+      "occluded": 11,
+      "visible": 35865,
+      "unknown": 13472,
+      "changed": 48061,
+      "protected_changes": 0,
+      "inferred_changes": 12196
+    },
+    {
+      "name": "1203-train",
+      "render_ms": 41.45,
+      "occluded": 15,
+      "visible": 33957,
+      "unknown": 12632,
+      "changed": 45347,
+      "protected_changes": 0,
+      "inferred_changes": 11390
+    },
+    {
+      "name": "1204-train",
+      "render_ms": 38.73,
+      "occluded": 2,
+      "visible": 30905,
+      "unknown": 9828,
+      "changed": 40733,
+      "protected_changes": 0,
+      "inferred_changes": 9828
+    },
+    {
+      "name": "1205-train",
+      "render_ms": 37.04,
+      "occluded": 9,
+      "visible": 28158,
+      "unknown": 9576,
+      "changed": 37734,
+      "protected_changes": 0,
+      "inferred_changes": 9576
+    },
+    {
+      "name": "1206-train",
+      "render_ms": 35.41,
+      "occluded": 11,
+      "visible": 25368,
+      "unknown": 9204,
+      "changed": 34572,
+      "protected_changes": 0,
+      "inferred_changes": 9204
+    },
+    {
+      "name": "1207-train",
+      "render_ms": 33.72,
+      "occluded": 5,
+      "visible": 22912,
+      "unknown": 9204,
+      "changed": 32116,
+      "protected_changes": 0,
+      "inferred_changes": 9204
+    },
+    {
+      "name": "1208-heldout",
+      "render_ms": 33.59,
+      "occluded": 14,
+      "visible": 21583,
+      "unknown": 8487,
+      "changed": 30070,
+      "protected_changes": 0,
+      "inferred_changes": 8487
+    },
+    {
+      "name": "1209-train",
+      "render_ms": 31.71,
+      "occluded": 47,
+      "visible": 20086,
+      "unknown": 8951,
+      "changed": 29037,
+      "protected_changes": 0,
+      "inferred_changes": 8951
+    },
+    {
+      "name": "1210-train",
+      "render_ms": 30.95,
+      "occluded": 62,
+      "visible": 17961,
+      "unknown": 8622,
+      "changed": 26583,
+      "protected_changes": 0,
+      "inferred_changes": 8622
+    },
+    {
+      "name": "1211-train",
+      "render_ms": 29.25,
+      "occluded": 117,
+      "visible": 16252,
+      "unknown": 8300,
+      "changed": 24552,
+      "protected_changes": 0,
+      "inferred_changes": 8300
+    },
+    {
+      "name": "1212-train",
+      "render_ms": 28.16,
+      "occluded": 251,
+      "visible": 15127,
+      "unknown": 8149,
+      "changed": 23276,
+      "protected_changes": 0,
+      "inferred_changes": 8149
+    },
+    {
+      "name": "1213-train",
+      "render_ms": 18.17,
+      "occluded": 194,
+      "visible": 8527,
+      "unknown": 9475,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0,
+      "skip": "insufficient_support"
+    },
+    {
+      "name": "1214-train",
+      "render_ms": 16.5,
+      "occluded": 0,
+      "visible": 1903,
+      "unknown": 13528,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0,
+      "skip": "insufficient_support"
+    },
+    {
+      "name": "1215-train",
+      "render_ms": 14.79,
+      "occluded": 0,
+      "visible": 15,
+      "unknown": 10088,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0,
+      "skip": "insufficient_support"
+    },
+    {
+      "name": "1216-heldout",
+      "render_ms": 13.63,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 6328,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0,
+      "skip": "insufficient_support"
+    },
+    {
+      "name": "1217-train",
+      "render_ms": 12.79,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 3153,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0,
+      "skip": "insufficient_support"
+    },
+    {
+      "name": "1218-train",
+      "render_ms": 12.48,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 1076,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0,
+      "skip": "insufficient_support"
+    },
+    {
+      "name": "1219-train",
+      "render_ms": 11.89,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 208,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0,
+      "skip": "insufficient_support"
+    },
+    {
+      "name": "1220-train",
+      "render_ms": 9.51,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 0,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0
+    },
+    {
+      "name": "1221-train",
+      "render_ms": 10.03,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 0,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0
+    },
+    {
+      "name": "1222-heldout",
+      "render_ms": 9.69,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 0,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0
+    },
+    {
+      "name": "1223-heldout",
+      "render_ms": 9.52,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 0,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0
+    },
+    {
+      "name": "1224-heldout",
+      "render_ms": 9.63,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 0,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0
+    },
+    {
+      "name": "1225-heldout",
+      "render_ms": 9.55,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 0,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0
+    },
+    {
+      "name": "1226-heldout",
+      "render_ms": 9.69,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 0,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0
+    },
+    {
+      "name": "1227-heldout",
+      "render_ms": 9.47,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 0,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0
+    },
+    {
+      "name": "1228-heldout",
+      "render_ms": 9.34,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 0,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0
+    },
+    {
+      "name": "1229-heldout",
+      "render_ms": 9.37,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 0,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0
+    },
+    {
+      "name": "1230-heldout",
+      "render_ms": 9.6,
+      "occluded": 0,
+      "visible": 0,
+      "unknown": 0,
+      "changed": 0,
+      "protected_changes": 0,
+      "inferred_changes": 0
+    }
+  ]
+}

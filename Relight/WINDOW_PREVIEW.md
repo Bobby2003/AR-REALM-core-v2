@@ -1,6 +1,6 @@
 # 中间窗改装预览
 
-这是 [Issue #1](https://github.com/Bobby2003/AR-REALM-core-v2/issues/1) 的离线几何验证。用一组固定在 TUM `fr1_room` 世界坐标中的实体框条覆盖原窗扇，保留开口里的原始百叶、玻璃和亮度。输入为相机照片，结果单独输出，不改动在线管线、3DGS 或原有评分。
+这是 [Issue #1](https://github.com/Bobby2003/AR-REALM-core-v2/issues/1) 的离线几何验证。用固定在 TUM `fr1_room` 世界坐标中的实体框条覆盖原窗扇，并改装中央窗两侧共用的木立柱。保留原玻璃、百叶和相邻窗扇。输入为相机照片，结果单独输出，不改动在线管线、3DGS 或原有评分。
 
 ## 在仓库中复测 61 帧 RGB-D
 
@@ -10,6 +10,7 @@
 python Relight/calibrate_window.py
 python Relight/window_preview.py --clip temp/tum/samples/window_1200/window_1200_sample.npz --out Relight/outputs/sample
 python Relight/window_preview.py --clip temp/tum/samples/window_1200/window_1200_sample.npz --require-depth --out Relight/outputs/sample_strict
+python Relight/window_preview.py --clip temp/tum/samples/window_1200/window_1200_sample.npz --style transom --finish graphite --out Relight/outputs/sample_graphite
 ```
 
 标定脚本打印参数供复核，不会改写源码。预览使用固定参数，不需要逐帧标定。从 `1198-train-compare.png` 和 `1200-heldout-compare.png` 开始看，左侧是原图，右侧是改装预览。每帧还输出 `-rgb.png` 和 `-mask.png`。
@@ -31,14 +32,14 @@ python Relight/window_preview.py --style transom --finish graphite --out Relight
 
 | 掩码颜色 | 判定 | 输出 |
 |---|---|---|
-| 黑 | 未命中框条 | 原图 |
+| 黑 | 不在合成范围内 | 原图 |
 | 红 | 实测深度比框条交点近超过 2 cm | 保留前景 |
-| 绿 | 有深度，未检出更近的前景 | 显示框条 |
-| 蓝 | 无深度或深度为零 | 默认显示框条，指定 `--require-depth` 时保留原图 |
+| 绿 | 有深度的候选框条和通过深度检查的接触阴影 | 通过整帧和格条检查后显示 |
+| 蓝 | 无深度或深度为零 | 默认限制推断距离，指定 `--require-depth` 时保留原图 |
 
 v22 归档只有 JPEG 和拍摄参数，命中区全部标蓝。此时无法验证遮挡，例如斜视下框条会覆盖部分拉绳。使用 `--require-depth` 时这四张归档照片应逐像素不变。
 
-`review.json` 记录选项和逐帧像素数。核对 `protected_changes` 是否为零，若程序改动了掩码外或受保护的像素会返回错误。这项检查不能判断掩码本身是否正确。`render_ms` 仅计 CPU 渲染，不含解压和 PNG 编码。
+`review.json` 记录选项和逐帧像素数。掩码记录候选区，即使跳过整帧也保留诊断信息。`changed` 和 `inferred_changes` 分别记录实际改动、缺测处改动。`skip` 给出跳过原因，`grille_omitted` 表示保留完整开口、未添加格条。若 `protected_changes` 非零，程序会返回错误。这项检查不能判断掩码本身是否正确。`render_ms` 仅计 CPU 渲染，不含解压和 PNG 编码。
 
 ## 导出和核对 RGB-D 片段
 
@@ -58,7 +59,13 @@ python Relight/window_preview.py --clip Relight/outputs/window.npz --require-dep
 
 第一版按墙面定位，转动时窗扇上沿比模型更靠前，旧木框被当作前景保留。现在只用训练帧 1191 和 1196 标出的木框边缘深度拟合窗扇平面，迭代剔除离群点，再把两组角点投到同一平面，取平均得到约 1.346 × 1.304 m 的矩形。坐标系与原始 TUM 导出一致。框条向室内凸出 55 mm，用射线与框条最近交点的相机 z 检查遮挡。前景保护阈值仍为 2 cm。倒角、压条内缘暗化、局部亮度和模糊用于近似显示。
 
-公开样本默认十字窗在 1198 帧的红色像素从 13,385 降到 20，1200 帧从 5,320 降到 10。两次投影的覆盖范围有变化，红色减少不等同于遮挡准确率提升。1200 帧仍有 10,922 个蓝色像素。默认模式可能压住缺测拉绳，严格模式可能留下旧框。相邻木立柱保留。当前未做完整旧物移除、背景补洞、物理重光或投到墙面的阴影。
+### v3 的窗套和缺测保护
+
+中央窗两侧增加压条，结合木色识别补齐原窗套边缘。用竖向亮线保护左侧拉绳，保留暗槽和局部明暗，向有实测深度的邻近中性表面加柔和接触阴影。使用近似屏幕空间阴影，没有做墙面光线追踪、完整旧物移除或背景补洞。
+
+RGB-D 帧中，实测可见区不足投影 52% 或远端缺测区超过投影 3.5% 时保留原图。默认不绘制距实测可见区超过约 84 像素的缺测点。严格模式不改任何缺测像素，若窗套缺测超过 15% 则整帧保留原图，若格条缺测超过 2.5% 则整组省略格条，避免断开的十字。阈值按 640×480 开发片段设置。
+
+这次 61 帧复测中，默认和石墨色上亮窗均在 1181–1212 连续改装。严格模式只有 1191–1198 的窗套可用，这八帧均省略分格。**严格模式仅用于核对实测覆盖，不能展示全程十字窗。** 切换时仍可能突现，细绳、外沿与旧色交界仍需目视复核。对照和报告见 [v3 归档](out/objects/window_v3)。
 
 ## 独立评审清单
 
