@@ -204,6 +204,40 @@ class RoomStreamTests(unittest.TestCase):
         ids,_=self._capture(scene,rgb,depth,labels,22)
         self.assertTrue(ids[114:180,312:390].all())
 
+    def test_split_trusted_wall_keeps_adjacent_piece_only(self):
+        scene=self._scene()
+        rgb=np.full((480,640,3),190,'B')
+        depth=np.full((480,640),2400,'H')
+        self._capture(scene,rgb,depth,np.ones_like(depth,dtype='B'),1)
+        labels=np.full_like(depth,6,dtype='B')
+        labels[100:220,200:290]=1
+        labels[100:180,298:350]=1   # same wall beyond a thin window strip
+        labels[100:180,500:552]=1   # same size, not connected
+        labels[100:220,290:298]=4
+        ids,_=self._capture(scene,rgb,depth,labels,12)
+        self.assertTrue(ids[112:208,212:278].all())
+        self.assertTrue(ids[112:168,306:340].all())
+        self.assertFalse(ids[:,480:].any())
+
+    def test_parallel_wall_bands_leave_a_slot_for_a_crossing_wall(self):
+        h,w=480,640
+        scene=self._scene()
+        rgb=np.full((h,w,3),142,'B')
+        labels=np.ones((h,w),'B')
+        u=np.arange(w,dtype='f')
+        side=np.rint(500*510/np.maximum(u-320,1)).astype('H')
+        for seq,level in ((1,2600),(2,2380)):
+            self._capture(scene,rgb,np.full((h,w),level,'H'),labels,seq)
+        depth=np.full((h,w),2600,'H')
+        depth[:,480:]=side[480:]
+        self._capture(scene,rgb,depth,labels,3)
+        depth[:240,:480]=2380
+        ids,meta=self._capture(scene,rgb,depth,labels,20)
+        self.assertEqual(len(meta['planes']),3)
+        self.assertTrue(ids[60:420,510:630].all())
+        self.assertTrue(ids[20:220,40:460].all())
+        self.assertTrue(ids[260:460,40:460].all())
+
     def test_parallel_wall_bands_keep_distinct_materials_across_a_pan(self):
         h,w=480,640
         scene=self._scene()

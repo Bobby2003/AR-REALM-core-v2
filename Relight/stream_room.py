@@ -319,7 +319,10 @@ class Structure:
             pts=p[mask]
             fits=[]
             parallel=False
-            for _ in range(2 if k==1 else 1):
+            for _ in range(3 if k==1 else 1):
+                # A parallel band must not use up the slot of a crossing wall.
+                # The browser accepts four planes in total.
+                if len(fits)==2 and not parallel or len(planes)+len(fits)>=4:break
                 if k==2 and floor is not None and len(pts)>25:
                     fit=self.refine_plane(pts,floor)
                     if fit is None:break
@@ -336,6 +339,7 @@ class Structure:
                     fit=(o,o)
                 eq,anchor=fit
                 if fits and abs(eq[:3]@fits[0][0][:3])>.94:
+                    if len(fits)>1:break
                     # A lintel and a recessed wall can face the same way. Only
                     # admit both after each has independently earned trust.
                     first=tuple(fits[0][1])
@@ -468,6 +472,11 @@ class Structure:
                 # Rejected wood must not validate a smaller disconnected patch.
                 if np.any(eligible&(area>minimum)):
                     keep|=area>750
+                elif np.any(keep&eligible):
+                    # A sliver claimed by another plane can split one wall.
+                    # Admit pieces that touch an accepted part of the same fit.
+                    accepted=cv2.dilate((keep&eligible)[cc].astype('B'),np.ones((15,15),'B'))>0
+                    keep|=(area>750)&(np.bincount(cc[accepted],minlength=len(stats))>0)
                 keep&=eligible
             keep[0]=False
             if kind==1 and area[keep].sum()>4500:

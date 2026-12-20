@@ -122,7 +122,9 @@ void main(){
    if(div<-.09){
     float hit=-(dot(eye,plane.xyz)+plane.w)/div;
     mask=cable?1.:smoothstep(.09,.97,float(tag%32)/31.)*(1.-smoothstep(.086,.26,abs(hit-z)));
-    mask*=historyWeight;
+    // A replacement is several times darker than pale paint. Even a small
+    // fade-in leaks the measured wall through it as pale, mottled patches.
+    if(mode!=4)mask*=historyWeight;
     offset=mix(offset,d*hit,mask);
     N=unit(mix(N,plane.xyz,mask));
    }
