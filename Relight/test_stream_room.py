@@ -7,6 +7,23 @@ from stream_room import Structure
 
 
 class RoomStreamTests(unittest.TestCase):
+    @staticmethod
+    def _scene(h=480,w=640):
+        scene=Structure.__new__(Structure)
+        scene.intr=[510,510,w/2,h/2,w,h]
+        scene.rng=np.random.default_rng(12)
+        y,x=np.mgrid[:h:2,:w:2].astype('f')
+        scene.ray=np.stack(((x-w/2)/510,(y-h/2)/510,np.ones_like(x)),2)
+        scene.reset()
+        return scene
+
+    @staticmethod
+    def _capture(scene,rgb,depth,labels,seq):
+        packet,meta=scene.packet(rgb,depth,np.eye(4,dtype='f'),seq,0,False,True,False,labels)
+        offset=4+int.from_bytes(packet[:4],'little')
+        raw=np.frombuffer(packet,'B',depth.size*4,offset=offset).reshape(*depth.shape,4)
+        return raw[:,:,2]>>5,meta
+
     def test_wall_material_identity(self):
         scene=Structure.__new__(Structure)
         scene.reset()
@@ -30,12 +47,7 @@ class RoomStreamTests(unittest.TestCase):
         for height in (400,480):
             with self.subTest(height=height):
                 w=640
-                scene=Structure.__new__(Structure)
-                scene.intr=[510,510,w/2,height/2,w,height]
-                scene.rng=np.random.default_rng(12)
-                y,x=np.mgrid[:height:2,:w:2].astype('f')
-                scene.ray=np.stack(((x-w/2)/510,(y-height/2)/510,np.ones_like(x)),2)
-                scene.reset()
+                scene=self._scene(height,w)
                 depth=np.full((height,w),2200,'H')
                 depth[80:250,260:350]=900
                 rgb=np.full((height,w,3),172,'B')
@@ -59,6 +71,170 @@ class RoomStreamTests(unittest.TestCase):
                         self.assertGreater(metadata['coverage'],.8)
                     else:
                         self.assertFalse(mask.any())
+
+    def test_wall_history_expires_before_vote_and_matches_basis(self):
+        h,w=480,640
+        scene=self._scene()
+        depth=np.full((h,w),2200,'H')
+        rgb=np.full((h,w,3),172,'B')
+        labels=np.ones_like(depth,dtype='B')
+        scene.packet(rgb,depth,np.eye(4,dtype='f'),0,0,False,True,True,labels)
+        self.assertEqual(len(scene.history),1)
+        self.assertIsInstance(scene.history[0][1],tuple)
+        # An expired entry (age >= 7) must be pruned before voting on seq 10.
+        scene.history=[(0,scene.history[0][1],scene.history[0][2])]
+        scene.packet(rgb,depth,np.eye(4,dtype='f'),10,0,False,True,False,labels)
+        self.assertTrue(all(seq>=4 for seq,_,_ in scene.history))
+
+    def test_bright_white_wall_bridges_connected_zero_depth(self):
+        h,w=480,640
+        scene=self._scene()
+        depth=np.full((h,w),2200,'H')
+        # Wide IR-glare z==0 band (>48 px wide) directly touching measured wall.
+        depth[80:360,320:560]=0
+        rgb=np.full((h,w,3),249,'B')
+        labels=np.ones_like(depth,dtype='B')
+        packet,metadata=scene.packet(rgb,depth,np.eye(4,dtype='f'),0,0,False,True,True,labels)
+        end=4+int.from_bytes(packet[:4],'little')
+        raw=np.frombuffer(packet,'B',h*w*4,offset=end).reshape(h,w,4)
+        mask=raw[:,:,2]>>5
+        self.assertTrue(mask[200,500]>0)
+        self.assertGreater(metadata['coverage'],.85)
+
+    def test_dim_lintel_above_wood_trim(self):
+        h,w=480,640
+        scene=self._scene()
+        rgb=np.full((h,w,3),[114,98,90],'B')
+        rgb[164:]=[88,46,12]
+        depth=np.full((h,w),2550,'H')
+        labels=np.full_like(depth,6,dtype='B')
+        labels[100:164]=1
+        labels[164:]=4
+        ids,_=self._capture(scene,rgb,depth,labels,1)
+        self.assertGreater((ids[100:164]>0).mean(),.65)
+        self.assertFalse(ids[164:].any())
+
+    def test_pale_door_strip_cannot_validate_disconnected_cabinet(self):
+        rgb=np.full((480,640,3),40,'B')
+        depth=np.full((480,640),2400,'H')
+        labels=np.full_like(depth,6,dtype='B')
+        # A glossy panel loses saturation along one side. The narrow pale
+        # strip is otherwise large enough to promote the small inset at left.
+        rgb[:240,340:430]=[191,174,168]
+        rgb[:300,430:]=[185,162,143]
+        rgb[40:120,50:110]=[212,208,238]
+        labels[:240,340:]=1
+        labels[40:120,50:110]=1
+        ids,_=self._capture(self._scene(),rgb,depth,labels,1)
+        self.assertFalse(ids[:,340:].any())
+        self.assertFalse(ids[40:120,50:110].any())
+
+    def test_sparse_warm_speckles_do_not_turn_a_wall_into_a_door(self):
+        rgb=np.full((480,640,3),[164,153,150],'B')
+        # Morphological closing links the speckles across an otherwise
+        # neutral wall. Only actual colour measurements can veto the wall.
+        rgb[::12,::12]=[248,177,139]
+        depth=np.full((480,640),2400,'H')
+        labels=np.ones_like(depth,dtype='B')
+        ids,_=self._capture(self._scene(),rgb,depth,labels,1)
+        self.assertGreater((ids>0).mean(),.95)
+
+    def test_trusted_white_wall_above_monitor_needs_real_depth(self):
+        rgb=np.full((480,640,3),[202,191,201],'B')
+        depth=np.full((480,640),2400,'H')
+        scene=self._scene()
+        labels=np.ones_like(depth,dtype='B')
+        self._capture(scene,rgb,depth,labels,1)
+        labels[:]=6
+        labels[120:176,310:430]=1
+        labels[120:176,310:350]=0  # neutral extension, same measured depth
+        rgb[176:,310:430]=32
+        depth[176:,310:430]=1300
+        ids,_=self._capture(scene,rgb,depth,labels,12)
+        self.assertTrue(ids[132:160,320:420].all())
+        self.assertFalse(ids[178:,310:430].any())
+        depth[120:176,351:430]=0
+        ids,_=self._capture(scene,rgb,depth,labels,24)
+        self.assertFalse(ids.any())
+
+    def test_wide_wall_refits_slope_without_moving_material_or_covering_foreground(self):
+        scene=self._scene()
+        rgb=np.full((480,640,3),[131,124,121],'B')
+        labels=np.ones((480,640),'B')
+        depth=np.full((480,640),2100,'H')
+        _,first=self._capture(scene,rgb,depth,labels,1)
+        # A small normal error leaves a large depth residual across the view.
+        ray_x=(np.arange(640)-320)/510.
+        depth[:]=np.rint(2100/(1.+.095*ray_x)).astype('H')
+        depth[80:225,455:540]=1600
+        ids,second=self._capture(scene,rgb,depth,labels,2)
+        self.assertEqual(first['basis'],second['basis'])
+        self.assertTrue(ids[75:400,595:625].all())
+        self.assertTrue(ids[75:400,15:45].all())
+        self.assertFalse(ids[90:212,468:525].any())
+
+    def test_print_and_cables_do_not_veto_empty_wall_inside_their_box(self):
+        h,w=480,640
+        rgb=np.full((h,w,3),211,'B')
+        depth=np.full((h,w),2550,'H')
+        labels=np.ones_like(depth,dtype='B')
+        labels[72:230,32:156]=5
+        # Text-like strokes form an L. Its bounding box contains bare wall.
+        for y in range(72,350,12):
+            rgb[y:y+2,40:200]=45
+            if y<148:rgb[y:y+2,190:515]=45
+        ids,_=self._capture(self._scene(),rgb,depth,labels,1)
+        self.assertFalse(ids[85:215,55:134].any())
+        self.assertFalse(ids[90:130,240:456].any())
+        self.assertGreater((ids[205:308,270:467]>0).mean(),.95)
+
+    def test_small_wall_patch_needs_established_plane_and_fresh_depth(self):
+        scene=self._scene()
+        rgb=np.full((480,640,3),190,'B')
+        depth=np.full((480,640),2400,'H')
+        labels=np.full_like(depth,6,dtype='B')
+        labels[100:196,300:400]=1
+        ids,_=self._capture(scene,rgb,depth,labels,1)
+        self.assertFalse(ids.any())
+        self._capture(scene,rgb,depth,np.ones_like(labels),2)
+        depth[100:196,330:400]=0
+        ids,_=self._capture(scene,rgb,depth,labels,12)
+        self.assertFalse(ids.any())
+        depth[:]=2400
+        ids,_=self._capture(scene,rgb,depth,labels,22)
+        self.assertTrue(ids[114:180,312:390].all())
+
+    def test_parallel_wall_bands_keep_distinct_materials_across_a_pan(self):
+        h,w=480,640
+        scene=self._scene()
+        rgb=np.full((h,w,3),142,'B')
+        depth=np.full((h,w),2600,'H')
+        labels=np.ones_like(depth,dtype='B')
+
+        self._capture(scene,rgb,depth,labels,1)
+        # A new, parallel foreground panel must not become a second wall.
+        depth[:110]=2380
+        ids,_=self._capture(scene,rgb,depth,labels,2)
+        self.assertFalse(ids[30:80,400:560].any())
+        # After observing each wall on its own, both are valid in one view.
+        depth[:]=2380
+        self._capture(scene,rgb,depth,labels,3)
+        depth[110:]=2600
+        labels[110:230]=4
+        depth[35:95,240:320]=850
+        for seq,split in ((4,230),(5,390)):
+            labels[:split]=1
+            labels[split-120:split]=4
+            depth[:split-120]=2380
+            depth[35:95,240:320]=850
+            ids,meta=self._capture(scene,rgb,depth,labels,seq)
+            self.assertEqual(len(meta['planes']),2)
+            self.assertFalse(ids[45:85,250:310].any())
+            self.assertFalse(ids[split-110:split-10].any())
+            for row,level in ((60,2.38),(430,2.60)):
+                index=int(ids[row,450])
+                self.assertGreater(index,0)
+                self.assertAlmostEqual(meta['basis'][index-1][3],level,places=3)
 
 
 if __name__=='__main__':

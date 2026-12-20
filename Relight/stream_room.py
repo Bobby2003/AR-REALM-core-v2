@@ -83,7 +83,7 @@ class Structure:
         return anchor
 
     @staticmethod
-    def refine_floor(pts,anchor):
+    def refine_plane(pts,anchor):
         # Fit geometry to current observations while keeping the texture frame
         # fixed. A strip under a desk cannot reliably constrain both slopes.
         error=pts@anchor[:3]+anchor[3]
@@ -106,6 +106,28 @@ class Structure:
             if (residual<.05).sum()<.94*(abs(pts@live[:3]+live[3])<.05).sum():break
             live=candidate
         return live,anchor
+
+    # Keep the original entry point for floor-only callers.
+    refine_floor=refine_plane
+
+    @staticmethod
+    def refine_wall(pts,eq):
+        # A trusted normal can drift far enough to lose one side of a broad
+        # wall. Refit only if we gain substantial support without trading away
+        # the already aligned region. Never loosen the foreground threshold.
+        if len(pts)<300:return eq
+        residual=abs(pts@eq[:3]+eq[3])
+        aligned=residual<.04
+        count=aligned.sum()
+        if count<80 or np.count_nonzero((residual>=.04)&(residual<.16))<.25*count:
+            return eq
+        fit=Structure.refine_plane(pts,eq)
+        if fit is None:return eq
+        current=fit[0]
+        error=abs(pts@current[:3]+current[3])
+        if (error<.04).sum()<1.25*count or np.count_nonzero(aligned&(error>.06))>.03*count:
+            return eq
+        return current
 
     def fit(self,p,k,eye):
         # Sample only semantic support. Reject narrow strips and non-structural normals.
@@ -252,13 +274,16 @@ class Structure:
             cv2.fillConvexPoly(protected,pixels.astype('i'),1)
         self.sheets.extend(observed)
         protected=cv2.dilate(protected,np.ones((11,11),'B'))
-        trim=(low<54)|(high>246)|((high-low)>44)|(protected>0)
+        trim=(low<54)|(high>253)|((high-low)>44)|(protected>0)
         # A hard per-pixel chroma cut fragments varnished panels into pale
         # "wall" islands. Reject connected warm wood neighbourhoods when the
         # surrounding finish has both a red-green and green-blue gradient.
         honey=(cv2.subtract(red,green)>6)&(cv2.subtract(green,blue)>5)
-        warm_panel=(cv2.blur(honey.astype('f'),(31,31))>.59)&(
-            cv2.blur(cv2.subtract(red,blue),(31,31))>27)
+        warmth=cv2.subtract(red,blue)
+        # A wide filter alone spreads the colour of a dark wooden frame
+        # onto a dim neutral lintel. Require local evidence of varnish too.
+        warm_panel=((cv2.blur(honey.astype('f'),(31,31))>.59)&
+                    (cv2.blur(warmth,(31,31))>27)&(cv2.blur(warmth,(9,9))>26))
         panel=cv2.morphologyEx(warm_panel.astype('B'),cv2.MORPH_CLOSE,np.ones((13,13),'B'))
         trim|=cv2.dilate(panel,np.ones((9,9),'B'))>0
         # White sheets on wood missed by the semantic model have repeated dark strokes.
@@ -266,12 +291,16 @@ class Structure:
         printed=(cv2.blur(strokes,(23,13))>.064)&(broad>164)&(gray>140)
         rows=cv2.morphologyEx(printed.astype('B'),cv2.MORPH_OPEN,np.ones((5,11),'B'))
         if cv2.countNonZero(rows)>138:
-            # Keep complete text panels. A single high-contrast monitor edge isn't text.
+            # Strokes can join a poster to leaves, cables and the desk. Only
+            # expand the veto near an observed or reprojected sheet; do not
+            # discard every wall pixel inside the component's bounding box.
+            margin=cv2.dilate(protected,np.ones((29,21),'B'))|cv2.dilate(rows,np.ones((5,5),'B'))
             for contour in cv2.findContours(cv2.dilate(rows,np.ones((29,15),'B')),
                                             cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)[0]:
                 x,y,w,h=cv2.boundingRect(contour)
                 if h>65 and w>36 and rows[y:y+h,x:x+w].mean()>.14 and protected[y:y+h,x:x+w].any():
-                    trim[max(y-12,0):y+h+12,max(x-8,0):x+w+8]=True
+                    patch=np.s_[max(y-12,0):y+h+12,max(x-8,0):x+w+8]
+                    trim[patch]|=margin[patch]>0
         lab[(lab==1)&trim]=0
         # A locked horizontal plane remains usable under furniture even when
         # the classifier sees only a small patch. Require measured support.
@@ -288,9 +317,11 @@ class Structure:
             if not good: break
             mask=(lab[ys,xs]==k)&(z[ys,xs]>0)
             pts=p[mask]
+            fits=[]
+            parallel=False
             for _ in range(2 if k==1 else 1):
                 if k==2 and floor is not None and len(pts)>25:
-                    fit=self.refine_floor(pts,floor)
+                    fit=self.refine_plane(pts,floor)
                     if fit is None:break
                 else:
                     fit=self.fit(pts,k,eye)
@@ -304,7 +335,20 @@ class Structure:
                     o=known[int(np.argmax(votes))]
                     fit=(o,o)
                 eq,anchor=fit
-                if any(t[0]==k and abs(eq[:3]@t[1:4])>.94 for t in planes): break
+                if fits and abs(eq[:3]@fits[0][0][:3])>.94:
+                    # A lintel and a recessed wall can face the same way. Only
+                    # admit both after each has independently earned trust.
+                    first=tuple(fits[0][1])
+                    second=tuple(anchor)
+                    if (first==second or first not in self.trusted_walls
+                            or second not in self.trusted_walls or eq[:3]@fits[0][0][:3]<.99):
+                        break
+                    parallel=True
+                fits.append((eq,anchor))
+                pts=pts[abs(pts@eq[:3]+eq[3])>.10]
+            for index,(eq,anchor) in enumerate(fits):
+                if k==1 and len(fits)==1 and tuple(anchor) in self.trusted_walls:
+                    eq=self.refine_wall(p[mask],eq)
                 basis.append((self.wall_material(anchor) if k==1 else anchor).tolist())
                 planes.append([k,*eq.tolist()])
                 den=cv2.transform(self.ray,(eq[:3]@R)[None])
@@ -315,9 +359,27 @@ class Structure:
                 support=region&(z>0)&(err<(.039+.009*hit*hit))
                 if k==1:
                     support &= abs(den)>.36
+                    wall_neutral=((lab==0)&~trim&(ids==0)&(den<-.36)&(hit>.25)&(hit<5.5)
+                                  &(err<(.042+.006*hit*hit))&(gray>80)&(z>0))
+                    if parallel and index==0:
+                        # The broad far-depth tolerance can overlap both walls.
+                        # Reserve samples better explained by the second fit.
+                        other=fits[1][0]
+                        slope=cv2.transform(self.ray,(other[:3]@R)[None])
+                        residual=abs(slope*(z*np.float32(.001))+(other[:3]@eye+other[3]))
+                        closer=(err<=residual)|(slope>=-.36)
+                        support &= closer
+                        wall_neutral &= closer
                     # Grow onto adjoining neutral wall paint with the same measured depth.
                     halo=cv2.dilate(support.astype('B'),np.ones((17,17),'B'))
-                    support|=(halo>0)&(lab==0)&~trim&(ids==0)&(err<.042)&(gray>104)&(z>0)
+                    support|=(halo>0)&wall_neutral
+                    cand_neutral=wall_neutral&((high-low)<28)
+                    if cand_neutral.any() and support.any():
+                        _,cc_n=cv2.connectedComponents(cand_neutral.astype('B'))
+                        touch_n=cv2.dilate(support.astype('B'),np.ones((7,7),'B'))>0
+                        linked_n=np.unique(cc_n[touch_n&(cc_n>0)])
+                        if linked_n.size:
+                            support|=np.isin(cc_n,linked_n)
                 if k==2:
                     # Recover dim floor beneath desks where semantic logits favour furniture.
                     halo=cv2.dilate(support.astype('B'),np.ones((47,47),'B'))
@@ -327,25 +389,39 @@ class Structure:
                 radius=24
                 spread=cv2.dilate(support.astype('B'),np.ones((2*radius+1,)*2,'B'))
                 extend=region&(z==0)&(spread>0)
+                if k==1:
+                    # Bridge wider IR-washed z==0 holes on bright neutral white walls
+                    # when directly connected to measured support on the same plane.
+                    cand=region&(z==0)&((high-low)<28)&(gray>110)
+                    if cand.any() and support.any():
+                        _,cc_z=cv2.connectedComponents(cand.astype('B'))
+                        touch=cv2.dilate(support.astype('B'),np.ones((7,7),'B'))>0
+                        linked=np.unique(cc_z[touch&(cc_z>0)])
+                        if linked.size:
+                            extend|=np.isin(cc_z,linked)
                 if k==2:
                     extend&=((gray>36)|warm)&(cv2.absdiff(broad,gray)<17)
                 z[extend]=(hit[extend]*1000).astype('H')
                 ids[support|extend]=len(planes)
-                pts=pts[abs(pts@eq[:3]+eq[3])>.10]
         # Keep foreground silhouettes, dark trim, highlights and saturated objects intact.
         near = cv2.erode(np.where(z>0,z,65535).astype(np.uint16),np.ones((3,3),np.uint8))
         ids[(z.astype('i')-near>85)|(lab==4)]=0
         clean=np.zeros_like(ids)
+        self.history=[s for s in self.history if seq-s[0]<7]
+        # Bright glare can make a varnished partition look neutral. Use its
+        # connected warm neighbourhood once per frame for all wall candidates.
+        wood=None
         for i in range(1,len(planes)+1):
             kind=planes[i-1][0]
+            plane_key=tuple(basis[i-1]) if kind==1 else kind
             width=5 if kind==1 else 3
             part=cv2.morphologyEx((ids==i).astype('B'),cv2.MORPH_OPEN,
                                    cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(width,width)))
             _,cc,stats,_=cv2.connectedComponentsWithStats(part)
             # Reproject previously accepted surface points to vote for ambiguous patches.
             votes=np.zeros(len(stats),'i')
-            for old_seq,old_k,points in self.history:
-                if old_k!=kind:continue
+            for old_seq,old_key,points in self.history:
+                if old_key!=plane_key:continue
                 q=(points-eye)@R
                 uv=(q[:,:2]*[fx,fy]/np.maximum(q[:,2:],.1)+[cx,cy]).astype('i')
                 x,y=uv.T
@@ -356,17 +432,43 @@ class Structure:
             area=stats[:,4]
             minimum=2750 if kind==1 else 250
             keep=(area>minimum)|((area>minimum*.28)&(votes>12))
-            if kind==1 and area[1:].max(initial=0)>minimum:
-                keep|=area>750
             if kind==1:
+                # A previously established wall can shrink behind foliage or
+                # a monitor. Require fresh semantic AND measured support when
+                # the recent voting window is empty. Never promote hole fills.
+                if plane_key in self.trusted_walls:
+                    observed=np.bincount(cc[valid&(lab==1)],minlength=len(stats))
+                    keep|=(area>.70*minimum)&(observed>.80*area)
+                    # A monitor can leave only a small, well measured patch
+                    # of white paint. Do not relax the test for depth holes.
+                    pale=(valid&(low>135)&(high-low<30)&(warmth<14)
+                          &(abs(hits[i]-depth*np.float32(.001))<.065))
+                    paint=np.bincount(cc[pale],minlength=len(stats))
+                    keep|=(area>.50*minimum)&(observed>.40*area)&(paint>.75*area)
                 # Reject surviving islands along the boundary of a wood panel.
                 adjacent=cv2.dilate(panel,np.ones((27,27),'B'))
                 overlap=np.bincount(cc[adjacent>0],minlength=len(stats))
-                keep&=overlap<.50*area
+                eligible=overlap<.50*area
                 # A narrow strip cut by the image edge cannot establish wall
                 # continuity next to a poster or an occluding cabinet.
                 edge=(stats[:,0]==0)|(stats[:,0]+stats[:,2]>=gray.shape[1]-2)
-                keep[edge&(stats[:,2]<gray.shape[1]*.21)&(stats[:,3]>stats[:,2])]=False
+                eligible[edge&(stats[:,2]<gray.shape[1]*.21)&(stats[:,3]>stats[:,2])]=False
+                if wood is None:
+                    # Closing groups the observations, but its synthetic fill
+                    # must not turn sparse warm highlights into votes for wood.
+                    warm=(gray>150)&(warmth>18)
+                    joined=cv2.morphologyEx(warm.astype('B'),cv2.MORPH_CLOSE,np.ones((15,15),'B'))
+                    _,labels,sizes,_=cv2.connectedComponentsWithStats(joined)
+                    large=sizes[:,4]>=1500
+                    large[0]=False
+                    wood=warm&large[labels]
+                covered=np.bincount(cc[wood],minlength=len(stats))
+                eligible&=~((covered>.30*area)&(covered>1500))
+                eligible[0]=False
+                # Rejected wood must not validate a smaller disconnected patch.
+                if np.any(eligible&(area>minimum)):
+                    keep|=area>750
+                keep&=eligible
             keep[0]=False
             if kind==1 and area[keep].sum()>4500:
                 self.trusted_walls[tuple(basis[i-1])]=np.asarray(basis[i-1],dtype='f')
@@ -384,13 +486,12 @@ class Structure:
                 meet=np.minimum(hits[ci],hits[wi])
                 join&=(gray>74)&(high-low<42)&(abs(z*np.float32(.001)-meet)<.17)
                 clean[join]=np.where(hits[ci][join]<hits[wi][join],ci,wi)
-        self.history=[s for s in self.history if seq-s[0]<7]
         reflectance=[]
         for i,plane in enumerate(planes,1):
             observed=(clean[ys,xs]==i)&valid[ys,xs]
             history_pts=p[observed]
-            if len(history_pts):self.history.append((seq,plane[0],history_pts[::3]))
             key=tuple(basis[i-1]) if plane[0]==1 else plane[0]
+            if len(history_pts):self.history.append((seq,key,history_pts[::3]))
             if len(history_pts)>35:
                 # Robust running diffuse prior under changing camera exposure.
                 ref=np.median(colors[observed],axis=0)**2.2
@@ -420,7 +521,8 @@ class Structure:
         preserve[0]=False
         thin=preserve[cc].astype('B')
         cable=(thin>0)&(clean==floor_id)&(cv2.subtract(broad,gray)>9)&(broad>58)
-        clean[(thin>0)|((clean==floor_id)&(gray<10))]=0
+        cable|=(cv2.dilate(cable.astype('B'),np.ones((3,3),'B'))>0)&(thin>0)&(clean==floor_id)&(gray<np.minimum(255,broad.astype('i')+10))
+        clean[((thin>0)&~cable)|((clean==floor_id)&(gray<10))]=0
         for i,plane in enumerate(planes,1):
             if plane[0]==1:
                 gaps=cv2.morphologyEx((clean==i).astype('B'),cv2.MORPH_CLOSE,np.ones((9,9),'B'))
@@ -489,7 +591,7 @@ class Structure:
             bright=(gray>137)&(cv2.subtract(gray,broad)>10)&(
                 (cv2.subtract(rgb[:,:,0],rgb[:,:,2])<24)|(gray>218))
             clean[(clean==floor_id)&(front|bright)]=0
-            cable&=~front&(gray<broad)
+            cable&=~front&(gray<np.minimum(255,broad.astype('i')+10))
         clean[(clean!=0)&(cv2.subtract(broad,gray)>36)]=0
         mask=(clean>0).astype('B')*255
         if hasattr(getattr(cv2,'ximgproc',None),'guidedFilter'):

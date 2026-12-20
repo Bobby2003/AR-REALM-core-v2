@@ -230,19 +230,40 @@ void main(){
    vec3 priorRGB=pow(estimate,vec3(1./2.2));
    float consistent=1.-smoothstep(.24,.74,length(chroma-priorRGB/luma(priorRGB)));
    float diffuseTexture=clamp(luma(ratio),.62,1.42);
-   vec3 detail=clamp(mix(refL*ratio,estimate*diffuseTexture,k==2?.68:.53),0.,1.);
+   vec3 detail=clamp(mix(refL*ratio,estimate*diffuseTexture,k==2?.42:.53),0.,1.);
    if(k==2){
-     consistent=max(consistent,.72);
-     detail=mix(detail,estimate*clamp(diffuseTexture,.76,1.25),.52);
+     consistent=max(consistent,.55);
    }
    // Avoid lifting black furniture to the plane's prior in low signal areas.
    float signal=smoothstep(.055,.29,dat.a);
-   float strength=(k==3?.96:k==1?.92:.94)*consistent*mask*signal;
+   float strength=(k==3?.96:k==1?.92:.45)*consistent*mask*signal;
+   if(k==1){
+     // A shared prior can also be too bright for the shaded side of a
+     // wall. Limit both directions as the visible surface changes.
+     float delta=abs(luma(albedo)-luma(detail));
+     strength*=.40*(1.-.90*smoothstep(.025,.18,delta));
+   }
+   if(k==2){
+     // Keep measured grain and broad plank variation in well-lit regions.
+     strength*=1.-.70*smoothstep(.10,.40,dat.a);
+   }
    albedo=mix(albedo,detail,strength);
-   if(cable)albedo=mix(albedo,estimate*clamp(luma(ratio),.14,1.),signal);
-   confidence=max(confidence,mask*signal);
+   // Cable tags include bright fringes. Keep the measured contrast here;
+   // replacement transfers negative contrast to the new material below.
+   if(!cable)confidence=max(confidence,mask*signal);
  }
- if(mode==2){result=vec4(display(mix(fallback,albedo,confidence)),1.);return;}
+ if(mode==2){
+   vec3 reflectance=mix(fallback,albedo,confidence);
+   if(k==1){
+     // On pale walls quantized depth makes the normal-dependent division
+     // noisy. Keep the measured detail, using a smoother incident field.
+     float spread=max(rgb.r,max(rgb.g,rgb.b))-min(rgb.r,min(rgb.g,rgb.b));
+     float white=mask*smoothstep(.48,.78,dat.a)*(1.-smoothstep(.10,.22,spread));
+     vec3 stable=base/mix(vec3(field),ibl+.16,.40);
+     reflectance=mix(reflectance,mix(stable,vec3(luma(stable)),.22),.8*white);
+   }
+   result=vec4(display(reflectance),1.);return;
+ }
  float rough=.63;
  vec3 floorReflection=vec3(0.);
  bool replacing=mode==4&&mask>0.&&k>0&&surfaces[k-1];
@@ -334,6 +355,11 @@ void main(){
  radiance+=.012*(1.-rough)*incident(reflect(-V,N))*ambient*(.71+.29*power);
  radiance+=floorReflection*(.71+.29*power);
  vec3 uncertain=fallback*(.65+.24*power)*mix(vec3(1.),incident(V)+.65,.2);
- radiance=mix(uncertain,radiance,max(confidence,replacing?mask:0.));
+ float blend=max(confidence,replacing?mask:0.);
+ if(mode==3&&k==1&&!replacing){
+   float darkStep=max(0.,luma(uncertain)-luma(radiance));
+   blend*=1.-.85*smoothstep(.04,.18,darkStep);
+ }
+ radiance=mix(uncertain,radiance,blend);
  result=vec4(display(radiance),1.);
 }
