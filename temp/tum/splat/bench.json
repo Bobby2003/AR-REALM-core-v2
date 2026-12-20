@@ -1,0 +1,13 @@
+{
+ "packed_True_render_only_ms_median": 6.954499986022711,
+ "packed_True_render_only_ms_mean": 6.8260874977568164,
+ "packed_True_render_only_ms_p90": 8.169679995626211,
+ "packed_False_render_only_ms_median": 5.336699992767535,
+ "packed_False_render_only_ms_mean": 5.030850000184728,
+ "packed_False_render_only_ms_p90": 6.214030011324212,
+ "e2e_render_plus_png_write_ms_median": 17.487949997303076,
+ "e2e_render_plus_png_write_ms_mean": 16.96778749974328,
+ "num_gaussians": 1353216,
+ "sh_degree": 3,
+ "vram_alloc_mb": 313.423828125
+}

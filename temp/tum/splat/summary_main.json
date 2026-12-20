@@ -1,0 +1,38 @@
+{
+ "args": {
+  "max_steps": 40000,
+  "max_time": 1650.0,
+  "batch": 4,
+  "sh_degree": 3,
+  "max_gaussians": 1300000,
+  "refine_start": 500,
+  "refine_stop": 15000,
+  "refine_every": 100,
+  "reset_every": 3000,
+  "grow_grad2d": 0.0002,
+  "grow_scale3d": 0.01,
+  "prune_scale3d": 0.1,
+  "prune_opa": 0.005,
+  "absgrad": false,
+  "init_scale": 0.012,
+  "init_points": 320000,
+  "means_lr_mult": 1.0,
+  "save_every": 2000,
+  "sh_deg_schedule": false,
+  "seed": 0,
+  "bench": false,
+  "tag": "main"
+ },
+ "scene_scale": 1.5888136767821281,
+ "init_gaussians": 320000,
+ "steps": [],
+ "previews": [],
+ "final": {
+  "step": 16088,
+  "train_time_s": 1653.4674270153046,
+  "num_gaussians": 1353216,
+  "vram_peak_alloc_mb": 2624.02783203125,
+  "vram_peak_reserved_mb": 4082.0,
+  "iters_per_s": 9.729856020835353
+ }
+}

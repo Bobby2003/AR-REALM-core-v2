@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relight · 房间真实感盲评</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101416;color:#f5f5f5;font:16px/1.6 system-ui,sans-serif;text-align:center}
+main{width:min(96vw,1000px);margin:2vh auto}
+header{display:flex;justify-content:space-between;color:#c0d3cf;font-size:14px}
+iframe,img{width:min(95vw,86vh);aspect-ratio:4/3;border:0;margin:1vh auto;display:block;pointer-events:none}
+button{border:1px solid #506461;border-radius:10px;background:#21302e;color:white;font-size:18px;padding:10px 1.5vw;cursor:pointer}
+button:hover{background:#ade5d0;color:#102a22}
+button:disabled{opacity:.3}
+nav{display:flex;gap:5px;justify-content:center}
+small{color:#acbcb9}
+</style>
+<main>
+<header><strong>房间真实感盲评</strong><span id="count"></span></header>
+<iframe title="待评分画面" tabindex="-1"></iframe>
+<div id="question">第一眼看，这张画面有多像真实拍摄的照片？</div>
+<small>1 分表示明显合成，10 分表示看不出合成痕迹。每张图只能评分一次。</small>
+<nav></nav>
+</main>
+<script type="module">
+const modes = ['c','t','v','r','remat'];
+const online=new URLSearchParams(location.search).has('online');
+let frames=[70,400,464,760,1020,1300];
+if(online){
+  const metrics=await fetch('out/stream/metrics.json',{cache:'no-store'}).then(r=>r.json());
+  const groups=new Map();
+  for(const v of metrics.views){
+    const key=Math.floor(v.frame/100);
+    if(v.online&&!groups.has(key))groups.set(key,v.frame);
+  }
+  frames=Array.from(groups.values());
+  if(frames.length<6)throw Error(document.querySelector('#question').textContent='本次实时采集样本不足六个视角。');
+  document.querySelector('strong').textContent='实时换装 · 真实感盲评';
+  document.querySelector('iframe').replaceWith(document.createElement('img'));
+}
+const samples = frames.flatMap(frame => modes.map(mode => ({frame,mode})));
+for (let i=samples.length-1;i>0;i--) {
+  const j = Math.floor(Math.random()*(i+1));
+  [samples[i],samples[j]]=[samples[j],samples[i]];
+}
+const screen = document.querySelector('iframe,img');
+const nav = document.querySelector('nav');
+const count = document.querySelector('#count');
+const question = document.querySelector('#question');
+let current = 0;
+function show() {
+  nav.querySelectorAll('button').forEach(b=>b.disabled=true);
+  const {mode,frame} = samples[current];
+  count.textContent = (current+1)+' / '+samples.length;
+  screen.style.visibility='hidden';
+  if(online){
+    screen.onload=()=>{
+      screen.style.visibility='visible';
+      nav.querySelectorAll('button').forEach(b=>b.disabled=false);
+    };
+    screen.onerror=()=>question.textContent='本轮截图缺失，请重新采集后评分。';
+    screen.src='out/stream/'+frame+'-'+mode+'.jpg';
+    return;
+  }
+  screen.onload=()=>{
+    const page=screen.contentWindow;
+    const start=performance.now();
+    const check=setInterval(()=>{
+      const ready=mode==='c' ? page.__light?.REF?.mean>0 : page.__gs?.ready && page.__gs?.visible;
+      if (ready) {
+        clearInterval(check);
+        screen.style.visibility='visible';
+        nav.querySelectorAll('button').forEach(b=>b.disabled=false);
+      } else if(performance.now()-start>15000){
+        clearInterval(check);
+        question.textContent='画面加载失败，请检查本地服务后刷新。';
+      }
+    },150);
+  };
+  screen.src='live_viewer.html?mode='+mode+'&frame='+frame+'&ui=0&fit=contain&review=1';
+}
+function finish(){
+  const results=modes.map(mode=>{
+    const scores=samples.filter(x=>x.mode===mode).map(x=>x.score);
+    return {mode, mean:scores.reduce((a,b)=>a+b,0)/scores.length};
+  });
+  const pass=results.every(x=>x.mode==='c'||x.mean>=8);
+  document.querySelector('main').innerHTML='<h2>'+ (pass?'PASS':'未通过')+'</h2>'+
+    results.map(x=>'<p>'+x.mode+'　'+x.mean.toFixed(2)+' / 10</p>').join('')+
+    '<p>t、v、r、remat 各自均分均须达到 8。实拍 c 作为对照。</p><button>保存本次评分</button>';
+  document.querySelector('button').onclick=()=>{
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(new Blob([JSON.stringify({online,samples,results,pass},null,2)],{type:'application/json'}));
+    link.download='relight-review.json';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  };
+}
+for(let score=1;score<=10;score++){
+  const button=document.createElement('button');
+  button.textContent=score;
+  button.onclick=()=>{
+    samples[current++].score=score;
+    if(current===samples.length) finish();
+    else show();
+  };
+  nav.appendChild(button);
+}
+show();
+</script>
+</html>

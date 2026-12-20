@@ -28,52 +28,119 @@ class PoseSmoother:
     """[workbuddy-fix] 帧间位姿平滑/限幅。
 
     实测未平滑的逐帧 ICP 位姿噪声极大（帧间位移中位 5.4cm、旋转中位 1.7 度，
-    而 30fps 真实运动仅 1-2cm/0.1 度级）。旋转误差 1.7 度在 3m 远处会造成约 9cm
-    的垂直错位 -> 同一面墙被融合成多个深度平面 -> 模型分层。
+    而真实运动仅 0.8-1.2cm/帧），旋转误差 1.7 度在 3m 远处会造成约 9cm 的
+    垂直错位 -> 同一面墙被融合成多个深度平面 -> 模型分层。
 
-    做法：
-      1) 帧间相对运动限幅（位移/旋转各设阈值）；
-      2) 相对运动一阶 EMA 低通。
-    相对运动做平滑，绝对位姿保持累积，避免额外漂移。
+    [workbuddy-fix v2] 原实现用 EMA 平滑**相对运动**，实测把真实运动也衰减了
+    （路径长 19.4m -> 3.1m、净位移 2.98m -> 0.18m），因为真实运动是持续同向的，
+    而 ICP 解出的相对运动含正负噪声，EMA 把它们平均掉了。
+    改用**滑动窗口中值**：中值只削尖峰噪声，保留持续同向的真实运动。
     """
-    def __init__(self, max_trans=0.03, max_rot_deg=2.0, alpha=0.35, alpha_rot=None):
+    def __init__(self, max_trans=0.03, max_rot_deg=3.0, alpha=0.35, alpha_rot=None,
+                 win=5, win_rot=3):
         self.max_trans = max_trans
         self.max_rot = np.radians(max_rot_deg)
-        self.alpha = alpha          # 平移 EMA 系数（新观测占比）
-        # [workbuddy-fix] 旋转用独立的、更大的 alpha：EMA 对旋转衰减过强
-        # （实测真实运动 0.86 度/帧，压到 0.1 度会把真实转动当噪声抹掉）
+        self.alpha = alpha
         self.alpha_rot = alpha if alpha_rot is None else alpha_rot
-        self.prev_rel = None        # 上一帧平滑后的相对运动 (R,t)
+        self.win = win              # [workbuddy-fix v2] 平移中值窗口
+        self.win_rot = win_rot      # [workbuddy-fix v2] 旋转中值窗口（更短，抑制抖动更强）
+        self.buf_t = []             # 相对平移历史
+        self.prev_w = None          # 上一帧平滑后的旋转增量（旋转向量）
+        self.prev_rel = None
+
+    @staticmethod
+    def _mat_to_quat(R):
+        t = np.trace(R)
+        if t > 0:
+            s = np.sqrt(t + 1.0) * 2
+            q = np.array([0.25 * s, (R[2, 1] - R[1, 2]) / s,
+                          (R[0, 2] - R[2, 0]) / s, (R[1, 0] - R[0, 1]) / s])
+        elif R[0, 0] > R[1, 1] and R[0, 0] > R[2, 2]:
+            s = np.sqrt(1.0 + R[0, 0] - R[1, 1] - R[2, 2]) * 2
+            q = np.array([(R[2, 1] - R[1, 2]) / s, 0.25 * s,
+                          (R[0, 1] + R[1, 0]) / s, (R[0, 2] + R[2, 0]) / s])
+        elif R[1, 1] > R[2, 2]:
+            s = np.sqrt(1.0 + R[1, 1] - R[0, 0] - R[2, 2]) * 2
+            q = np.array([(R[0, 2] - R[2, 0]) / s, (R[0, 1] + R[1, 0]) / s,
+                          0.25 * s, (R[1, 2] + R[2, 1]) / s])
+        else:
+            s = np.sqrt(1.0 + R[2, 2] - R[0, 0] - R[1, 1]) * 2
+            q = np.array([(R[1, 0] - R[0, 1]) / s, (R[0, 2] + R[2, 0]) / s,
+                          (R[1, 2] + R[2, 1]) / s, 0.25 * s])
+        return q / (np.linalg.norm(q) + 1e-12)
+
+    @staticmethod
+    def _quat_to_mat(q):
+        x, y, z, w = q
+        return np.array([
+            [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+            [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+            [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+        ], dtype=np.float64)
+
+    @staticmethod
+    def _mat_to_rotvec(R):
+        """旋转矩阵 -> 旋转向量(axis*angle)。比四元数中值稳（无 q/-q 二义性）。"""
+        c = np.clip((np.trace(R) - 1.0) / 2.0, -1.0, 1.0)
+        ang = float(np.arccos(c))
+        if not np.isfinite(ang) or ang < 1e-8:
+            return np.zeros(3)
+        if ang > np.pi - 1e-4:
+            # 近 pi：用 (R+I) 的主列求轴
+            A = (R + np.eye(3)) * 0.5
+            col = A[:, int(np.argmax(np.diag(A)))]
+            n = np.linalg.norm(col)
+            if n < 1e-9:
+                return np.zeros(3)
+            return (col / n) * ang
+        s = 2.0 * np.sin(ang)
+        if abs(s) < 1e-9:
+            return np.zeros(3)
+        ax = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]]) / s
+        out = ax * ang
+        return np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0)
+
+    @staticmethod
+    def _rotvec_to_mat(w):
+        th = float(np.linalg.norm(w))
+        if not np.isfinite(th) or th < 1e-9:
+            return np.eye(3)
+        k = w / th
+        K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+        return np.eye(3) + np.sin(th) * K + (1 - np.cos(th)) * (K @ K)
 
     def __call__(self, T_rel_raw):
         """T_rel_raw: 相机系下的相对变换(当前帧->上一帧)。返回平滑后的相对变换。"""
         R, t = T_rel_raw[:3, :3].copy(), T_rel_raw[:3, 3].copy()
-        # 1) 限幅
-        nt = np.linalg.norm(t)
+        t = np.nan_to_num(t, nan=0.0, posinf=0.0, neginf=0.0)
+        # 1) 限幅（削掉单帧尖峰）
+        nt = float(np.linalg.norm(t))
         if nt > self.max_trans:
             t = t * (self.max_trans / nt)
-        ang = np.arccos(np.clip((np.trace(R) - 1) / 2, -1, 1))
+        w = self._mat_to_rotvec(R)
+        ang = float(np.linalg.norm(w))
+        if not np.isfinite(ang):
+            w = np.zeros(3); ang = 0.0
         if ang > self.max_rot:
-            ax = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
-            na = np.linalg.norm(ax)
-            if na > 1e-9:
-                ax = ax / na
-                K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
-                R = np.eye(3) + np.sin(self.max_rot) * K + (1 - np.cos(self.max_rot)) * (K @ K)
-        # 2) 相对运动 EMA 低通
-        if self.prev_rel is None:
-            self.prev_rel = (R.copy(), t.copy())
+            w = w * (self.max_rot / ang)
+        # 2) [workbuddy-fix v2] 平移：滑动窗口中值（只削高频尖峰，保留持续同向真实运动）
+        #    旋转：增量角速度 EMA（旋转向量连续、无 q/-q 二义性，比四元数中值稳）
+        self.buf_t.append(t.copy())
+        if len(self.buf_t) > self.win:
+            self.buf_t.pop(0)
+        if len(self.buf_t) >= 3:
+            t = np.median(np.stack(self.buf_t), axis=0)
+        if self.prev_w is None:
+            self.prev_w = w.copy()
         else:
-            R0, t0 = self.prev_rel
-            # [workbuddy-fix] 旋转/平移用不同 alpha：旋转衰减过强会抹掉真实转动
-            ar = self.alpha_rot
-            Rm = (1 - ar) * R0 + ar * R
-            U, _, Vt = np.linalg.svd(Rm)
-            R = U @ Vt
-            if np.linalg.det(R) < 0:
-                U[:, -1] *= -1
-                R = U @ Vt
-            t = (1 - self.alpha) * t0 + self.alpha * t
+            self.prev_w = (1 - self.alpha_rot) * self.prev_w + self.alpha_rot * w
+        w = self.prev_w
+        aw = float(np.linalg.norm(w))
+        if not np.isfinite(aw):
+            w = np.zeros(3); aw = 0.0
+        if aw > self.max_rot:
+            w = w * (self.max_rot / aw)
+        R = self._rotvec_to_mat(w)
         self.prev_rel = (R.copy(), t.copy())
         out = np.eye(4)
         out[:3, :3] = R
@@ -82,18 +149,19 @@ class PoseSmoother:
 
 
 class PoseStabilizer:
-    """[workbuddy-fix] 全局位姿稳定器：对**累积轨迹**的旋转/平移做低通 + 限幅。
+    """[workbuddy-fix] 全局位姿稳定器：**只限幅，不做低通**。
 
-    与 PoseSmoother（逐帧相对运动）互补：相对运动平滑后仍可能每帧带一点系统偏差，
-    累积起来导致轨迹弯曲、表面错位。这里对已累积的绝对位姿做一阶低通，
-    并限制单帧对绝对位姿的最大改变量。
+    [workbuddy-fix v2] 原实现对累积绝对位姿做一阶低通，实测把真实位移也阻尼掉了
+    （路径长 19.4m -> 3.1m、净位移 2.98m -> 0.18m）：低通让当前位置永远滞后于真实位置，
+    持续同向运动被不断衰减。高频抖动已由 PoseSmoother 的滑动窗口中值处理，
+    这里只保留"单帧突变限幅"这一项安全约束。
     """
-    def __init__(self, alpha=0.25, max_abs_trans_step=0.06, max_abs_rot_step_deg=2.5, alpha_rot=None):
+    def __init__(self, alpha=0.25, max_abs_trans_step=0.10, max_abs_rot_step_deg=3.0, alpha_rot=None):
         self.alpha = alpha
         self.alpha_rot = alpha if alpha_rot is None else alpha_rot
         self.max_t = max_abs_trans_step
         self.max_r = np.radians(max_abs_rot_step_deg)
-        self.T = np.eye(4)          # 平滑后的绝对位姿
+        self.T = np.eye(4)          # 上一次的绝对位姿
         self.init = False
 
     def __call__(self, T_raw):
@@ -101,14 +169,13 @@ class PoseStabilizer:
             self.T = T_raw.copy()
             self.init = True
             return self.T
-        # 平移：一阶低通 + 单步限幅
-        p_raw = T_raw[:3, 3]
-        p_new = self.T[:3, 3] + (p_raw - self.T[:3, 3]) * self.alpha
+        # 平移：只限幅（保留完整真实运动）
+        p_new = T_raw[:3, 3].copy()
         d = p_new - self.T[:3, 3]
         nd = np.linalg.norm(d)
         if nd > self.max_t:
             p_new = self.T[:3, 3] + d * (self.max_t / nd)
-        # 旋转：R_new = R_smooth * (R_raw * R_prev^T) 的低通
+        # 旋转：只限幅
         R_prev = self.T[:3, :3]
         dR = R_prev.T @ T_raw[:3, :3]
         ang = np.arccos(np.clip((np.trace(dR) - 1) / 2, -1, 1))
@@ -119,12 +186,6 @@ class PoseStabilizer:
                 ax = ax / na
                 K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
                 dR = np.eye(3) + np.sin(self.max_r) * K + (1 - np.cos(self.max_r)) * (K @ K)
-        Rm = (1 - self.alpha_rot) * np.eye(3) + self.alpha_rot * dR
-        U, _, Vt = np.linalg.svd(Rm)
-        dR = U @ Vt
-        if np.linalg.det(dR) < 0:
-            U[:, -1] *= -1
-            dR = U @ Vt
         out = np.eye(4)
         out[:3, :3] = R_prev @ dR
         out[:3, 3] = p_new
@@ -203,7 +264,15 @@ def main() -> int:
     stabilizer = PoseStabilizer(alpha=args.stab_alpha, alpha_rot=args.stab_rot_alpha) \
         if not args.no_smooth else (lambda T: T)
     t0 = time.perf_counter()
-    for k in range(0, min(args.frames, len(frames)), args.step):
+    # [workbuddy-fix v4] ICP 跟踪必须用**相邻帧**。
+    # 实测：相邻帧(step=1) ICP 解 = 旋转 0.03~0.5 度 / 平移 0.15~0.87cm（准确）；
+    #       跨 2 帧匹配时收敛到错误解，旋转噪声 >3 度/帧（恒触发限幅）。
+    # 所以：**跟踪始终逐相邻帧推进**，只有**融合**按 step 抽帧。
+    prev_d_adj = None          # 上一张相邻帧的深度（GPU）
+    T_c2w = np.eye(4)          # 当前帧的累积位姿（c2w）
+    n_tracked = 0
+    fuse_every = max(1, args.step)
+    for k in range(0, min(args.frames, len(frames))):
         idx = int(frames[k]["index"])
         d = cv2.imdecode(np.fromfile(str(ds / "depth" / f"{idx:05d}.png"), np.uint8), cv2.IMREAD_UNCHANGED)
         if d is None:
@@ -224,36 +293,57 @@ def main() -> int:
         if ext_poses is not None:
             # [workbuddy-fix] 对比模式：直接用外部轨迹，跳过实时 ICP
             T_c2w = ext_poses.get(idx, T_c2w)
-        elif prev_d is not None:
+        elif prev_d_adj is not None:
             cur_pts = torch.from_numpy(pts).cuda()
             T_rel = np.eye(4, dtype=np.float32)
             for _ in range(4):
                 Hb.zero_()
-                pose_ext.icp_v2(cur_pts, prev_d, torch.from_numpy(T_rel).cuda(), fx, fy, cx, cy, Hb)
+                pose_ext.icp_v2(cur_pts, prev_d_adj, torch.from_numpy(T_rel).cuda(), fx, fy, cx, cy, Hb)
                 hb = Hb.cpu().numpy()
-                Hm = hb[:36].reshape(6, 6); b = hb[36:42]
+                # [workbuddy-fix v3] kernel 只累加 J^T J 的**上三角**（`for b=a; b<6; b++`），
+                # 下三角全是 0。原实现直接 reshape(6,6) 当完整矩阵解，
+                # 等于解一个下三角为 0 的非对称矩阵 -> 旋转分量被平移项污染。
+                # 正确做法：把上三角镜像成完整对称矩阵再求解。
+                Hm = hb[:36].reshape(6, 6)
+                Hm = np.triu(Hm) + np.triu(Hm, 1).T
+                b = hb[36:42]
                 try:
                     dx = np.linalg.solve(Hm + np.eye(6) * 1e-4, -b)
                 except Exception:
                     dx = np.zeros(6)
+                # [workbuddy-fix v6] ICP 解可能为 NaN/Inf（H 病态时 solve 会给出 inf），
+                # 一旦进入 T_rel 就会让整条轨迹变成 NaN。无效则该次迭代跳过。
+                if not np.all(np.isfinite(dx)) or np.linalg.norm(dx[:3]) > 0.2 or np.linalg.norm(dx[3:]) > 0.2:
+                    continue
                 dT = np.eye(4); dT[:3, :3] = so3_exp(dx[:3]); dT[:3, 3] = dx[3:]
                 T_rel = (dT @ T_rel).astype(np.float32)
             # [workbuddy-fix] 帧间位姿平滑/限幅：抑制逐帧 ICP 抖动导致的模型分层
             T_rel = smoother(T_rel)
-            T_c2w = T_c2w @ np.linalg.inv(T_rel.astype(np.float64))
-            # [workbuddy-fix] 全局位姿稳定：再对累积绝对位姿低通，进一步压掉旋转抖动
+            # [workbuddy-fix v6] 平滑后仍可能有 NaN，兜底用单位阵
+            if not np.all(np.isfinite(T_rel)):
+                T_rel = np.eye(4)
+            # [workbuddy-fix v5] 位姿累积方向修正。
+            # T_rel 把 **cur 相机系**的点变换到 **prev 相机系**（ICP 里用它把 cur_pts
+            # 投影到 prev_depth）。世界坐标 = T_c2w_prev @ (T_rel @ p_cur)，
+            # 所以 **T_c2w_cur = T_c2w_prev @ T_rel**。
+            # 原实现误用 inv(T_rel)，方向相反 -> 误差快速发散（旋转噪声 >3 度/帧）。
+            T_c2w = T_c2w @ T_rel.astype(np.float64)
+            # [workbuddy-fix] 全局位姿稳定：限制单帧突变（不做低通，避免吃掉真实运动）
             T_c2w = stabilizer(T_c2w)
-        # 融合
-        d_gpu = torch.from_numpy(d).cuda()
-        T_w2c = np.linalg.inv(T_c2w).astype(np.float32)
-        tsdf_ext.integrate(d_gpu, K, torch.from_numpy(T_w2c).cuda(), tsdf, weight,
-                           [nx, ny, nz], [ox, oy, oz], voxel, trunc, 4.0, dirty)
-        prev_d = d_gpu
-        n_frames += 1
-        # [workbuddy-fix] 记录实时位姿（供顶点色投影使用，必须与融合位姿一致）
-        traj_rec.append({"index": idx, "T_wc": T_c2w.tolist()})
-        if n_frames % 60 == 0:
-            print(f"  {n_frames} 帧 ({time.perf_counter()-t0:.1f}s)", flush=True)
+        # 融合（按 step 抽帧；跟踪是逐帧的）
+        if k % fuse_every == 0 or k == min(args.frames, len(frames)) - 1:
+            d_gpu = torch.from_numpy(d).cuda()
+            T_w2c = np.linalg.inv(T_c2w).astype(np.float32)
+            tsdf_ext.integrate(d_gpu, K, torch.from_numpy(T_w2c).cuda(), tsdf, weight,
+                               [nx, ny, nz], [ox, oy, oz], voxel, trunc, 4.0, dirty)
+            n_frames += 1
+            # [workbuddy-fix] 记录实时位姿（供顶点色投影使用，必须与融合位姿一致）
+            traj_rec.append({"index": idx, "T_wc": T_c2w.tolist()})
+            if n_frames % 60 == 0:
+                print(f"  {n_frames} 帧融合 ({time.perf_counter()-t0:.1f}s)", flush=True)
+        # [workbuddy-fix v4] 跟踪用的相邻帧（每帧都更新，保证 ICP 匹配的是相邻画面）
+        prev_d_adj = torch.from_numpy(d).cuda()
+        n_tracked += 1
     torch.cuda.synchronize()
     print(f"[icp] {n_frames} 帧融合完成 ({time.perf_counter()-t0:.1f}s)", flush=True)
     w3 = weight.reshape(nx, ny, nz).reshape(bxb, bs, byb, bs, bzb, bs)

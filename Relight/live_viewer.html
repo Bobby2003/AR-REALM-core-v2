@@ -1,0 +1,2150 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<script>
+if(new URLSearchParams(location.search).get('source')==='auto') location.replace('stream.html'+location.search);
+</script>
+<title>Live 3D scan — real-time reconstruction + re-material / relight</title>
+<style>
+  body { margin:0; background:#0d0f13; color:#cfd8e4; font:13px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; overflow:hidden; }
+  #status { position:fixed; left:14px; top:12px; background:rgba(15,18,24,.8); padding:8px 12px; border-radius:8px; border:1px solid #2a323d; z-index:5; }
+  #cam { position:fixed; right:12px; top:12px; width:300px; border:1px solid #3a4250; border-radius:8px; z-index:5; }
+  #tip { position:fixed; left:14px; bottom:12px; color:#7f8b9c; z-index:5; }
+  #modebar { position:fixed; left:50%; bottom:12px; transform:translateX(-50%); background:rgba(15,18,24,.85);
+             padding:7px 10px; border:1px solid #2a323d; border-radius:9px; z-index:6; }
+  #modebar select { background:#1c222a; color:#cfd8e4; border:1px solid #3a4250; border-radius:6px; padding:4px 8px; }
+  #modebar span { color:#7f8b9c; margin-left:8px; }
+#hideui #status, #hideui #cam, #hideui #modebar, #hideui #tip { display: none !important; }
+  #walk, .explore #modebar { background:rgba(13,18,23,.82); backdrop-filter:blur(20px); border:1px solid #ffffff29; border-radius:16px; }
+  #walk { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); z-index:6; padding:8px; align-items:center; gap:12px; }
+  #walk:not([hidden]) { display:flex; }
+  #walk button { font:inherit; border:0; border-radius:10px; color:#fff; background:#ffffff12; cursor:pointer; padding:9px 14px; white-space:nowrap; }
+  #walk button:hover { background:#ffffff28; }
+  #walk #play { background:#c0f1dc; color:#12251d; font-weight:600; }
+  #walk input { width:clamp(72px,28vw,420px); accent-color:#c0f1dc; cursor:pointer; }
+  .explore #cam, .explore #modebar span, #hideui #walk { display:none; }
+  .explore #modebar { left:auto; right:20px; top:20px; bottom:auto; transform:none; }
+  .explore #status { top:20px; left:20px; background:#0d1217bf; color:#fff; border-radius:12px; }
+  .explore #tip { bottom:96px; left:50%; transform:translateX(-50%); color:white; background:#0d1217a6; border-radius:9px; padding:4px 12px; white-space:nowrap; }
+  #gscanvas { touch-action:none; cursor:grab; }
+  #gscanvas:active { cursor:grabbing; }
+  @media (max-width:640px) {
+    #walk { gap:5px; bottom:12px; }
+    #walk button { padding:8px; }
+    .explore #tip, .explore #status { display:none; }
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="status">connecting to live scan…</div>
+<img id="cam" alt="live camera preview">
+<div id="walk" hidden>
+  <button id="play" disabled>漫游</button>
+  <input id="progress" aria-label="漫游位置" type="range" min="0" step="0.1" disabled>
+  <button id="reset">复位</button>
+  <button id="full">全屏</button>
+</div>
+<div id="modebar">
+  <select id="mode">
+    <option value="c">📷 相机视图（实时真帧透传 · 默认）</option>
+    <option value="r">保真重光照（3D 重建）</option>
+    <option value="v">顶点色重建（3D）</option>
+    <option value="t">平面照片纹理（3D）</option>
+    <option value="remat">装修换材质</option>
+  </select>
+  <label id="sunControl" hidden>窗光 <input id="sunPower" type="range" min="0" max="4" step=".1" value="1" style="width:95px;vertical-align:middle;accent-color:#c0f1dc"></label>
+  <span>M 切换视图 · H 显隐控件</span>
+</div>
+<div id="tip">拖拽旋转 / 滚轮缩放 / 右键平移 · 数据来自 live_scan.py 的实时 TSDF 网格（RLM2：每面带墙/地/顶分类）</div>
+<script type="module">
+import * as THREE from 'three';
+import { RoomWalk } from './room_walk.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+RectAreaLightUniformsLib.init();
+
+const params = new URLSearchParams(location.search);
+const dataRoot = ['auto','scan'].includes(params.get('source')) ? 'scan/' : 'live/';
+const selectedFrame = params.get('frame');
+const savedPoses = selectedFrame && dataRoot === 'live/' ?
+  await fetch('out/lighting/poses.json').then(r => r.json()).catch(() => null) : null;
+const selectedPose = savedPoses?.[selectedFrame];
+const photoSource = selectedPose ? 'out/lighting/camera_' + selectedFrame + '.jpg' : dataRoot + 'color.jpg';
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+// Tone mapping is selectable via ?tm=aces|agx|neutral|reinhard|cineon|linear|none.
+// Default: neutral (Khronos PBR Neutral) -- measured on the TUM desk replay, at identical calibrated
+// whole-frame mean it keeps more highlight detail than ACES (p95 221 vs 209 of 255) and no clipping
+// (luma>=250: 0.00%); ?tm=aces restores the previous filmic look.
+const TM_MAP = {
+  aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping, neutral: THREE.NeutralToneMapping,
+  reinhard: THREE.ReinhardToneMapping, cineon: THREE.CineonToneMapping, linear: THREE.LinearToneMapping,
+  none: THREE.NoToneMapping,
+};
+const tmKey = (params.get('tm') || 'neutral').toLowerCase();
+renderer.toneMapping = (TM_MAP[tmKey] !== undefined) ? TM_MAP[tmKey] : THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+// three r187 removed PCFSoftShadowMap (it aliases to PCFShadowMap with a console warning); PCFShadowMap
+// here is the 5-tap Vogel-disk PCF with hardware filtering, softened by shadow.radius.  ?vsm=1 -> VSM.
+renderer.shadowMap.type = params.get('vsm') ? THREE.VSMShadowMap : THREE.PCFShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d0f13);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.03, 200);
+camera.up.set(0, -1, 0);          // camera world +Y is down (same as the RGB-D camera)
+camera.position.set(1.0, -0.8, -1.8);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+let mode = params.get('remat') === '1' ? 'remat' : params.get('mode') || 'c';
+const sunPower = document.getElementById('sunPower');
+sunPower.value = params.get('power') ?? '1';
+function lightingMode() {
+  return mode === 'remat' || (mode === 'r' && params.get('grade') !== '1') ? mode : '';
+}
+const qf = (k, d) => { const f = parseFloat(params.get(k)); return Number.isFinite(f) ? f : d; };
+const isR0 = (mode === 'r' || mode === 'remat');
+// ---- mode-dependent lighting presets (g3 physical relight) --------------------------------
+// Non-r modes keep the ORIGINAL unlit presets (camera passthrough / vertex colour / plane photos):
+// hemi 1.1, dir 2.4, amb 0.25, exposure 1.0, no environment.  r mode = physically relit:
+// RoomEnvironment IBL + shadowed window-direction key + window RectAreaLight + restrained
+// window-bounce fill point light + per-vertex floor gloss + AO applied to indirect light only.
+// Every field can still be overridden from the query string (hemi/dir/amb/exp/env/winlight/...).
+// g5: ao 0.50 -> 0.65 (deeper contact shadow in creases at calibrated mean; std 68.0 -> 69.1,
+// p95 221.4 -> 222.7), shadow PCF radius default 4.0 texels (was 3.0; softer penumbra, global
+// stats unchanged: std 67.8, p95 221.2).  Every field still overridable from the query string.
+const LIT_R = { hemi: 0.27, dir: 4.8, amb: 0.05, exp: 0.97, env: 0.62, winlight: 4.2, bounce: 0.9,
+                floorRough: 0.48, floorMetal: 0.07, wallRough: 0.90, ao: 0.65, srad: 4.0 };
+const LIT_OTHER = { hemi: 1.1, dir: 2.4, amb: 0.25, exp: 1.0, env: 0, winlight: 10.0, bounce: 0 };
+// g6: dataset / offline reconstruction preset for r mode (soft indoor look for noisy ~10 mm TSDF
+// meshes with raw fused vertex colours).  Such meshes have little cast-shadow value (their bumpy
+// geometry self-shadows into speckle) and harsh directional + AO .65 shading; instead: mostly
+// ambient / hemisphere / RoomEnvironment diffuse, a gentle sky key without mesh self-shadowing,
+// AO ~0.40, diffuse-only material (roughness 1.0, metalness 0) and 6 Laplacian normal-smoothing
+// passes.  Only used when isDatasetScene() (meta.offline / meta.dataset_frame / meta.source);
+// the room02 LIT_R preset above is untouched.  Every field is still overridable by ?hemi= ?dir=
+// ?amb= ?env= ?aos= ?srad= ?wallrough= ?nsmooth= ?nocs=0/1.
+// g8: three selectable dataset-r presets (soft = g6 baseline, medium = recommended default, strong =
+// more dramatic).  Pick with ?rpreset=soft|medium|strong ; every numeric field can still be
+// overridden individually via the URL (?dir= ?hemi= ?amb= ?env= ?aos= ?rough= ?matenv= ?sunaz=
+// ?sunel= ?srad= ?smap= ?nbias= ?sbias= ?nocs=0/1 ?nsmooth= ?wallrough= ...).
+const LIT_DS_COMMON = { winlight: 4.2, bounce: 0.9, floorRough: 1.00, floorMetal: 0.0,
+                        nsmooth: 6, nslam: 0.60 };
+const LIT_DS_PRESETS = {
+  // soft: g6 defaults -- almost ambient (hemi .95 / dir 1.6 / env 1.0 / AO .40), no self shadow, matte
+  soft: { hemi: 0.95, dir: 1.60, amb: 0.22, env: 1.00, ao: 0.40, nocs: true,  rough: 0.92, wallRough: 1.00,
+          matenv: 1.00, sunaz: 50, sunel: 62, srad: 6.0, smap: 2048, nbias: 0.050, sbias: -0.0008 },
+  // medium (RECOMMENDED default): directional window-side daylight key (az 26, el 30 = from the
+  // bright window at top of TUM f1020), near-field self-shadow ON (3072^2 map, nbias .015), AO .66,
+  // softer hemi/ambient, mild dielectric sheen (rough .62, matenv 1.28).
+  medium: { hemi: 0.34, dir: 3.40, amb: 0.07, env: 0.68, ao: 0.66, nocs: false, rough: 0.62, wallRough: 0.62,
+            matenv: 1.28, sunaz: 26, sunel: 30, srad: 6.0, smap: 3072, nbias: 0.015, sbias: -0.0012 },
+  // strong: harder/lower key (az 20, el 28), dir 3.8, less ambient, AO .70, glossier sheen (rough .60)
+  strong: { hemi: 0.30, dir: 3.80, amb: 0.06, env: 0.60, ao: 0.70, nocs: false, rough: 0.60, wallRough: 0.60,
+            matenv: 1.25, sunaz: 20, sunel: 28, srad: 6.0, smap: 3072, nbias: 0.015, sbias: -0.0012 },
+};
+const litDsKey = (params.get('rpreset') || 'medium').toLowerCase();
+const LIT_DS = Object.assign({}, LIT_DS_COMMON, LIT_DS_PRESETS[litDsKey] || LIT_DS_PRESETS.medium);
+let _liveMetaRef = null, _dsCache = false;
+function isDatasetScene() {
+  const m = liveMeta;   // declared later at module level; all callers run after initialisation
+  if (m === _liveMetaRef) return _dsCache;
+  _liveMetaRef = m;
+  _dsCache = !!(m && (m.offline === true || m.dataset_frame !== undefined || m.source || m.dataset));
+  return _dsCache;
+}
+// g8: optional colour-cast correction safety net.  meta.wb = [gR,gG,gB] (positive linear multipliers,
+// default [1,1,1] = no-op) tints the albedo of r/v/t photo materials only (atlas textures, vertex
+// colours, legacy t plane textures).  c-mode passthrough and shell quads are never tinted.
+let _wbRef = null, _wbArr = [1, 1, 1];
+function getWB() {
+  const m = liveMeta;
+  if (m !== _wbRef) {
+    _wbRef = m;
+    const w = m && m.wb;
+    _wbArr = (Array.isArray(w) && w.length >= 3 && w.slice(0, 3).every((v) => Number.isFinite(+v) && +v > 0))
+      ? [+w[0], +w[1], +w[2]] : [1, 1, 1];
+  }
+  return _wbArr;
+}
+function applyWBTint() {
+  const w = getWB();
+  const set = (mat) => { if (mat && mat.color) mat.color.setRGB(w[0], w[1], w[2]); };
+  set(matPhotoLit); set(matPhotoAtlasLit); set(matPhoto); set(matPhotoAtlasUnlit);
+  for (const m of unlitTexMats) set(m);
+}
+// ---- exposure control (g5) -----------------------------------------------------------------
+// r mode: automatic exposure calibration against the real dataset frame (live/color.jpg).
+//   Every ~0.7 s the mean luminance of the real frame (tiny 2D canvas, Rec.709 on sRGB bytes) and
+//   the mean luminance of the rendered backbuffer (gl.readPixels over the active viewport, strided)
+//   are compared; the exposure gain is nudged multiplicatively (bounded step, dead-band) so the
+//   whole-frame mean of r mode tracks the real frame mean.  Only the exposure is scaled -- every
+//   manual LIT_R light parameter (hemi/dir/amb/env/winlight/bounce/ao/...) stays untouched.
+//   ?exp=<x> still pins a manual exposure (auto is then OFF unless ?autor=1 is also given);
+//   ?autor=0 disables r auto exposure.  Tuning: ?exptarget=1.0 ?expint=700 ?expspeed=0.6
+//   ?expdead=0.010 ?expmin=0.30 ?expmax=5.0.
+// v/t modes: unlit photo materials get a small closed-loop gain clamped to [0.8, 1.25]
+//   (?autov=0 disables it); their base exposure is always restored from LIT_OTHER.exp.
+const hasExpParam = params.get('exp') !== null && Number.isFinite(parseFloat(params.get('exp')));
+const AE_R = {
+  on: params.get('autor') !== '0' && (!hasExpParam || params.get('autor') === '1'),
+  base: qf('exp', LIT_R.exp), gain: 1.0,
+  target: Math.max(0.2, qf('exptarget', 1.0)),
+  minGain: Math.max(0.05, qf('expmin', 0.30)),
+  maxGain: Math.max(1.0, qf('expmax', 5.0)),
+  speed: Math.min(1.0, Math.max(0.1, qf('expspeed', 0.6))),
+  interval: Math.max(150, qf('expint', 700)),
+  deadband: Math.max(0.002, qf('expdead', 0.010)),
+  elastic: 0.42, prev: null, prevErr: 0,   // gain->mean-luma elasticity (ACES midtones ~0.4), adapted online
+  lastAdj: -1e9, n: 0, last: null, hist: [], _convLogged: false, watchKey: '',
+};
+const AE_V = {
+  on: params.get('autov') !== '0',
+  gain: 1.0, min: Math.max(0.05, qf('vmin', 0.65)), max: Math.max(1.0, qf('vmax', 1.6)),
+  interval: Math.max(150, qf('expint', 700)),
+  speed: Math.min(1.0, Math.max(0.1, qf('expspeed', 0.6))),
+  deadband: 0.015,
+  elastic: 0.80, prev: null, prevErr: 0, lastAdj: -1e9, n: 0, last: null, watchKey: '',
+};
+const REF = { mean: 0, n: 0, stamp: 0, imgW: 0, imgH: 0 };   // real-frame mean luminance (Rec.709, sRGB bytes 0..255) + live frame size
+function rExposure() { return AE_R.on ? Math.max(0.01, AE_R.base * AE_R.gain) : AE_R.base; }
+const hemi = new THREE.HemisphereLight(0xffffff, 0x445566, qf('hemi', isR0 ? LIT_R.hemi : LIT_OTHER.hemi)); scene.add(hemi);
+const dl = new THREE.DirectionalLight(0xfff2dd, qf('dir', isR0 ? LIT_R.dir : LIT_OTHER.dir));
+scene.add(dl); scene.add(dl.target);
+const amb = new THREE.AmbientLight(0xffffff, qf('amb', isR0 ? LIT_R.amb : LIT_OTHER.amb)); scene.add(amb);
+renderer.toneMappingExposure = isR0 ? rExposure() : qf('exp', LIT_OTHER.exp);   // r auto-calibrated to the real frame mean (g5)
+dl.castShadow = !params.get('noshadow');
+dl.shadow.mapSize.set(2048, 2048);
+dl.shadow.bias = qf('sbias', -0.0008);
+dl.shadow.normalBias = qf('nbias', 0.05);
+if (params.get('vsm')) { dl.shadow.radius = qf('srad', 3); dl.shadow.blurSamples = 12; }
+// RoomEnvironment -> PMREM cubeUV environment map.  It is bound to scene.environment ONLY while
+// mode === 'r' (applyModeLighting), so the unlit c / v / t materials and their bits are untouched.
+let envTex = null;
+try {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new RoomEnvironment();
+  envTex = pmrem.fromScene(envScene, 0.04).texture;
+  pmrem.dispose();
+  if (envScene.dispose) envScene.dispose();
+} catch (e) { envTex = null; }
+const axes = new THREE.AxesHelper(0.3); scene.add(axes);
+
+const texLoader = new THREE.TextureLoader();
+function loadTex(url) {
+  const t = texLoader.load(url);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+const brickTex = loadTex('tex_brick.png');
+const woodTex = loadTex('tex_wood.png');
+
+const matPhoto = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+const unlitTexMats = [];        // t-mode plane texture materials (receive the same v/t auto gain)
+// v/t auto gain is applied AFTER tone mapping / colourspace conversion (output sRGB bytes *= gain),
+// so a gain of g changes the unlit photo mean luminance by ~g (not the mushy ~g^0.37 of pre-tonemap
+// linear gain under ACES).  g6 adds an exponential soft shoulder above ?vtknee= (default 0.80 sRGB)
+// with asymptote ?vtmax= (default 0.955 -> ~244/255): C1-continuous at the knee, so mid-tones scale
+// linearly with the gain while highlights roll off softly instead of clipping.  With ?autov=0 the
+// shoulder is off (uVTShoulder=0) and gain=1 -> v/t render bit-identically to the old viewer.
+const vtGainUniform = { value: 1.0 };
+const vtShoulderUniform = { value: 0.0 };
+const VT_KNEE = Math.min(0.98, Math.max(0.30, qf('vtknee', 0.80)));
+const VT_TOP = Math.min(0.995, Math.max(VT_KNEE + 0.01, qf('vtmax', 0.955)));
+const vtShoulderCode = `
+      {
+        vec3 c = gl_FragColor.rgb * uVTGain;
+        if (uVTShoulder > 0.5) {
+          float k = ${VT_KNEE.toFixed(4)};
+          float m = ${VT_TOP.toFixed(4)};
+          vec3 over = max(c - vec3(k), vec3(0.0));
+          c = min(c, vec3(k)) + (m - k) * (vec3(1.0) - exp(-over / (m - k)));
+        }
+        gl_FragColor.rgb = c;
+      }
+`;
+function patchUnlitGain(mat) {
+  if (!mat || !mat.isMeshBasicMaterial || mat.userData.invisible) return;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uVTGain = vtGainUniform;
+    shader.uniforms.uVTShoulder = vtShoulderUniform;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uVTGain;\nuniform float uVTShoulder;')
+      .replace('#include <dithering_fragment>', vtShoulderCode + '#include <dithering_fragment>');
+  };
+  mat.customProgramCacheKey = () => 'vtgain6_' + VT_KNEE.toFixed(4) + '_' + VT_TOP.toFixed(4);
+  mat.needsUpdate = true;
+}
+// mode 'c': screen-space projective photo texture — the reconstructed surface is shaded with the live
+// frame at the same pixel (occlusion still comes from the mesh depth buffer; holes -> splat layer)
+// res/off = active viewport size/offset in drawing-buffer pixels so the screen-space sampling stays
+// exact when r/v/t letterbox or pillarbox the 4:3 source inside a canvas of another aspect.
+const photoUniforms = { map: { value: null }, res: { value: new THREE.Vector2(1, 1) }, off: { value: new THREE.Vector2(0, 0) } };
+const screenPhotoMat = new THREE.ShaderMaterial({
+  uniforms: photoUniforms,
+  vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D map; uniform vec2 res; uniform vec2 off;
+    void main(){
+      vec4 c = texture2D(map, (gl_FragCoord.xy - off) / res);
+      gl_FragColor = c;
+      #include <colorspace_fragment>
+    }`,
+  side: THREE.DoubleSide,
+});
+let photoTex = null;
+let photoLoading = false;
+// Reference luminance of the real dataset frame: live/color.jpg drawn to a 64x48 2D canvas and
+// averaged in sRGB byte space (Rec.709 luma) -- same quantity measured on the WebGL backbuffer.
+const refCanvas = document.createElement('canvas'); refCanvas.width = 64; refCanvas.height = 48;
+const refCtx = refCanvas.getContext('2d', { willReadFrequently: true });
+function updateRefMean(img) {
+  try {
+    if (!refCtx || !img || !img.naturalWidth) return;
+    refCtx.drawImage(img, 0, 0, 64, 48);
+    const d = refCtx.getImageData(0, 0, 64, 48).data;
+    let s = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4) { s += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; n++; }
+    const m = s / Math.max(1, n);
+    if (Number.isFinite(m) && m > 1) {
+      REF.mean = m; REF.n++; REF.stamp = performance.now();
+      REF.imgW = img.naturalWidth || img.width || 0; REF.imgH = img.naturalHeight || img.height || 0;
+    }
+  } catch (e) { /* keep the previous reference */ }
+}
+function updatePhotoTexture() {
+  if (photoLoading) return;          // never pile up overlapping image loads
+  photoLoading = true;
+  const img = new Image();
+  img.onerror = () => { photoLoading = false; };
+  img.onload = () => {
+    photoLoading = false;
+    updateRefMean(img);
+    const tx = new THREE.Texture(img);
+    tx.colorSpace = THREE.SRGBColorSpace;
+    tx.minFilter = THREE.LinearFilter; tx.magFilter = THREE.LinearFilter;
+    tx.generateMipmaps = false;
+    tx.needsUpdate = true;
+    if (photoTex) photoTex.dispose();
+    photoTex = tx;
+    photoUniforms.map.value = tx;
+    if (mode === 'c') {                 // passthrough only: live frame as the screen-space backdrop
+      scene.background = tx;
+      scene.backgroundIntensity = 1.0;
+    }
+  };
+  img.src = photoSource + '?t=' + Date.now();
+}
+const matPhotoLit = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92, metalness: 0, side: THREE.DoubleSide });
+const matInvisible = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+matInvisible.userData.invisible = true;
+patchUnlitGain(matPhoto);
+// g7: UV-atlas materials (live/uv.bin + atlas image described by meta.atlas; see loadAtlas()).
+//   r: MeshStandardMaterial with the atlas as albedo (vertex colours ignored), roughness .92 /
+//      metalness 0, DoubleSide, AO patch + LIT_DS preset + auto-exposure as before;
+//   t: unlit photo-textured MeshBasicMaterial (toneMapped:false) sharing the v/t auto-gain and
+//      soft shoulder -- a true photo-textured unlit mode, independent of v vertex colours.
+// Without an atlas/uv they are never used and every mode behaves exactly as in g6.
+const matPhotoAtlasLit = new THREE.MeshStandardMaterial({ map: null, vertexColors: false, roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
+const matPhotoAtlasUnlit = new THREE.MeshBasicMaterial({ map: null, vertexColors: false, toneMapped: false, side: THREE.DoubleSide });
+patchUnlitGain(matPhotoAtlasUnlit);
+let underMesh = null;      // t mode: photo vertex-colour mesh underneath the masked plane textures
+const glassPhotoMat = new THREE.ShaderMaterial({
+  uniforms: photoUniforms, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+  vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D map; uniform vec2 res; uniform vec2 off;
+    void main(){
+      vec4 c = texture2D(map, (gl_FragCoord.xy - off) / res);
+      gl_FragColor = c;
+      #include <colorspace_fragment>
+    }`,
+});
+// 2 px point splat overlay (same vertices + photo colours) -> hides TSDF pinholes / speckle in photo modes
+const pointsMat = new THREE.ShaderMaterial({
+  uniforms: { map: photoUniforms.map, res: photoUniforms.res, off: photoUniforms.off, psz: { value: qf('psz', 9.0) } },
+  vertexShader: `uniform float psz;
+    void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = psz; }`,
+  fragmentShader: `uniform sampler2D map; uniform vec2 res; uniform vec2 off;
+    void main(){
+      vec2 d = gl_PointCoord - vec2(0.5);
+      if (dot(d, d) > 0.25) discard;
+      vec4 c = texture2D(map, (gl_FragCoord.xy - off) / res);
+      gl_FragColor = c;
+      #include <colorspace_fragment>
+    }`,
+  transparent: true, depthWrite: false, depthTest: true,
+});
+let pointsObj = null;
+function setPoints(g, on) {
+  if (pointsObj) { scene.remove(pointsObj); pointsObj = null; }
+  if (on && g) { pointsObj = new THREE.Points(g, pointsMat); scene.add(pointsObj); }
+}
+const matOther = (params.get('other') === 'clay')
+  ? new THREE.MeshStandardMaterial({ color: 0xb9b5ad, roughness: .95, metalness: 0, side: THREE.DoubleSide })
+  : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, metalness: 0, side: THREE.DoubleSide });
+const matWall = new THREE.MeshStandardMaterial({ map: brickTex, roughness: .85, metalness: 0, side: THREE.DoubleSide });
+const matFloor = new THREE.MeshStandardMaterial({ map: woodTex, roughness: .55, metalness: 0, side: THREE.DoubleSide });
+const matCeil = new THREE.MeshStandardMaterial({ color: 0xe6e4de, roughness: .95, metalness: 0, side: THREE.DoubleSide });
+const rematMaterials = [matOther, matWall, matFloor, matCeil];
+
+const modeSel = document.getElementById('mode');
+const orbitMode = params.get('orbit') === '1';   // debug: free-orbit viewer (?orbit=1)
+function onModeChange() {
+  controls.enabled = orbitMode;
+  axes.visible = orbitMode;
+  if (modeSel) modeSel.value = mode;
+  const cam = (mode === 'c') && !orbitMode;
+  if (!liveMeta?.offline) {
+    document.body.id = ((cam && params.get('ui') !== '1') || params.get('ui') === '0') ? 'hideui' : '';
+  }
+  scene.background = (mode === 'c' && photoTex) ? photoTex : new THREE.Color(0x0d0f13);
+  if (winGroup) winGroup.visible = !cam;       // camera view: the real frame already shows the window
+  if (skirtMesh) skirtMesh.visible = !cam;
+  if (shellGroup) shellGroup.visible = !cam;
+  AE_R.lastAdj = -1e9; AE_R._convLogged = false;   // fresh measurement right after a mode switch
+  AE_R.watchKey = ''; AE_R.prev = null; AE_R.prevErr = 0;
+  AE_V.lastAdj = -1e9; AE_V._convLogged = false; AE_V.watchKey = ''; AE_V.prev = null; AE_V.prevErr = 0;
+  applyModeLighting();
+  applyVTGain();
+  applyWBTint();
+  if (orbitMode) setViewportState(0, 0, innerWidth, innerHeight, innerWidth, innerHeight);   // free orbit fills the canvas
+  updateBounce();
+  if (mesh) applyShadowFlags();
+  if (!orbitMode) applyCameraView();
+  else if (liveData) { fitted = false; rebuild(); }
+  gsOnModeChange();          // g9: switch to/from the 3DGS canvas overlay (r/v/t) or three.js (c / fallback)
+}
+if (modeSel) { modeSel.value = mode; modeSel.onchange = () => { mode = modeSel.value; onModeChange(); rebuild(); }; }
+
+let mesh = null, liveData = null, lastStamp = -1, fitted = false;
+const statusEl = document.getElementById('status');
+const camEl = document.getElementById('cam');
+
+function parseLive(buf) {
+  const dv = new DataView(buf);
+  const magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
+  if (magic !== 'RLM1' && magic !== 'RLM2' && magic !== 'RLM3') throw new Error('bad magic: ' + magic);
+  const nV = dv.getUint32(4, true), nF = dv.getUint32(8, true);
+  const vOff = 12, cOff = vOff + nV * 12, fOff = cOff + nV * 3, lOff = fOff + nF * 12;
+  const d = {
+    nV, nF,
+    pos: new Float32Array(buf.slice(vOff, vOff + nV * 12)),
+    col: new Uint8Array(buf.slice(cOff, cOff + nV * 3)),
+    idx: new Uint32Array(buf.slice(fOff, fOff + nF * 12)),
+    lab: magic === 'RLM2' || magic === 'RLM3' ? new Uint8Array(buf.slice(lOff, lOff + nF)) : null,
+    plane: magic === 'RLM3' ? new Uint8Array(buf.slice(lOff + nF, lOff + 2 * nF)) : null,
+  };
+  return d;
+}
+
+function colorToLinear(colU8) {
+  const out = new Float32Array(colU8.length);
+  for (let i = 0; i < colU8.length; i++) {
+    const c = colU8[i] / 255;
+    out[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  }
+  return out;
+}
+
+function buildPhotoGeometry(d, forLit = false) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(colorToLinear(d.col), 3));
+  // g7: optional [nV,2] UVs from live/uv.bin (GL/three convention, v up, 0..1; same vertex order).
+  // Attached for every mode that shares this geometry; only atlas materials read it.  Without
+  // liveData.uv the attribute is absent -> vertex-colour rendering exactly as before.
+  if (d.uv && d.uv.length === d.nV * 2) g.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2));
+  g.setIndex(new THREE.BufferAttribute(d.idx, 1));
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  if (forLit) {
+    // g6: raw 10 mm TSDF meshes have very bumpy per-vertex normals -> crumbly/speckled PBR shading
+    // under direct + IBL light.  For dataset/offline meshes (or explicit ?nsmooth=N) apply N
+    // Jacobi/Laplacian smoothing passes on the vertex-normal attribute (CSR vertex adjacency from
+    // the triangle edges; each pass blends a vertex normal with the mean of its ring neighbours).
+    // r mode only (forLit) -- unlit c/v/t materials never read normals.  ?nsmooth=0 disables.
+    const nsP = params.get('nsmooth');
+    const nsDefault = isDatasetScene() ? LIT_DS.nsmooth : 0;
+    const nsIters = (nsP !== null && Number.isFinite(parseFloat(nsP))) ? Math.max(0, Math.min(40, Math.round(parseFloat(nsP)))) : nsDefault;
+    if (nsIters > 0) smoothVertexNormals(g, nsIters, Math.min(0.95, Math.max(0.05, qf('nslam', LIT_DS.nslam))));
+    addFloorBRDFAttributes(g, d);
+  }
+  return g;
+}
+
+// Laplacian (Jacobi) smoothing of an indexed geometry's vertex-normal attribute.
+function smoothVertexNormals(g, iters, lambda) {
+  const idx = g.index && g.index.array, nAtt = g.attributes.normal;
+  if (!idx || !nAtt) return;
+  const nrm = nAtt.array, nV = g.attributes.position.count, nT = (idx.length / 3) | 0;
+  // CSR vertex adjacency: two ring neighbours per incident triangle corner
+  const deg = new Uint32Array(nV);
+  for (let t = 0, i = 0; t < nT; t++, i += 3) { const a = idx[i], b = idx[i + 1], c = idx[i + 2]; deg[a] += 2; deg[b] += 2; deg[c] += 2; }
+  const off = new Uint32Array(nV + 1);
+  for (let i = 0; i < nV; i++) off[i + 1] = off[i] + deg[i];
+  const adj = new Int32Array(off[nV]);
+  const cur = new Uint32Array(off.subarray(0, nV));
+  for (let t = 0, i = 0; t < nT; t++, i += 3) {
+    const a = idx[i], b = idx[i + 1], c = idx[i + 2];
+    adj[cur[a]++] = b; adj[cur[a]++] = c;
+    adj[cur[b]++] = a; adj[cur[b]++] = c;
+    adj[cur[c]++] = a; adj[cur[c]++] = b;
+  }
+  let src = new Float32Array(nrm), dst = new Float32Array(nrm);
+  const om = 1 - lambda;
+  for (let it = 0; it < iters; it++) {
+    for (let i = 0; i < nV; i++) {
+      const k = i * 3, ox = src[k], oy = src[k + 1], oz = src[k + 2];
+      let ax = 0, ay = 0, az = 0;
+      for (let p = off[i], e = off[i + 1]; p < e; p++) { const j = adj[p] * 3; ax += src[j]; ay += src[j + 1]; az += src[j + 2]; }
+      const al = Math.sqrt(ax * ax + ay * ay + az * az);
+      let nx = ox, ny = oy, nz = oz;
+      if (al > 1e-8) { const inv = lambda / al; nx = om * ox + inv * ax; ny = om * oy + inv * ay; nz = om * oz + inv * az; }
+      const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      dst[k] = nx / l; dst[k + 1] = ny / l; dst[k + 2] = nz / l;
+    }
+    const tmp = src; src = dst; dst = tmp;
+  }
+  nrm.set(src);
+  nAtt.needsUpdate = true;
+  g.userData.nsmooth = { iters, lambda, nV, nT };
+}
+
+// Per-vertex roughness/metalness for the r material.  The tracked plane labels in live/meta.json
+// are noisy / drift (most real floor faces end up label 0), so the floor is detected from the
+// mesh itself: world +Y is down, the floor is the dominant horizontal (|n.y| > 0.65) face cluster
+// at large +Y.  Roughness/metalness are accumulated per vertex weighted by incident face area,
+// giving a smooth blend across the wall/floor seam.  Overridable: ?floorrough= &floormetal= &wallrough=
+function addFloorBRDFAttributes(g, d) {
+  const nV = d.nV, nF = d.nF, pos = d.pos, idx = d.idx;
+  const area = new Float32Array(nF), fnY = new Float32Array(nF), cy = new Float32Array(nF);
+  let yMin = Infinity, yMax = -Infinity;
+  for (let i = 0; i < nV; i++) { const y = pos[i * 3 + 1]; if (y < yMin) yMin = y; if (y > yMax) yMax = y; }
+  const yMid = yMin + 0.6 * (yMax - yMin);
+  const nBins = 32, binH = (yMax - yMin) / nBins + 1e-9, hist = new Float32Array(nBins);
+  for (let f = 0; f < nF; f++) {
+    const a = idx[f * 3] * 3, b = idx[f * 3 + 1] * 3, c = idx[f * 3 + 2] * 3;
+    const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+    const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1e-12, ar = 0.5 * l;
+    fnY[f] = ny / l; area[f] = ar;
+    const yc = (pos[a + 1] + pos[b + 1] + pos[c + 1]) / 3; cy[f] = yc;
+    if (Math.abs(fnY[f]) > 0.65 && yc > yMid) {
+      const bi = Math.max(0, Math.min(nBins - 1, Math.floor((yc - yMin) / binH)));
+      hist[bi] += ar;
+    }
+  }
+  let bestB = 0, bestA = -1;
+  for (let i = 0; i < nBins; i++) if (hist[i] > bestA) { bestA = hist[i]; bestB = i; }
+  const yFloor = bestA > 0 ? yMin + (bestB + 0.5) * binH : (yMid + 0.3 * (yMax - yMid));
+  const ds = isDatasetScene();
+  const pr = ds ? LIT_DS : LIT_R;
+  const fRough = qf('floorrough', pr.floorRough), fMetal = qf('floormetal', pr.floorMetal), wRough = qf('wallrough', pr.wallRough);
+  // Scene gate (g5): the dominant-horizontal-plane heuristic is trustworthy for the room02 scan but
+  // NOT for dataset replays: on the TUM freiburg1_room desk replay the horizontal-area histogram has
+  // no distinct floor peak (peak bin = 4.6 m^2 of 76 m^2 horizontal area) and yFloor lands mid-desk,
+  // so 17% of the whole mesh -- desk tops, keyboard, papers -- would be painted rough .48 / metal
+  // .07 and pick up IBL specular sheen.  dataset_mesh_to_live.py writes meta.dataset_frame /
+  // meta.source; when present (or ?floorbrdf=0) the floor gloss is disabled -> flat wallRough /
+  // metal 0 everywhere.  ?floorbrdf=1 forces the old heuristic on any scene.
+  const fbParam = (params.get('floorbrdf') || 'auto').toLowerCase();
+  const glossOn = (fbParam === '1' || fbParam === 'on' || fbParam === 'true') ? true
+    : (fbParam === '0' || fbParam === 'off' || fbParam === 'false') ? false : !ds;
+  const sw = new Float32Array(nV), sf = new Float32Array(nV);
+  let floorArea = 0, floorAreaRaw = 0;
+  for (let f = 0; f < nF; f++) {
+    const rawFloor = Math.abs(fnY[f]) > 0.70 && cy[f] > yFloor - 0.35;
+    if (rawFloor) floorAreaRaw += area[f];
+    const isFloor = glossOn && rawFloor;
+    if (isFloor) floorArea += area[f];
+    const w = area[f], a = idx[f * 3], b = idx[f * 3 + 1], c = idx[f * 3 + 2];
+    sw[a] += w; sw[b] += w; sw[c] += w;
+    if (isFloor) { sf[a] += w; sf[b] += w; sf[c] += w; }
+  }
+  const rough = new Float32Array(nV), metal = new Float32Array(nV);
+  let nFloorV = 0;
+  for (let i = 0; i < nV; i++) {
+    const t = sw[i] > 0 ? sf[i] / sw[i] : 0;
+    rough[i] = wRough + (fRough - wRough) * t;
+    metal[i] = fMetal * t;
+    if (t > 0.5) nFloorV++;
+  }
+  g.setAttribute('aRough', new THREE.BufferAttribute(rough, 1));
+  g.setAttribute('aMetal', new THREE.BufferAttribute(metal, 1));
+  g.userData.brdf = { yFloor, floorArea, floorAreaRaw, nFloorV, gloss: glossOn, fRough, fMetal, wRough };
+  addFloorBRDFAttributes.last = g.userData.brdf;
+}
+
+function faceNormal(a, b, c) {
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+  const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+  let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+  const l = Math.hypot(nx, ny, nz) || 1; return [nx / l, ny / l, nz / l];
+}
+
+// re-materialised geometry: one non-indexed buffer, 4 material groups (other/wall/floor/ceiling),
+// planar UVs derived from the face normal (walls: vertical planes -> (x|z, y); floor/ceiling: (x, z))
+function buildRematGeometry(d) {
+  const nF = d.nF, lab = d.lab;
+  const order = [[], [], [], []];
+  for (let f = 0; f < nF; f++) order[lab ? lab[f] : 0].push(f);
+  const pos = new Float32Array(nF * 9), col = new Float32Array(nF * 9), uv = new Float32Array(nF * 6);
+  const lin = colorToLinear(d.col);
+  const T = { 1: 1 / 0.7, 2: 1 / 0.85, 3: 1 / 1.2 };
+  const srcVert = new Uint32Array(nF * 3);
+  let vi = 0;
+  for (let k = 0; k < 4; k++) {
+    for (const f of order[k]) {
+      const a = d.idx[f * 3] * 3, b = d.idx[f * 3 + 1] * 3, c = d.idx[f * 3 + 2] * 3;
+      const va = [d.pos[a], d.pos[a + 1], d.pos[a + 2]];
+      const vb = [d.pos[b], d.pos[b + 1], d.pos[b + 2]];
+      const vc = [d.pos[c], d.pos[c + 1], d.pos[c + 2]];
+      const n = faceNormal(va, vb, vc);
+      for (const v of [a, b, c]) {
+        pos.set(d.pos.subarray(v, v + 3), vi * 3);
+        col.set(lin.subarray(v, v + 3), vi * 3);
+        srcVert[vi] = v / 3;
+        const p = d.pos.subarray(v, v + 3);
+        let u, w;
+        if (k === 2 || k === 3 || (Math.abs(n[1]) > 0.7)) { u = p[0]; w = p[2]; }
+        else if (Math.abs(n[0]) > Math.abs(n[2])) { u = p[2]; w = p[1]; }
+        else { u = p[0]; w = p[1]; }
+        const t = T[k] || 1;
+        uv[vi * 2] = u * t; uv[vi * 2 + 1] = w * t;
+        vi++;
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.userData.srcVert = srcVert;      // output vertex -> source vertex (for per-vertex AO on non-indexed geometry)
+  let start = 0;
+  for (let k = 0; k < 4; k++) {
+    const cnt = order[k].length * 3;
+    if (cnt > 0) g.addGroup(start, cnt, k);
+    start += cnt;
+  }
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
+}
+
+let liveMeta = null;
+// AO only multiplies indirect light.  ?aos= overrides; otherwise 0.65 for room02 (LIT_R) and 0.40
+// for dataset/offline meshes (LIT_DS) -- read lazily so the decision follows the loaded meta.
+function getAOStrength() {
+  const p = parseFloat(params.get('aos'));
+  if (Number.isFinite(p)) return p;
+  return isDatasetScene() ? LIT_DS.ao : LIT_R.ao;
+}
+let lastAO = null, lastAOStamp = -1;
+let aoPos = null, aoGrid = null, aoResCache = null;   // RAO2: AO + vertex positions -> nearest resample onto new meshes
+const patchedMats = new Set();
+function patchAO(mat, perVertexBRDF = false) {
+  if (!mat.isMeshStandardMaterial) return;   // unlit c/v/t photo layers untouched
+  const aoS = Math.max(0, getAOStrength());
+  if (patchedMats.has(mat) && mat.userData._aoS === aoS) return;
+  patchedMats.add(mat);
+  mat.userData._aoS = aoS;
+  mat.onBeforeCompile = (shader) => {
+    const attrs = 'attribute float aAO;\nvarying float vAO;'
+      + (perVertexBRDF ? '\nattribute float aRough;\nattribute float aMetal;\nvarying float vRough;\nvarying float vMetal;' : '');
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + attrs)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAO = aAO;'
+        + (perVertexBRDF ? '\nvRough = aRough;\nvMetal = aMetal;' : ''));
+    let fs = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vAO;'
+        + (perVertexBRDF ? '\nvarying float vRough;\nvarying float vMetal;' : ''));
+    if (perVertexBRDF) {
+      // per-vertex PBR: floor 0.48 / metal 0.07, walls & other 0.90 / metal 0
+      fs = fs.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vRough;')
+             .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = vMetal;');
+    }
+    // AO only multiplies the INDIRECT terms: ambient/hemisphere irradiance, IBL diffuse
+    // irradiance and IBL specular radiance.  Direct lights (shadowed DirectionalLight) and the
+    // RectAreaLight LTC direct term were already accumulated into reflectedLight.direct* in
+    // lights_fragment_begin, so direct highlights are not flattened by AO.
+    fs = fs.replace('#include <lights_fragment_maps>',
+      '#include <lights_fragment_maps>\n'
+      + 'float aoVis = mix( 1.0, vAO, ' + aoS.toFixed(3) + ' );\n'
+      + 'irradiance *= aoVis;\n'
+      + 'iblIrradiance *= aoVis;\n'
+      + 'radiance *= aoVis;');
+    shader.fragmentShader = fs;
+  };
+  mat.customProgramCacheKey = () => 'relight_' + (perVertexBRDF ? 'pv' : 'std') + '_' + aoS.toFixed(3);
+  mat.needsUpdate = true;
+}
+function buildAOGrid() {
+  aoGrid = new Map();
+  if (!aoPos || !lastAO) return;
+  const n = lastAO.length, cell = 0.06;
+  for (let i = 0; i < n; i++) {
+    const k = (Math.floor(aoPos[3*i]/cell)+512)*1048576 + (Math.floor(aoPos[3*i+1]/cell)+512)*1024 + (Math.floor(aoPos[3*i+2]/cell)+512);
+    let a = aoGrid.get(k); if (!a) { a = []; aoGrid.set(k, a); } a.push(i);
+  }
+}
+function resampleAO(pos, nV) {
+  const out = new Float32Array(nV).fill(1.0);
+  const cell = 0.06, inv = 1 / cell;
+  for (let i = 0; i < nV; i++) {
+    const x = pos[3*i], y = pos[3*i+1], z = pos[3*i+2];
+    const cx = Math.floor(x*inv), cy = Math.floor(y*inv), cz = Math.floor(z*inv);
+    let best = -1, bd = 1e9;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      const a = aoGrid.get((cx+dx+512)*1048576 + (cy+dy+512)*1024 + (cz+dz+512));
+      if (!a) continue;
+      for (let k = 0; k < a.length; k++) {
+        const j = a[k]; const ddx = aoPos[3*j]-x, ddy = aoPos[3*j+1]-y, ddz = aoPos[3*j+2]-z;
+        const d = ddx*ddx + ddy*ddy + ddz*ddz; if (d < bd) { bd = d; best = j; }
+      }
+    }
+    if (best >= 0) out[i] = lastAO[best];
+  }
+  return out;
+}
+function resolveAO() {
+  if (!lastAO || !liveData) return null;
+  const nV = liveData.nV;
+  if (lastAO.length === nV) return lastAO;
+  if (!aoPos || !aoGrid) return null;
+  if (aoResCache && aoResCache.src === lastAO && aoResCache.nV === nV) return aoResCache.arr;
+  const arr = resampleAO(liveData.pos, nV);
+  aoResCache = { src: lastAO, nV, arr };
+  return arr;
+}
+function setGeometryAO(g) {
+  if (!liveData) return;
+  const nV = liveData.nV;
+  const count = g.attributes.position.count;
+  const arr = resolveAO();
+  if (!arr) { g.setAttribute('aAO', new THREE.BufferAttribute(new Float32Array(count).fill(1), 1)); return; }
+  if (count === nV) { g.setAttribute('aAO', new THREE.BufferAttribute(arr, 1)); return; }
+  const src = g.userData.srcVert;     // non-indexed remat geometry -> expand per source vertex
+  const ex = new Float32Array(count).fill(1);
+  if (src) for (let i = 0; i < count; i++) ex[i] = arr[src[i]];
+  g.setAttribute('aAO', new THREE.BufferAttribute(ex, 1));
+}
+function applyAOToMesh() {
+  if (!mesh || !liveData) return;
+  const base = resolveAO();
+  if (!base) return;
+  const g = mesh.geometry, nV = liveData.nV, count = g.attributes.position.count;
+  let arr = base;
+  if (count !== nV) {
+    const src = g.userData.srcVert; if (!src) return;
+    arr = new Float32Array(count);
+    for (let i = 0; i < count; i++) arr[i] = base[src[i]];
+  }
+  g.setAttribute('aAO', new THREE.BufferAttribute(arr, 1));
+  const ms = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  const ss = params.get('sbs');
+  if (ss === 'back') ms.forEach(m => { m.shadowSide = THREE.BackSide; });
+  else if (ss === 'front') ms.forEach(m => { m.shadowSide = THREE.FrontSide; });
+  ms.forEach(m => patchAO(m, m === matPhotoLit));
+}
+let winKey = null;          // area-weighted window centre + inward normal (set by loadWindows)
+let winLights = [];         // RectAreaLight instances for the window quads
+let bounceLight = null;     // restrained warm PointLight near the window = first-bounce approximation
+const lightCenter = new THREE.Vector3(0, 0, 0);
+let lightRadius = 2.5;
+
+function applyModeLighting() {
+  const r = (mode === 'r' || mode === 'remat');
+  const dsR = r && isDatasetScene();
+  const P = r ? (dsR ? LIT_DS : LIT_R) : LIT_OTHER;
+  hemi.intensity = qf('hemi', P.hemi);
+  dl.intensity = qf('dir', P.dir);
+  amb.intensity = qf('amb', P.amb);
+  // r: base exposure x auto-exposure gain; every other mode: exact base (manual ?exp= kept intact)
+  renderer.toneMappingExposure = r ? rExposure() : qf('exp', LIT_OTHER.exp);
+  const eI = qf('env', r ? P.env : 0);
+  scene.environment = (r && envTex && eI > 0) ? envTex : null;   // IBL only in r
+  scene.environmentIntensity = Math.max(0, eI);
+  dl.shadow.radius = qf('srad', r ? P.srad : 1.0);              // soft PCF footprint (texels)
+  const wl = qf('winlight', r ? P.winlight : LIT_OTHER.winlight);
+  winLights.forEach(l => { l.intensity = wl; });
+  // dataset: diffuse-only response (per-vertex aRough/aMetal = 1.0/0 via LIT_DS.wallRough);
+  // ?matenv= can trim/boost the IBL contribution on the lit photo material (default 1.0).
+  const menv = r ? qf('matenv', dsR ? LIT_DS.matenv : 1.0) : 1.0;
+  if (matPhotoLit) matPhotoLit.envMapIntensity = menv;
+  if (matPhotoAtlasLit) {
+    matPhotoAtlasLit.envMapIntensity = menv;                    // g8: mild specular sheen on desk/screen
+    const rr = Math.max(0.05, Math.min(1.0, qf('rough', dsR ? LIT_DS.rough : 0.92)));
+    if (Math.abs(matPhotoAtlasLit.roughness - rr) > 1e-4) { matPhotoAtlasLit.roughness = rr; matPhotoAtlasLit.needsUpdate = true; }
+  }
+  // g8: shadow bias / PCF radius / map size per preset (?sbias= ?nbias= ?srad= ?smap= override)
+  dl.shadow.bias = qf('sbias', r ? (P.sbias !== undefined ? P.sbias : -0.0008) : -0.0008);
+  dl.shadow.normalBias = qf('nbias', r ? (P.nbias !== undefined ? P.nbias : 0.05) : 0.05);
+  const smap = Math.max(256, Math.min(8192, Math.round(qf('smap', r ? (P.smap || 2048) : 2048))));
+  if (dl.shadow.mapSize.x !== smap) {
+    dl.shadow.mapSize.set(smap, smap);
+    if (dl.shadow.map) { dl.shadow.map.dispose(); dl.shadow.map = null; }
+  }
+}
+
+// v/t unlit photo materials: closed-loop output gain (clamped [0.65, 1.6], g5) followed by a soft
+// exponential highlight shoulder (g6, knee 0.80 / asymptote 0.955 in sRGB -> max ~244/255) so the
+// frame mean can track the real frame even on bright frames (TUM f1020 real mean is dominated by
+// clipped window pixels) without blowing out 10%+ of pixels.  ?autov=0 => gain 1 + shoulder off.
+function applyVTGain() {
+  vtGainUniform.value = AE_V.on ? AE_V.gain : 1.0;
+  vtShoulderUniform.value = AE_V.on ? 1.0 : 0.0;
+}
+
+function updateBounce() {
+  if (bounceLight) { scene.remove(bounceLight); if (bounceLight.dispose) bounceLight.dispose(); bounceLight = null; }
+  const bi = qf('bounce', ((mode === 'r' || mode === 'remat') && isDatasetScene()) ? LIT_DS.bounce : LIT_R.bounce);
+  if ((mode === 'r' || mode === 'remat') && winKey && bi > 0) {
+    bounceLight = new THREE.PointLight(0xffe8cc, bi, 0, 2);    // inverse-square decay, no shadow
+    bounceLight.position.copy(winKey.center).addScaledVector(winKey.inward, 0.45);
+    bounceLight.castShadow = false;
+    scene.add(bounceLight);
+  }
+}
+
+function applyShadowFlags() {
+  if (!mesh) return;
+  mesh.receiveShadow = true;
+  if ((mode === 'r' || mode === 'remat')) {
+    // dataset scenes: noisy TSDF geometry self-shadows into speckle -> mesh does not cast by default
+    // (LIT_DS.nocs); ?nocs=0 forces casting, ?nocs=1 always disables.
+    const nocsP = params.get('nocs');
+    const noCast = (nocsP === '1') || (nocsP !== '0' && isDatasetScene() && LIT_DS.nocs);
+    mesh.castShadow = !params.get('noshadow') && !noCast;
+  } else mesh.castShadow = params.get('nocs') === '0';
+}
+
+function updateLighting(center, radius) {
+  lightCenter.copy(center); lightRadius = radius;
+  const r = (mode === 'r' || mode === 'remat');
+  const az = parseFloat(params.get('sunaz')), el = parseFloat(params.get('sunel'));
+  const dsL = r && isDatasetScene();
+  const azD = Number.isFinite(az) ? az : (dsL ? LIT_DS.sunaz : 50);
+  const elD = Number.isFinite(el) ? el : (dsL ? LIT_DS.sunel : 54);
+  updateLighting.last = { az: azD, el: elD };
+  const a = azD * Math.PI / 180, e = elD * Math.PI / 180;
+  const sunDirv = new THREE.Vector3(Math.sin(a) * Math.cos(e), -Math.sin(e), Math.cos(a) * Math.cos(e));
+  let rad, nearP, farP;
+  const useWin = r && winKey && params.get('windir') !== '0';
+  if (useWin) {
+    // r key light: comes IN through the window.  The directional light sits just inside the
+    // window quad and is aimed at the room centre, so the shell between light and room can never
+    // block the whole room (the old "sun outside the ceiling -> all black" failure), while the
+    // room geometry still casts PCFSoft shadows into the room.
+    const inw = winKey.inward;
+    // ?winoff=<m> how far inside the window plane the key light sits; ?windrop=<0..1> shifts the
+    // aim point down (toward the floor, +Y is down) by windrop*radius from the bounding-sphere
+    // centre.  The window area of the TSDF shell is messy (curtains / glass / frame fragments):
+    // 0.2 m inside made those fragments shadow ~the whole room, while a purely horizontal beam
+    // barely reaches the floor.  Default: 0.75 m inside, aimed 0.45*radius below the centre.
+    const tgt = center.clone(); tgt.y += radius * qf('windrop', 0.48);
+    dl.position.copy(winKey.center).addScaledVector(inw, qf('winoff', 0.75));
+    dl.target.position.copy(tgt); dl.target.updateMatrixWorld();
+    const L = dl.position.distanceTo(center);
+    rad = Math.max(0.6, radius * 1.30);          // ortho half-extent covers the whole room (~2*rad)
+    nearP = 0.05; farP = L + radius * 2.0;
+  } else {
+    // original sun from above; in r (only reached when window.json is unavailable or windir=0) the
+    // light is kept INSIDE the room so the closed shell cannot shadow everything.
+    const L = r ? Math.max(0.8, radius * 0.8) : Math.max(1.0, radius * 1.6);
+    dl.position.copy(center).addScaledVector(sunDirv, L);
+    dl.target.position.copy(center); dl.target.updateMatrixWorld();
+    rad = Math.max(0.5, radius * 1.2);
+    nearP = Math.max(0.05, L - radius * 1.7); farP = L + radius * 1.7;
+  }
+  Object.assign(dl.shadow.camera, { left: -rad, right: rad, top: rad, bottom: -rad,
+                                    near: nearP, far: farP });
+  dl.shadow.camera.updateProjectionMatrix();
+  const sc = parseFloat(params.get('sunc'));
+  if (Number.isFinite(sc)) { const c0 = new THREE.Color(0xfff2dd); dl.color.setRGB(c0.r * sc, c0.g * sc * .98, c0.b * sc * .94); }
+}
+function parseRXT(buf) {
+  const dv = new DataView(buf);
+  const nV = dv.getUint32(4, true), nF = dv.getUint32(8, true);
+  const pos = new Float32Array(buf.slice(12, 12 + nV * 12));
+  const idx = new Uint32Array(buf.slice(12 + nV * 12, 12 + nV * 12 + nF * 12));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeVertexNormals(); g.computeBoundingSphere();
+  return g;
+}
+let skirtMesh = null, lastExtraStamp = -1;
+async function loadExtra() {
+  try {
+    const buf = await (await fetch(dataRoot + 'extra.bin?t=' + Date.now(), { cache: 'no-store' })).arrayBuffer();
+    if (String.fromCharCode(new Uint8Array(buf, 0, 4)[0], new Uint8Array(buf, 0, 4)[1], new Uint8Array(buf, 0, 4)[2], new Uint8Array(buf, 0, 4)[3]) !== 'RXT1') return;
+    const g = parseRXT(buf);
+    if (!g.attributes.position.count) return;
+    if (skirtMesh) { scene.remove(skirtMesh); skirtMesh.geometry.dispose(); skirtMesh = null; }
+    skirtMesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x2e343e, roughness: .6, metalness: 0, side: THREE.DoubleSide }));
+    skirtMesh.castShadow = true; skirtMesh.receiveShadow = true;
+    scene.add(skirtMesh);
+    if (mode === 'c' && !orbitMode) skirtMesh.visible = false;
+  } catch (e) { /* ignore */ }
+}
+let winGroup = null, lastWinStamp = -1;
+function pushQuad(arr, a, b, c, d) {
+  arr.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z);
+}
+async function loadWindows() {
+  try {
+    const j = await (await fetch(dataRoot + 'window.json?t=' + Date.now(), { cache: 'no-store' })).json();
+    // NOTE: never dispose the SHARED glassPhotoMat here (it was disposed on every 6 s window.json refresh
+    // -> the glass shader stopped rendering -> black/grey holes in the window area of r/t/v)
+    if (winGroup) { scene.remove(winGroup); winGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== glassPhotoMat) o.material.dispose(); }); winGroup = null; }
+    winKey = null; winLights = [];
+    if (!j.quads || !j.quads.length) { updateBounce(); return; }
+    winGroup = new THREE.Group();
+    const glassMat = glassPhotoMat;       // 3D window quad shows the live-frame window pixels, depthTest off -> TSDF fragments cannot cover it
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0xb9bcc0, roughness: .6, metalness: 0, side: THREE.DoubleSide });
+    // drop overlapping duplicates (the detector sometimes emits a second, bigger quad for the same window)
+    const quads = [];
+    for (const q of j.quads) {
+      const c = new THREE.Vector3(...q.center);
+      const dup = quads.some(p => c.distanceTo(new THREE.Vector3(...p.center)) < .5 * Math.min(p.w, p.h) ||
+                                  (c.distanceTo(new THREE.Vector3(...p.center)) < 0.35 && Math.abs(p.w * p.h - q.w * q.h) < 0.5));
+      if (!dup) quads.push(q);
+    }
+    for (const q of quads) {
+      const c = new THREE.Vector3(...q.center), e1 = new THREE.Vector3(...q.e1),
+            e2 = new THREE.Vector3(...q.e2), n = new THREE.Vector3(...q.n);
+      const hw = q.w / 2, hh = q.h / 2;
+      const P = (x, y) => c.clone().addScaledVector(e1, x).addScaledVector(e2, y);
+      const gv = [];
+      pushQuad(gv, P(-hw, -hh), P(hw, -hh), P(hw, hh), P(-hw, hh));
+      const gg = new THREE.BufferGeometry();
+      gg.setAttribute('position', new THREE.Float32BufferAttribute(gv, 3));
+      gg.computeVertexNormals();
+      const gm = new THREE.Mesh(gg, glassMat); gm.castShadow = false; gm.receiveShadow = false; gm.renderOrder = 999;
+      winGroup.add(gm);
+      const fv = [];
+      const B = 0.025;
+      const A2 = (x, y, s) => P(x, y).addScaledVector(n, s);
+      const A = (x, y) => A2(x, y, .006);   // frames slightly in front of the glass (both sides)
+      // outer borders
+      pushQuad(fv, A(-hw, -hh), A(hw, -hh), A(hw, -hh + B), A(-hw, -hh + B));
+      pushQuad(fv, A(-hw, hh - B), A(hw, hh - B), A(hw, hh), A(-hw, hh));
+      pushQuad(fv, A(-hw, -hh), A(-hw + B, -hh), A(-hw + B, hh), A(-hw, hh));
+      pushQuad(fv, A(hw - B, -hh), A(hw, -hh), A(hw, hh), A(hw - B, hh));
+      // two vertical mullions
+      for (const fr of [1 / 3, 2 / 3]) {
+        const xc = -hw + fr * q.w;
+        pushQuad(fv, A(xc - B / 2, -hh), A(xc + B / 2, -hh), A(xc + B / 2, hh), A(xc - B / 2, hh));
+      }
+      // mirror copy on the other side of the glass so the frame is visible from any direction
+      for (let i3 = 0; i3 < fv.length; i3 += 9) {
+        for (let k3 = 0; k3 < 3; k3++) {
+          // nothing: copy vertices and offset along -n
+        }
+      }
+      const fv2 = [];
+      const Aold = A;
+      const Am = (x, y) => A2(x, y, -.006);
+      {
+        const push = (a, b, c, d) => pushQuad(fv2, a, b, c, d);
+        push(Am(-hw, -hh), Am(hw, -hh), Am(hw, -hh + B), Am(-hw, -hh + B));
+        push(Am(-hw, hh - B), Am(hw, hh - B), Am(hw, hh), Am(-hw, hh));
+        push(Am(-hw, -hh), Am(-hw + B, -hh), Am(-hw + B, hh), Am(-hw, hh));
+        push(Am(hw - B, -hh), Am(hw, -hh), Am(hw, hh), Am(hw - B, hh));
+        for (const fr2 of [1 / 3, 2 / 3]) {
+          const xc2 = -hw + fr2 * q.w;
+          push(Am(xc2 - B / 2, -hh), Am(xc2 + B / 2, -hh), Am(xc2 + B / 2, hh), Am(xc2 - B / 2, hh));
+        }
+      }
+      const fg = new THREE.BufferGeometry();
+      fg.setAttribute('position', new THREE.Float32BufferAttribute(fv.concat(fv2), 3));
+      fg.computeVertexNormals();
+      const fm = new THREE.Mesh(fg, frameMat); fm.castShadow = true; fm.receiveShadow = true;
+      winGroup.add(fm);
+    }
+    // window as a rectangular area light for the lit modes (r): physical window key light.
+    // Also aggregate the window centre + inward normal (area weighted) for the r directional
+    // key light and the bounce fill light.
+    winLights = [];
+    const wl = qf('winlight', (mode === 'r' || mode === 'remat') ? LIT_R.winlight : LIT_OTHER.winlight);
+    const camPos = (liveMeta && liveMeta.pose) ? new THREE.Vector3(liveMeta.pose[0][3], liveMeta.pose[1][3], liveMeta.pose[2][3]) : new THREE.Vector3(0, 0, 0);
+    const wc = new THREE.Vector3(), wi = new THREE.Vector3(); let wsum = 0;
+    for (const q of quads) {
+      const cc = new THREE.Vector3(...q.center);
+      const nn = new THREE.Vector3(...q.n).normalize();
+      const inter = nn.clone().multiplyScalar((nn.dot(camPos.clone().sub(cc)) < 0) ? -1 : 1);
+      const a = Math.max(0.01, q.w * q.h);
+      wc.addScaledVector(cc, a); wi.addScaledVector(inter, a); wsum += a;
+      if (wl > 0) {
+        const light = new THREE.RectAreaLight(0xfff2e0, wl, q.w, q.h);
+        light.position.copy(cc).addScaledVector(inter, 0.02);
+        light.lookAt(cc.clone().addScaledVector(inter, 2.0));
+        winGroup.add(light); winLights.push(light);
+      }
+    }
+    if (wsum > 0) winKey = { center: wc.multiplyScalar(1 / wsum), inward: wi.normalize() };
+    scene.add(winGroup);
+    if (mode === 'c' && !orbitMode) winGroup.visible = false;
+    applyModeLighting();
+    updateBounce();
+    updateLighting(lightCenter, lightRadius);
+  } catch (e) { /* ignore */ }
+}
+
+// ---- g7: photo texture atlas (live/uv.bin + live/atlas.jpg|png, described by meta.atlas) ---------
+// meta.atlas = { file:'atlas.jpg', w, h, [time], [uv:'uv.bin'], [flipY] } ; optional top-level
+// meta.atlas_flipY=false disables three's default flipY (default true = GL-convention UVs as
+// produced by the texture baker).  The atlas stamp includes file name / size / time / flip flag, so
+// a republished atlas (new meta.atlas.time or meta.time, or new file) is fetched and re-applied.
+let atlasTex = null, atlasUV = null, atlasKey = '', atlasLoading = false, atlasInfo = null;
+function atlasReady() {
+  return !!(atlasTex && liveData && liveData.uv && liveData.uv.length === liveData.nV * 2);
+}
+function atlasStampOf(m) {
+  const a = m && m.atlas;
+  if (!a || !a.file) return '';
+  const uvF = a.uv || 'uv.bin';
+  const tm = (a.time !== undefined) ? a.time : ((a.mtime !== undefined) ? a.mtime : m.time);
+  const flip = (m.atlas_flipY === false || a.flipY === false) ? 'f0' : 'f1';
+  return [a.file, a.w || '', a.h || '', uvF, tm, flip].join('|');
+}
+function setAtlasTexture(tx) {
+  const old = atlasTex; atlasTex = tx;
+  matPhotoAtlasLit.map = tx; matPhotoAtlasLit.needsUpdate = true;
+  matPhotoAtlasUnlit.map = tx; matPhotoAtlasUnlit.needsUpdate = true;
+  if (old && old !== tx) old.dispose();
+}
+function clearAtlas() {
+  setAtlasTexture(null);
+  atlasUV = null; atlasInfo = null; atlasKey = '';
+  if (liveData) liveData.uv = null;
+}
+function applyAtlasToLiveData() {
+  if (!liveData) return;
+  liveData.uv = (atlasUV && atlasUV.length === liveData.nV * 2) ? atlasUV : null;
+}
+async function loadAtlas(m, key) {
+  const a = m.atlas, file = a.file, uvFile = a.uv || 'uv.bin';
+  atlasLoading = true;
+  const t0 = Date.now();
+  try {
+    const uvResp = await fetch(dataRoot + '' + uvFile + '?t=' + t0, { cache: 'no-store' });
+    if (!uvResp.ok) throw new Error('uv fetch HTTP ' + uvResp.status + ': ' + uvFile);
+    const ab = await uvResp.arrayBuffer();
+    if (!ab.byteLength || (ab.byteLength & 3)) throw new Error('bad ' + uvFile + ' byteLength ' + ab.byteLength);
+    const uv = (new Float32Array(ab)).slice();           // own copy of the raw little-endian float32 [nV,2]
+    const img = await new Promise((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im); im.onerror = () => reject(new Error('atlas image load failed: ' + file));
+      im.src = dataRoot + '' + file + '?t=' + t0;
+    });
+    if (key !== atlasStampOf(liveMeta)) return;          // superseded by a newer atlas while loading
+    const tx = new THREE.Texture(img);
+    tx.colorSpace = THREE.SRGBColorSpace;
+    tx.flipY = !(m.atlas_flipY === false || (a && a.flipY === false));   // default true (three convention)
+    tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;
+    tx.magFilter = THREE.LinearFilter;
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const isPOT = (n) => (n > 0) && ((n & (n - 1)) === 0);
+    const useMip = isPOT(iw) && isPOT(ih);
+    tx.minFilter = useMip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;   // Linear (mipmapped when POT)
+    tx.generateMipmaps = useMip;
+    tx.anisotropy = 4;
+    tx.needsUpdate = true;
+    setAtlasTexture(tx);
+    atlasUV = uv;
+    atlasInfo = { key, file, uvFile, w: iw, h: ih, flipY: tx.flipY, uvCount: uv.length / 2, mip: useMip };
+    applyAtlasToLiveData();
+    if (liveData) rebuild();
+    if (params.get('dbg') === '1') console.log('relight-atlas ' + JSON.stringify(Object.assign({ ok: true }, atlasInfo)));
+  } catch (e) {
+    // keep any previous atlas; without one the viewer falls back to vertex colours unchanged
+    if (params.get('dbg') === '1') console.log('relight-atlas ' + JSON.stringify({ ok: false, key, err: String((e && e.message) || e) }));
+  } finally { atlasLoading = false; }
+}
+function buildTexGeometry(d, tp) {
+  const pmap = new Map(); tp.forEach((x, i) => pmap.set(String(x.id), i));
+  const nOther = tp.length;
+  const buckets = Array.from({ length: tp.length + 1 }, () => []);
+  for (let f = 0; f < d.nF; f++) {
+    const pid = d.plane ? String(d.plane[f]) : '0';
+    const mi = pmap.has(pid) ? pmap.get(pid) : nOther;
+    buckets[mi].push(f);
+  }
+  const pos = new Float32Array(d.nF * 9), col = new Float32Array(d.nF * 9), uv = new Float32Array(d.nF * 6);
+  const lin = colorToLinear(d.col);
+  let vi = 0;
+  for (let mi = 0; mi <= nOther; mi++) {
+    const t = mi < nOther ? tp[mi] : null;
+    for (const f of buckets[mi]) {
+      const vs = [d.idx[f * 3] * 3, d.idx[f * 3 + 1] * 3, d.idx[f * 3 + 2] * 3];
+      for (const v of vs) {
+        pos.set(d.pos.subarray(v, v + 3), vi * 3);
+        col.set(lin.subarray(v, v + 3), vi * 3);
+        if (t) {
+          const p = d.pos.subarray(v, v + 3);
+          const u = p[0] * t.e1[0] + p[1] * t.e1[1] + p[2] * t.e1[2];
+          const w = p[0] * t.e2[0] + p[1] * t.e2[1] + p[2] * t.e2[2];
+          uv[vi * 2] = (u - t.lo[0]) / Math.max(1e-6, t.hi[0] - t.lo[0]);
+          uv[vi * 2 + 1] = 1 - (w - t.lo[1]) / Math.max(1e-6, t.hi[1] - t.lo[1]);
+        }
+        vi++;
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  let start = 0;
+  for (let mi = 0; mi <= nOther; mi++) {
+    const cnt = buckets[mi].length * 3;
+    if (cnt > 0) g.addGroup(start, cnt, mi);
+    start += cnt;
+  }
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  const mats = tp.map((x) => new THREE.MeshBasicMaterial({
+    map: loadTex(dataRoot + '' + x.file + '?t=' + Date.now()), side: THREE.DoubleSide,
+    // atlas v2 writes a FEATHERED alpha mask -> use alpha blending instead of a hard alphaTest cut
+    transparent: true, opacity: 1.0, alphaTest: 0.01, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  }));
+  mats.push(matInvisible);      // 'other' faces are drawn by the under-mesh (photo vertex colours)
+  unlitTexMats.length = 0;
+  for (let k = 0; k < mats.length - 1; k++) { patchUnlitGain(mats[k]); unlitTexMats.push(mats[k]); }
+  applyVTGain();
+  return [g, mats];
+}
+
+// ---- viewport / aspect handling (g5) -------------------------------------------------------
+// The source frame is WxH (TUM: 640x480 = 4:3) with intrinsics [fx,fy,cx,cy,W,H].  The vertical FOV
+// is 2*atan((H/2)/fy) and, on a viewport of matching aspect, the horizontal FOV becomes
+// 2*atan((W/2)/fx) automatically.  r/v/t keep the source aspect:
+//   ?fit=contain (default) letterboxes / pillarboxes a W:H viewport inside any other canvas aspect
+//                           -> both fx and fy FOV stay exact, zero distortion, bars = page colour;
+//   ?fit=extend            fills the canvas with camera.aspect = canvas w/h and the exact vertical
+//                           FOV from fy/H (horizontal FOV grows/shrinks with the canvas, no stretch).
+// c-mode passthrough keeps its original full-canvas framing (screen-space photo sampling).
+const _vp = { x: 0, y: 0, w: 0, h: 0, full: true, key: '' };
+function setViewportState(vx, vy, vw, vh, cw, ch) {
+  const full = (vx === 0 && vy === 0 && vw === cw && vh === ch);
+  const key = vx + ',' + vy + ',' + vw + ',' + vh + ',' + cw + ',' + ch;
+  if (key === _vp.key) return;
+  _vp.key = key; _vp.x = vx; _vp.y = vy; _vp.w = vw; _vp.h = vh; _vp.full = full;
+  if (full) {
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, cw, ch);
+  } else {
+    renderer.setViewport(vx, vy, vw, vh);
+    renderer.setScissor(vx, vy, vw, vh);
+    renderer.setScissorTest(true);
+  }
+  // photoUniforms are in drawing-buffer pixels (pixelRatio is pinned to 1)
+  photoUniforms.off.value.set(vx, vy);
+  photoUniforms.res.value.set(vw, vh);
+}
+function resetViewportFull() {
+  const cw = innerWidth, ch = innerHeight;
+  renderer.setSize(cw, ch);
+  _vp.key = '';
+  setViewportState(0, 0, cw, ch, cw, ch);
+}
+function applyCameraView() {
+  if (orbitMode && !walk.enabled) return;
+  if (!liveMeta || !liveMeta.pose || !liveMeta.intr) return;
+  const P = liveMeta.pose;                    // 4x4 row-major c2w, OpenCV axes (+Z fwd, +Y down)
+  const intr = liveMeta.intr;                 // [fx, fy, cx, cy, W, H]
+  let fx = +intr[0], fy = +intr[1], W = (+intr[4]) || 640, H = (+intr[5]) || 480;
+  let cx = Number.isFinite(+intr[2]) ? +intr[2] : W / 2;
+  let cy = Number.isFinite(+intr[3]) ? +intr[3] : H / 2;
+  if (!(fx > 0 && fy > 0 && W > 0 && H > 0)) return;
+  // The live real frame (live/color.jpg) defines the true source aspect.  If meta.intr's W:H ever
+  // disagrees with it (e.g. a writer that still hardcodes the old 640x400), rescale to the real
+  // frame's pixel grid so the 3D view and the reference frame share one aspect / field of view.
+  if (REF.imgW > 0 && REF.imgH > 0 && Math.abs(REF.imgW / REF.imgH - W / H) > 0.01) {
+    const k = REF.imgW / W;
+    fx *= k; fy *= k; cx *= k; cy *= k; W = REF.imgW; H = REF.imgH;
+  }
+  // three.js camera looks along -Z with +Y up: flip the Y and Z columns
+  const m = new THREE.Matrix4().set(
+    P[0][0], -P[0][1], -P[0][2], P[0][3],
+    P[1][0], -P[1][1], -P[1][2], P[1][3],
+    P[2][0], -P[2][1], -P[2][2], P[2][3],
+    0, 0, 0, 1);
+  camera.position.set(P[0][3], P[1][3], P[2][3]);
+  camera.quaternion.setFromRotationMatrix(m);
+  camera.fov = 2 * Math.atan((H / 2) / fy) * 180 / Math.PI;   // exact vertical FOV from fy, H
+  camera.near = 0.05; camera.far = 100;
+  const cw = innerWidth, ch = innerHeight;
+  let extendFit = false;
+  if (mode === 'c') {
+    // camera passthrough: unchanged full-canvas framing
+    setViewportState(0, 0, cw, ch, cw, ch);
+    camera.aspect = W / H;
+  } else {
+    const fit = (params.get('fit') || 'contain').toLowerCase();
+    if (fit === 'extend' || fit === 'fill' || fit === 'cover') {
+      extendFit = true;
+      setViewportState(0, 0, cw, ch, cw, ch);
+      camera.aspect = cw / ch;                // vertical FOV exact; horizontal follows the canvas
+    } else {
+      const srcA = W / H, cA = cw / ch;
+      let vx = 0, vy = 0, vw = cw, vh = ch;
+      if (cA > srcA + 1e-4) { vw = Math.max(1, Math.round(ch * srcA)); vx = Math.floor((cw - vw) / 2); }
+      else if (cA < srcA - 1e-4) { vh = Math.max(1, Math.round(cw / srcA)); vy = Math.floor((ch - vh) / 2); }
+      setViewportState(vx, vy, vw, vh, cw, ch);
+      camera.aspect = vw / vh;                // exact W:H viewport -> exact horizontal & vertical FOV
+    }
+  }
+  camera.updateProjectionMatrix();
+  // g7: full OpenCV intrinsics -- off-axis principal point (cx, cy) + exact fx / fy pixel scale.
+  // three's PerspectiveCamera is symmetric (principal point at viewport centre).  With the camera
+  // axis flip used above (three camera (X,Y,Z) = OpenCV (x, -y, -z); clip.w = z), the NDC of an
+  // OpenCV camera-space point is  ndc_x = P0*x/z - P[8],  ndc_y = -P[5]*y/z - P[9].  To match
+  // u = fx*x/z + cx, v = fy*y/z + cy  (pixel -> ndc = (2u/W-1, 1-2v/H)) we need:
+  //     P[0] = 2 fx / W,  P[5] = 2 fy / H,  P[8] = 1 - 2 cx / W,  P[9] = 2 cy / H - 1.
+  // TUM fr1: cx=318.6 (W=640), cy=255.3 (H=480) -> P[8]=+0.004375, P[9]=+0.06375: content moves
+  // 15.3 px DOWN and 1.4 px LEFT relative to the old symmetric projection, so the optical axis
+  // lands on pixel (cx, cy) exactly as in the real dataset frame.  (Sign check: optical axis in
+  // three camera space is (0,0,-z) -> ndc_x = -P[8] = 2cx/W - 1 -> u = cx; ndc_y = -P[9] =
+  // 1 - 2cy/H -> v = cy.)  In ?fit=extend mode the canvas is wider/narrower than the source, so
+  // P[0] keeps the symmetric (vertical-FOV-preserving) scale and only the principal point shifts.
+  {
+    const E = camera.projectionMatrix.elements;
+    if (!extendFit) E[0] = 2 * fx / W;
+    E[5] = 2 * fy / H;
+    E[8] = 1 - 2 * cx / W;
+    E[9] = 2 * cy / H - 1;
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  }
+}
+
+function rebuild() {
+  if (!liveData) return;
+  if (underMesh && mode !== 't') underMesh.visible = false;
+  let g;
+  // ?notex=1 previews the dataset-mesh case (meta without texplanes -> t falls back to vertex colours)
+  const tp = (liveMeta && liveMeta.texplanes && params.get('notex') !== '1') ? liveMeta.texplanes : [];
+  const hasAtlas = atlasReady();
+  if (mode === 't' && hasAtlas) {
+    // g7: true photo-textured unlit mode from the UV atlas (independent of v vertex colours)
+    g = buildPhotoGeometry(liveData);
+    if (mesh) { mesh.geometry.dispose(); mesh.geometry = g; mesh.material = matPhotoAtlasUnlit; }
+    else { mesh = new THREE.Mesh(g, matPhotoAtlasUnlit); scene.add(mesh); }
+    if (underMesh) underMesh.visible = false;
+  } else if (mode === 't' && liveData.plane && tp.length) {
+    const gt = buildTexGeometry(liveData, tp);
+    g = gt[0];
+    if (mesh) { mesh.geometry.dispose(); mesh.geometry = g; mesh.material = gt[1]; }
+    else { mesh = new THREE.Mesh(g, gt[1]); scene.add(mesh); }
+    // photo vertex-colour mesh underneath: visible wherever the plane texture alpha mask is 0
+    const gu = buildPhotoGeometry(liveData);
+    if (underMesh) { underMesh.geometry.dispose(); underMesh.geometry = gu; }
+    else { underMesh = new THREE.Mesh(gu, matPhoto); underMesh.renderOrder = -1; scene.add(underMesh); }
+    underMesh.visible = true;
+  } else if (mode === 'remat' && liveData.lab) {
+    // synthetic re-material (brick / wood) is now an OPT-IN for testing; the default r mode keeps
+    // the real albedo (photo colours) + lighting + AO + shadows  (faithful relight)
+    g = buildRematGeometry(liveData);
+    if (mesh) { mesh.geometry.dispose(); mesh.geometry = g; mesh.material = rematMaterials; }
+    else { mesh = new THREE.Mesh(g, rematMaterials); scene.add(mesh); }
+  } else if ((mode === 'r' || mode === 'remat')) {
+    g = buildPhotoGeometry(liveData, true);
+    // g7: with an atlas+uv the albedo comes from the textured map (vertex colours ignored);
+    // without atlas this is exactly the g6 per-vertex-colour MeshStandardMaterial path.
+    const litMat = hasAtlas ? matPhotoAtlasLit : matPhotoLit;
+    if (mesh) { mesh.geometry.dispose(); mesh.geometry = g; mesh.material = litMat; }
+    else { mesh = new THREE.Mesh(g, litMat); scene.add(mesh); }
+  } else if (mode === 'c') {
+    g = buildPhotoGeometry(liveData);
+    if (mesh) { mesh.geometry.dispose(); mesh.geometry = g; mesh.material = screenPhotoMat; }
+    else { mesh = new THREE.Mesh(g, screenPhotoMat); scene.add(mesh); }
+  } else {
+    g = buildPhotoGeometry(liveData);
+    if (mesh) { mesh.geometry.dispose(); mesh.geometry = g; mesh.material = matPhoto; }
+    else { mesh = new THREE.Mesh(g, matPhoto); scene.add(mesh); }
+    // t-mode without texplanes (dataset mesh) falls back to this photo vertex-colour under-mesh:
+    // make sure a leftover under-mesh from an earlier t build is not shown twice / stale.
+    if (underMesh && mode === 't') underMesh.visible = false;
+  }
+  setPoints(g, (mode === 'c' && params.get('psz') !== '0'));   // v no longer gets the splat lattice overlay
+  // the live mesh is an interior shell: with the shell casting from a sun above, the walls/ceiling
+  // block the light and the whole room goes black. Default: the shell only receives; small items
+  // (skirting, window frames) cast.  ?nocs=0 lets the shell cast as well.
+  // r mode: the window-direction key light sits INSIDE the room, so the shell casts AND receives
+  // (r: castShadow=true default, ?nocs=1 disables); c/v/t keep the original receive-only default.
+  applyWBTint();
+  applyModeLighting();   // re-evaluate preset (dataset vs room02 may only be known once meta arrived)
+  applyShadowFlags();
+  if (g.boundingSphere) {
+    updateLighting(g.boundingSphere.center, g.boundingSphere.radius || 1);
+    if (!fitted && orbitMode) {
+      const c = g.boundingSphere.center, rad = g.boundingSphere.radius || 1;
+      controls.target.copy(c);
+      camera.position.copy(c).add(new THREE.Vector3(1.0, -0.8, -1.8).normalize().multiplyScalar(rad * 2.2));
+      fitted = true;
+    }
+  }
+  setGeometryAO(g);
+  const ms = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  ms.forEach(m => patchAO(m, m === matPhotoLit));
+  if (params.get('dbg') === '1') {
+    console.log('relight-dbg ' + JSON.stringify({
+      mode, env: !!scene.environment, envI: scene.environmentIntensity,
+      hemi: hemi.intensity, dir: dl.intensity, amb: amb.intensity, exposure: renderer.toneMappingExposure,
+      castShadow: mesh.castShadow, receiveShadow: mesh.receiveShadow, shadowType: renderer.shadowMap.type,
+      dlPos: dl.position.toArray().map(x => +x.toFixed(2)), dlTarget: dl.target.position.toArray().map(x => +x.toFixed(2)),
+      shadowCam: { halfExtent: +dl.shadow.camera.right.toFixed(2), near: +dl.shadow.camera.near.toFixed(2), far: +dl.shadow.camera.far.toFixed(2) },
+      winKey: winKey ? { center: winKey.center.toArray().map(x => +x.toFixed(2)), inward: winKey.inward.toArray().map(x => +x.toFixed(2)) } : null,
+      bounce: bounceLight ? bounceLight.intensity : 0, winLights: winLights.length,
+      brdf: g.userData.brdf || null, aoLen: lastAO ? lastAO.length : 0, nV: liveData.nV,
+      aoStrength: getAOStrength(), nsmooth: g.userData.nsmooth || null, dataset: isDatasetScene(),
+      mat: Array.isArray(mesh.material) ? 'multi' : (mesh.material === matPhotoAtlasLit ? 'atlasLit' : mesh.material === matPhotoAtlasUnlit ? 'atlasUnlit'
+        : mesh.material === matPhotoLit ? 'photoLit' : mesh.material === matPhoto ? 'photoBasic' : mesh.material === screenPhotoMat ? 'screenPhoto' : 'other'),
+      atlas: atlasReady() ? atlasInfo : ((liveMeta && liveMeta.atlas) ? { pending: true } : null),
+      hasUV: !!(g.attributes && g.attributes.uv),
+      wb: getWB(), rpreset: litDsKey, rough: matPhotoAtlasLit.roughness, matenv: matPhotoAtlasLit.envMapIntensity,
+      sun: updateLighting.last || null,
+    }));
+  }
+}
+
+// ==== online parametric room shell (live/shell.json from live_shell.py) ======================
+// Extends the observed planes / photo textures to the room bbox (fills un-observed wall parts and
+// the ceiling with a neutral synthetic quad).  Drawn BEFORE the real mesh (renderOrder -2), so the
+// reconstruction always wins where it exists; no alphaTest here (RGB incl. extrapolated colour).
+let shellGroup = null, shellStamp = null, shellBusy = false, lastShellPull = 0;
+const shellTexLoader = new THREE.TextureLoader();
+function disposeShell() {
+  if (!shellGroup) return;
+  scene.remove(shellGroup);
+  shellGroup.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
+  });
+  shellGroup = null;
+}
+function loadShellTexAsync(file, stamp) {
+  // resolve only AFTER the image is decoded: a MeshBasicMaterial whose map is still loading renders BLACK,
+  // which was the cause of the "central black hole for 30 s after a shell rebuild" regression.
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const tx = new THREE.Texture(img);
+      tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;   // uv outside [0,1] stretches edge pixels
+      tx.colorSpace = THREE.SRGBColorSpace;
+      tx.minFilter = THREE.LinearFilter; tx.magFilter = THREE.LinearFilter;
+      tx.generateMipmaps = false;
+      tx.needsUpdate = true;
+      resolve(tx);
+    };
+    img.onerror = () => resolve(null);
+    img.src = dataRoot + '' + file + '?t=' + stamp;
+  });
+}
+const _shellNoiseTex = {};
+function shellNoiseTexture(kind) {
+  // low-contrast plaster / ceiling-panel procedural texture for shell quads without a photo texture
+  const _k = kind | 0;
+  if (_shellNoiseTex[_k]) return _shellNoiseTex[_k];
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#d9d9d4'; g.fillRect(0, 0, 256, 256);
+  const img = g.getImageData(0, 0, 256, 256); const d = img.data;
+  let seed = 12345 + (kind | 0) * 777;
+  for (let i = 0; i < d.length; i += 4) {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    const n = ((seed >> 16) & 255) / 255 - 0.5;
+    const v = d[i] + n * 12; d[i] = d[i + 1] = d[i + 2] = v;
+  }
+  g.putImageData(img, 0, 0);
+  if (kind === 3) {
+    g.strokeStyle = 'rgba(110,110,110,0.38)'; g.lineWidth = 2;
+    for (let k = 0; k <= 256; k += 64) {
+      g.beginPath(); g.moveTo(k, 0); g.lineTo(k, 256); g.stroke();
+      g.beginPath(); g.moveTo(0, k); g.lineTo(256, k); g.stroke();
+    }
+  }
+  const tx = new THREE.CanvasTexture(c); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(3, 3);
+  tx.colorSpace = THREE.SRGBColorSpace; _shellNoiseTex[_k] = tx; return tx;
+}
+function disposeShellGroup(grp) {
+  if (!grp) return;
+  scene.remove(grp);
+  grp.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) { if (o.material.map && o.material.map !== _shellNoiseTex[0] && o.material.map !== _shellNoiseTex[3]) o.material.map.dispose(); o.material.dispose(); }
+  });
+}
+async function buildShell(sh) {
+  const grp = new THREE.Group(); grp.name = 'roomShell';
+  // load every photo texture FIRST; keep the previous shell on screen until all are decoded
+  const texs = await Promise.all((sh.quads || []).map((q) => q.tex ? loadShellTexAsync(q.tex, sh.time) : Promise.resolve(null)));
+  let qi = 0;
+  for (const q of sh.quads) {
+    const tx = texs[qi++];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(q.corners.flat(), 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute((q.uv_three || q.uv).flat(), 2));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    g.computeVertexNormals();
+    const opt = { side: THREE.DoubleSide, transparent: false, depthWrite: true, depthTest: true,
+      toneMapped: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 };
+    let mat;
+    if (q.tex && tx) {
+      mat = new THREE.MeshBasicMaterial(Object.assign({ map: tx }, opt));
+    } else {
+      const c = q.color || [0.82, 0.82, 0.80];
+      mat = new THREE.MeshBasicMaterial(Object.assign({ map: shellNoiseTexture(q.kind), color: new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace) }, opt));
+      // subtle grain ONLY on synthetic / un-textured quads (on photo textures it produced white speckle bands)
+      mat.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+          { vec2 _fc = floor(gl_FragCoord.xy);
+            float _g1 = fract(sin(dot(_fc, vec2(12.9898, 78.233))) * 43758.5453);
+            float _g2 = fract(sin(dot(floor(_fc * 0.25), vec2(39.346, 11.135))) * 24634.6345);
+            diffuseColor.rgb *= (0.97 + 0.04 * _g1 + 0.03 * (_g2 - 0.5)); }`);
+      };
+    }
+    const m = new THREE.Mesh(g, mat);
+    m.renderOrder = -2; m.castShadow = false; m.receiveShadow = false;
+    grp.add(m);
+  }
+  return grp;
+}
+async function updateShell() {
+  if (shellBusy) return; shellBusy = true;
+  try {
+    const r = await fetch(dataRoot + 'shell.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) { return; }
+    const sh = await r.json();
+    if (sh.time === shellStamp) return;
+    if (!sh.quads || !sh.quads.length) { shellStamp = sh.time; const old0 = shellGroup; shellGroup = null; disposeShellGroup(old0); return; }
+    const grp = await buildShell(sh);      // all textures decoded before any visible change
+    const old = shellGroup;
+    shellGroup = grp;
+    grp.visible = !(mode === 'c' && !orbitMode);
+    scene.add(grp);
+    if (old) disposeShellGroup(old);       // atomic swap: old shell stays until the new one is ready
+    shellStamp = sh.time;
+    document.title = 'shell:' + sh.quads.length + ' vis:' + grp.visible + ' mode:' + mode;
+  } catch (e) { /* ignore */ } finally { shellBusy = false; }
+}
+
+async function poll() {
+  try {
+    const r = await fetch(dataRoot + 'meta.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) { statusEl.textContent = '等待 live_scan.py 开始写入 live/meta.json …'; return; }
+    const m = await r.json();
+    if (selectedPose && m.offline) {
+      m.pose = selectedPose;
+      m.dataset_frame = Number(selectedFrame);
+      m.cam = selectedPose.slice(0,3).map(row => row[3]);
+    }
+    const cls = m.cls ? ` · 墙 ${m.cls[1] || 0} 地 ${m.cls[2] || 0} 顶 ${m.cls[3] || 0} 其它 ${m.cls[0] || 0}` : '';
+    statusEl.textContent = `${m.replay ? '数据集回放' : '实时扫描'} · 第 ${m.frames} 帧 · ${m.faces} 面 · ${m.fps} fps${cls}`;
+    const firstDataset = !liveMeta && m.offline && m.splat;
+    liveMeta = m;
+    if (firstDataset) document.body.id = params.get('ui') === '0' ? 'hideui' : '';
+    if (firstDataset && !params.has('mode') && !params.has('remat')) {
+      mode = 't';
+      onModeChange();
+    }
+    gsPump();                 // g9: pick up meta.splat (first fetch starts immediately) / pose changes
+    if (m.offline && mode === 'c' && !orbitMode) {
+      statusEl.textContent = m.replay ? 'TUM  /  回放照片' : 'TUM  /  参考照片';
+      if (mesh) mesh.visible = false;
+      return;
+    }
+    if (mesh) mesh.visible = true;
+    if (m.offline && gsActive()) {
+      const source = m.replay ? 'TUM 回放 · 第 ' + m.frames + ' 帧 · 预建 3DGS' : 'TUM  /  Freiburg 1  ·  3DGS';
+      statusEl.textContent = gs.ready ? source : '正在渲染房间…';
+      return;
+    }
+    if (m.offline) statusEl.textContent = mode === 'c' ? 'TUM  /  参考照片' : 'TUM  /  网格视图';
+    if (mode !== 'c' && performance.now() - lastShellPull > 900) { lastShellPull = performance.now(); updateShell(); }
+    if (m.extra && m.extra.time !== undefined && m.extra.time !== lastExtraStamp) { lastExtraStamp = m.extra.time; loadExtra(); }
+    if (m.window && m.window.time !== undefined && m.window.time !== lastWinStamp) { lastWinStamp = m.window.time; loadWindows(); }
+    // g7: optional UV atlas (uv.bin + atlas image).  Loaded before the mesh so the first
+    // buildPhotoGeometry already carries the uv attribute; if it arrives later (or changes),
+    // loadAtlas() re-attaches liveData.uv and calls rebuild().  No m.atlas -> vertex colours.
+    const aKey = atlasStampOf(m);
+    if (aKey) {
+      if (aKey !== atlasKey && !atlasLoading) { atlasKey = aKey; await loadAtlas(m, aKey); }
+    } else if (atlasKey) { clearAtlas(); if (liveData) rebuild(); }
+    // a writer without meta.time still gets a stable stamp (verts/faces/frames/pose/intr) instead of
+    // refetching mesh.bin on every 250 ms poll
+    const mStamp = (m.time !== undefined) ? m.time : ('v' + m.verts + 'f' + m.faces + 'fr' + m.frames
+      + 'p' + (m.pose ? m.pose[0][3] + ',' + m.pose[1][3] + ',' + m.pose[2][3] : '')
+      + 'i' + (m.intr ? m.intr.join(',') : ''));
+    if (mStamp !== lastStamp) {
+      const b = await (await fetch(dataRoot + 'mesh.bin?t=' + Date.now(), { cache: 'no-store' })).arrayBuffer();
+      try { liveData = parseLive(b); applyAtlasToLiveData(); rebuild(); lastStamp = mStamp; }
+      catch (e) { statusEl.textContent = 'mesh parse error: ' + e.message; }
+    }
+    // AO AFTER the mesh update: worker writes AO for the same vertices as mesh.bin -> lengths match
+    const aStamp = m.ao ? ((m.ao.time !== undefined) ? m.ao.time : ('a' + m.ao.nV + ':' + m.ao.mean + ':' + m.ao.rays + ':' + (m.ao.bytes || ''))) : null;
+    if (m.ao && aStamp !== lastAOStamp) {
+      lastAOStamp = aStamp;
+      try {
+        const ab = await (await fetch(dataRoot + 'ao.bin?t=' + Date.now(), { cache: 'no-store' })).arrayBuffer();
+        const dv = new DataView(ab);
+        const mg = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
+        const n = dv.getUint32(4, true);
+        lastAO = new Float32Array(ab.slice(8, 8 + n * 4));
+        if (mg === 'RAO2' && ab.byteLength >= 8 + n * 16) {
+          aoPos = new Float32Array(ab.slice(8 + n * 4, 8 + n * 4 + n * 12));
+          buildAOGrid();
+        } else { aoPos = null; aoGrid = null; }
+        aoResCache = null;
+        applyAOToMesh();
+      } catch (e) { /* ignore */ }
+    }
+  } catch (e) { statusEl.textContent = 'waiting: ' + e.message; }
+}
+
+// ==== g9: 3D Gaussian-Splatting display path (3DGS render micro-service at meta.splat.url) =======
+// meta.splat = {url:'http://127.0.0.1:8792/render', w:640, h:480, time:...} activates a 2D-canvas
+// overlay for modes r/v/t showing the 3DGS novel-view render for the current camera pose
+// (GET <url>?pose=<16 floats row-major c2w OpenCV>&fmt=jpg&bg=0.5).  ?splat=<url> is a debug
+// override (no meta.splat needed) and ?gs=0 forces the old three.js mesh path for A/B tests.
+// c mode stays the real-frame passthrough.  The complete three.js mesh/atlas/relight path above is
+// kept untouched as the fallback: if the GS request fails we flag the current splat spec and fall
+// back to three.js for this mode (no retry loop; a new meta.splat.time / URL retries once).
+// r/v are honest *display grades* of the same GS render (no re-rendering, no feedback loop):
+//   t = natural colour, with training-view detail by default for the offline room;
+//   r = gentle relight-style grade: soft S-curve contrast, slightly warmer WB, window-side daylight
+//       gradient + soft vignette, then a one-shot in-grade mean-luma trim to the real-frame mean
+//       with a C1 highlight shoulder (no clipping).  ?gsgrade=0 disables the grade;
+//   v = albedo-like flattened grade: -7% saturation, lower contrast / lifted shadows, mean luma
+//       preserved to the real frame.
+// All auto-exposure / auto-gain machinery is idle while GS mode is active (the GS render already
+// matches the real frame exposure; no double exposure).
+const GS_DISABLED = params.get('gs') === '0';
+const GS_GRADE_ON = params.get('gsgrade') !== '0';
+// g10 tuning (reviewer feedback on G6-D1): v gentler (-7% saturation, contrast x0.935), r warm WB
+// dimmed (1.008 / 1.0 / 0.988) + highlight shoulder moved up (knee 0.90 -> asymptote 0.988),
+// and a mild luma-only unsharp mask for r & t (default amount 0.30, sigma 1.3 px at 1280 wide;
+// ?gsunsharp=0 disables, ?gsunsharp_sigma= / ?gswbr= ?gswbg= ?gswbb= override).
+const GS_CFG = {
+  settle: Math.max(40, qf('gsdebounce', 130)),
+  contrast: qf('gscontrast', 0.32), warm: qf('gswarm', 1.0), light: qf('gslight', 1.1), vig: qf('gsvig', 0.10),
+  wbR: qf('gswbr', 0.008), wbG: qf('gswbg', 0.0), wbB: qf('gswbb', -0.012),
+  knee: qf('gsknee', 0.90), top: qf('gstop', 0.988),
+  desat: qf('gsdesat', 0.07), flat: qf('gsflat', 0.065),
+  unsharp: Math.max(0, qf('gsunsharp', params.get('detail') === '0' ? 0.30 : 0.65)),
+  unsharpSigma: Math.max(0.3, qf('gsunsharp_sigma', params.get('detail') === '0' ? 1.3 : 1.85)),
+};
+const gsCanvas = document.createElement('canvas');
+gsCanvas.id = 'gscanvas';
+gsCanvas.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:4;display:none;background:#0d0f13;';
+document.body.appendChild(gsCanvas);
+const walk = new RoomWalk(gsCanvas);
+const tip = document.getElementById('tip');
+const originalTip = tip.textContent;
+const originalModes = Array.from(modeSel.options, option => option.text);
+const gs = {
+  canvas: gsCanvas, ctx: gsCanvas.getContext('2d', { alpha: false }),
+  specKey: '', failedKey: '', lastKickKey: '', pendingPose: null, pendingTimer: 0,
+  preview: false,
+  seq: 0, aborter: null, img: null, imgSeq: 0, ready: false, iw: 640, ih: 480,
+  srcCanvas: null, srcCtx: null, srcData: null, srcSeq: -1,
+  gradeCanvas: null, gradeCtx: null, graded: null,
+  visible: false, dirty: true, drawnMode: '', drawnTarget: '', drawInfo: null,
+  okCount: 0, errCount: 0, lastErr: '', lastLatency: 0, lastPose: '', lastReqPose: '', lastReqAt: 0,
+};
+function splatSpec() {
+  if (GS_DISABLED) return null;
+  if (params.has('splat')) {
+    const u = params.get('splat');
+    if (!u || u === '0' || u === 'off') return null;
+    const bg = qf('gsbg', 0.5);
+    return { url: u, w: 640, h: 480, bg, key: 'url|' + u + '|' + bg };
+  }
+  const s = liveMeta && liveMeta.splat;
+  if (s && typeof s === 'object' && s.url) {
+    const t = (s.time !== undefined) ? s.time : (liveMeta.time !== undefined ? liveMeta.time : '');
+    const bg = (s.bg !== undefined && Number.isFinite(+s.bg)) ? +s.bg : 0.5;
+    return { url: s.url, w: +s.w || 640, h: +s.h || 480, bg, key: [s.url, s.w || '', s.h || '', t, bg].join('|') };
+  }
+  return null;
+}
+function gsActive() {
+  if (mode === 'c') return false;
+  const sp = splatSpec();
+  return !!(sp && gs.failedKey !== sp.key);
+}
+function gsPose() {
+  camera.updateMatrixWorld(true);
+  const e = camera.matrixWorld.elements;
+  // three camera world basis: col0=right, col1=up, col2=back.  OpenCV c2w columns = right, down, forward.
+  const rx = e[0], ry = e[1], rz = e[2];
+  const dx = -e[4], dy = -e[5], dz = -e[6];
+  const fx = -e[8], fy = -e[9], fz = -e[10];
+  const px = e[12], py = e[13], pz = e[14];
+  return [rx, dx, fx, px, ry, dy, fy, py, rz, dz, fz, pz, 0, 0, 0, 1];
+}
+function gsPoseString() {
+  return walk.pose(gsPose()).map((x) => (Math.abs(x) < 5e-7 ? 0 : x).toFixed(6)).join(',');
+}
+function gsEnsureCanvasSize() {
+  const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
+  if (gsCanvas.width !== w || gsCanvas.height !== h) { gsCanvas.width = w; gsCanvas.height = h; gs.dirty = true; }
+  if (gs.ctx) { gs.ctx.imageSmoothingEnabled = true; gs.ctx.imageSmoothingQuality = 'high'; }
+}
+function gsSyncCanvas() {
+  const act = gsActive();
+  if (act !== gs.visible) {
+    gs.visible = act;
+    const explore = !!(act && liveMeta?.offline);
+    walk.setEnabled(explore);
+    tip.textContent = explore ? '拖动环视  ·  右键平移  ·  滚轮前后  ·  H 隐藏界面' : originalTip;
+    const modes = explore ? ['参考照片', '窗光重照', '柔和色彩', '自然色彩', '装修换材质'] : originalModes;
+    Array.from(modeSel.options).forEach((option, i) => { option.text = modes[i]; });
+    document.title = explore ? 'Freiburg 1 · Relight' : 'Relight';
+    if (!act) {
+      if (gs.pendingTimer) { clearTimeout(gs.pendingTimer); gs.pendingTimer = 0; }
+      gs.pendingPose = null;
+      if (gs.aborter) { try { gs.aborter.abort(); } catch (e) {} gs.aborter = null; }
+      gs.seq++;
+      gs.lastKickKey = '';
+    }
+  }
+  gsCanvas.style.display = gs.visible ? 'block' : 'none';
+  document.getElementById('sunControl').hidden = !walk.enabled || !lightingMode();
+  renderer.domElement.style.display = gs.visible ? 'none' : 'block';
+  gsEnsureCanvasSize();
+}
+function gsOnModeChange() {
+  gs.drawnMode = ''; gs.dirty = true;
+  gsSyncCanvas();
+  if (liveMeta?.offline && mode === 'c') {
+    modeSel.options[0].text = '参考照片';
+    tip.textContent = 'Freiburg 1  ·  第 ' + liveMeta.dataset_frame + ' 帧';
+  }
+  if (gs.visible) { gsPump(); gsDraw(); }
+  else {
+    if (gs.aborter) { try { gs.aborter.abort(); } catch (e) {} gs.aborter = null; }
+    gs.seq++;
+  }
+}
+function gsResize() {
+  gsEnsureCanvasSize();
+  gs.dirty = true;
+  if (gsActive()) { gsPump(); gsDraw(); }
+}
+function gsKick(pose, sp) {
+  if (!sp || mode === 'c' || gs.failedKey === sp.key) return;
+  const moving = gs.ready && pose !== gs.lastPose && !!liveMeta?.offline;
+  gs.pendingPose = { str: pose, preview: moving };
+  clearTimeout(gs.pendingTimer);
+  if (moving) {
+    gs.pendingTimer = setTimeout(() => {
+      gs.pendingPose = { str: pose, preview: false };
+      gsFlush();
+    }, GS_CFG.settle);
+  }
+  gsFlush();
+}
+function gsFlush() {
+  // Single flight: finish the visible frame, then render only the newest camera pose.
+  if (gs.aborter) return;
+  const p = gs.pendingPose; gs.pendingPose = null;
+  if (!p || !gsActive()) return;
+  const sp = splatSpec(); if (!sp || gs.failedKey === sp.key) return;
+  gsRequest(p.str, sp, p.preview);
+}
+async function gsRequest(poseStr, sp, preview) {
+  const seq = ++gs.seq;
+  const ac = new AbortController();
+  gs.aborter = ac;
+  const timeout = setTimeout(() => ac.abort(), 12000);
+  gs.lastReqPose = poseStr; gs.lastReqAt = performance.now();
+  const t0 = performance.now();
+  try {
+    const url = new URL(sp.url, location.href);
+    url.searchParams.set('pose', poseStr);
+    url.searchParams.set('fmt', 'jpg');
+    url.searchParams.set('bg', sp.bg);
+    if (liveMeta?.offline && (lightingMode() || params.get('detail') !== '0')) url.searchParams.set('detail', '1');
+    if (lightingMode()) {
+      url.searchParams.set('lighting', mode);
+      url.searchParams.set('power', sunPower.value);
+    }
+    if (preview) url.searchParams.set('preview', '1');
+    const resp = await fetch(url, { cache: 'no-store', signal: ac.signal });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const blob = await resp.blob();
+    if (seq !== gs.seq) return;
+    let img;
+    if (typeof createImageBitmap === 'function') img = await createImageBitmap(blob);
+    else img = await new Promise((res, rej) => {
+      const im = new Image(); const u = URL.createObjectURL(blob);
+      im.onload = () => { URL.revokeObjectURL(u); res(im); };
+      im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('image decode failed')); };
+      im.src = u;
+    });
+    if (seq !== gs.seq) { if (img && img.close) { try { img.close(); } catch (e) {} } return; }
+    if (gs.img && gs.img.close && gs.img !== img) { try { gs.img.close(); } catch (e) {} }
+    gs.img = img; gs.ready = true; gs.imgSeq++;
+    gs.preview = preview;
+    gs.iw = img.width || img.naturalWidth || sp.w; gs.ih = img.height || img.naturalHeight || sp.h;
+    gs.graded = null; gs.srcData = null; gs.srcSeq = -1;
+    gs.lastLatency = Math.round(performance.now() - t0); gs.okCount++; gs.lastErr = '';
+    gs.lastPose = poseStr;
+    gsDraw();
+    if (params.get('dbg') === '1') console.log('relight-gs ' + JSON.stringify({ ok: true, seq, latencyMs: gs.lastLatency, w: gs.iw, h: gs.ih, n: gs.okCount, mode, grade: GS_GRADE_ON, pose: poseStr }));
+  } catch (e) {
+    if (seq !== gs.seq) return;                                // stale / aborted by a newer request
+    gs.errCount++; gs.lastErr = String((e && e.message) || e); gs.failedKey = sp.key; gs.ready = false;
+    if (params.get('dbg') === '1') console.log('relight-gs ' + JSON.stringify({ ok: false, err: gs.lastErr, fallback: 'three.js', mode }));
+    gsSyncCanvas();                                            // gsActive() is false now -> three.js path resumes
+    if (typeof lightState === 'function') { try { lightState(); } catch (e2) {} }
+    try { renderNow(); } catch (e2) {}
+  } finally {
+    clearTimeout(timeout);
+    if (gs.aborter === ac) {
+      gs.aborter = null;
+      gsFlush();
+    }
+  }
+}
+function gsPump() {
+  gsSyncCanvas();
+  if (!gsActive()) return;
+  const sp = splatSpec(); if (!sp) return;
+  if (sp.key !== gs.specKey) {                                 // new / republished meta.splat or URL override
+    if (gs.aborter) gs.aborter.abort();
+    gs.aborter = null;
+    gs.seq++;
+    clearTimeout(gs.pendingTimer);
+    gs.pendingPose = null;
+    if (liveMeta?.offline) walk.load(sp, liveMeta.dataset_frame ?? 0);
+    gs.specKey = sp.key; gs.failedKey = ''; gs.ready = false; gs.lastKickKey = ''; gs.graded = null; gs.srcData = null; gs.srcSeq = -1;
+    if (gs.img && gs.img.close) { try { gs.img.close(); } catch (e) {} }
+    gs.img = null; gs.imgSeq++; gs.dirty = true;
+  }
+  if (!liveMeta || !liveMeta.pose) { if (gs.visible && gs.dirty) gsDraw(); return; }
+  if (!orbitMode || walk.enabled) applyCameraView();
+  if (!(REF.mean > 1) && !photoLoading) updatePhotoTexture();  // real-frame mean for the r/v in-grade trim
+  const pose = gsPoseString();
+  const kickKey = [sp.key, pose, lightingMode(), sunPower.value].join('|');
+  if (kickKey !== gs.lastKickKey && gs.failedKey !== sp.key) {
+    gs.lastKickKey = kickKey;
+    gsKick(pose, sp);
+  }
+  const targetKey = (REF.mean > 1) ? REF.mean.toFixed(3) : 'native';
+  if (gs.visible && (gs.dirty || gs.drawnMode !== mode || gs.drawnTarget !== targetKey)) gsDraw();
+}
+function gsPrepareSrc() {
+  if (gs.srcData && gs.srcSeq === gs.imgSeq) return;
+  if (!gs.srcCanvas) { gs.srcCanvas = document.createElement('canvas'); gs.srcCtx = gs.srcCanvas.getContext('2d', { willReadFrequently: true }); }
+  if (gs.srcCanvas.width !== gs.iw || gs.srcCanvas.height !== gs.ih) { gs.srcCanvas.width = gs.iw; gs.srcCanvas.height = gs.ih; }
+  gs.srcCtx.drawImage(gs.img, 0, 0, gs.iw, gs.ih);
+  gs.srcData = gs.srcCtx.getImageData(0, 0, gs.iw, gs.ih).data;
+  gs.srcSeq = gs.imgSeq;
+}
+// g10: mild luma-only unsharp mask (in place on RGBA bytes).  The SAME delta is added to R,G,B of
+// each pixel, so chroma differences (R-G, B-G) are untouched -> zero colour fringing by construction.
+// Luma channel is blurred with a separable Gaussian (sigma in source pixels, kernel radius ~2.6σ,
+// edge-clamped); out = in + amount * (L - blur(L)).  Applied to r (after grade) and t (native).
+function gsUnsharp(rgba, w, h, amount, sigma) {
+  if (!(amount > 0)) return;
+  const n = w * h;
+  const L = new Float32Array(n), tmp = new Float32Array(n);
+  for (let i = 0, p = 0; i < n; i++, p += 4) L[i] = 0.2126 * rgba[p] + 0.7152 * rgba[p + 1] + 0.0722 * rgba[p + 2];
+  const rad = Math.max(1, Math.round(sigma * 2.6));
+  const ker = new Float32Array(2 * rad + 1); let ks = 0;
+  for (let i = -rad; i <= rad; i++) { const v = Math.exp(-(i * i) / (2 * sigma * sigma)); ker[i + rad] = v; ks += v; }
+  for (let i = 0; i < ker.length; i++) ker[i] /= ks;
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      let s = 0;
+      for (let k = -rad; k <= rad; k++) { let xx = x + k; if (xx < 0) xx = 0; else if (xx >= w) xx = w - 1; s += L[row + xx] * ker[k + rad]; }
+      tmp[row + x] = s;
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let s = 0;
+      for (let k = -rad; k <= rad; k++) { let yy = y + k; if (yy < 0) yy = 0; else if (yy >= h) yy = h - 1; s += tmp[yy * w + x] * ker[k + rad]; }
+      const i = y * w + x, p = i * 4;
+      // Keep sharpening bounded on silhouettes and bright window frames.
+      const d = Math.max(-9, Math.min(9, amount * (L[i] - s)));
+      // Uint8ClampedArray assignment clamps to 0..255 and rounds; chroma differences stay identical
+      rgba[p] = rgba[p] + d; rgba[p + 1] = rgba[p + 1] + d; rgba[p + 2] = rgba[p + 2] + d;
+    }
+  }
+}
+function gsBuildGrade(mode2) {
+  const w = gs.iw, h = gs.ih, n = w * h;
+  const target = (REF.mean > 1 && !(walk.enabled && walk.onPath)) ? (REF.mean / 255) : null;
+  const gradeOn = GS_GRADE_ON && !lightingMode() && (mode2 === 'r' || mode2 === 'v');
+  const ush = !gs.preview && (mode2 === 'r' || mode2 === 't') ? GS_CFG.unsharp : 0;
+  if (mode2 === 't' && !(ush > 0)) return null;                  // native, untouched
+  const key = [mode2, gs.imgSeq, target !== null ? target.toFixed(4) : 'n', gradeOn ? 1 : 0, GS_CFG.contrast, GS_CFG.warm, GS_CFG.light, GS_CFG.vig, GS_CFG.desat, GS_CFG.flat, GS_CFG.knee, GS_CFG.top, ush, GS_CFG.unsharpSigma, GS_CFG.wbR, GS_CFG.wbG, GS_CFG.wbB].join('|');
+  if (gs.graded && gs.graded.key === key && gs.graded.canvas === gs.gradeCanvas) return gs.gradeCanvas;
+  gsPrepareSrc();
+  const d = gs.srcData;
+  if (!gs.gradeCanvas) { gs.gradeCanvas = document.createElement('canvas'); gs.gradeCtx = gs.gradeCanvas.getContext('2d'); }
+  if (gs.gradeCanvas.width !== w || gs.gradeCanvas.height !== h) { gs.gradeCanvas.width = w; gs.gradeCanvas.height = h; gs.graded = null; }
+  const out = gs.gradeCtx.createImageData(w, h);
+  const od = out.data;
+  const ushSigma = GS_CFG.unsharpSigma * (w / 1280);             // radius in source pixels (1.3 px @1280)
+  if (mode2 === 't') {
+    // g10 t: native 3DGS render + optional mild luma-only unsharp (no colour/WB/contrast change)
+    od.set(d);
+    if (ush > 0) gsUnsharp(od, w, h, ush, ushSigma);
+  } else if (mode2 === 'r' && gradeOn) {
+    // r: relight-style display grade (all in sRGB 0..1): soft S-curve contrast on luma, slightly
+    // warmer white balance, directional window-side light gradient (brighter top-left/window, falloff
+    // toward bottom-right) and a soft vignette; then mean-luma trim to the real-frame mean with a C1
+    // exponential highlight shoulder (g10: knee 0.90 -> asymptote 0.988 => max ~252/255, p95 nearer
+    // the real frame; clipping kept <= ~1%).  ?gsgrade=0 skips the grade (native r).
+    const contrast = Math.min(0.9, Math.max(0, GS_CFG.contrast));
+    const wr = 1 + GS_CFG.wbR * GS_CFG.warm, wg = 1 + GS_CFG.wbG * GS_CFG.warm, wb = 1 + GS_CFG.wbB * GS_CFG.warm;
+    const la = GS_CFG.light, vg0 = Math.max(0, GS_CFG.vig);
+    const X = new Float32Array(n * 3);
+    let sumL = 0;
+    for (let y = 0; y < h; y++) {
+      const v = (y / Math.max(1, h - 1)) * 2 - 1;
+      for (let x = 0; x < w; x++) {
+        const u = (x / Math.max(1, w - 1)) * 2 - 1;
+        const i = (y * w + x) * 4, k = (y * w + x) * 3;
+        const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
+        const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        const s = l * l * (3 - 2 * l);
+        const l2 = l * (1 - contrast) + s * contrast;
+        const ratio = (l2 + 1e-4) / (l + 1e-4);
+        const grad = 1 + la * 0.072 * (-0.55 * v - 0.22 * u);
+        const rr = Math.sqrt(u * u * 0.85 + v * v);
+        const e = Math.min(1, Math.max(0, (rr - 0.72) / 0.65));
+        const vig = 1 - vg0 * Math.pow(e, 1.4);
+        const m = Math.max(0, grad * vig);
+        const R = Math.max(0, r * ratio * wr * m), G = Math.max(0, g * ratio * wg * m), B = Math.max(0, b * ratio * wb * m);
+        X[k] = R; X[k + 1] = G; X[k + 2] = B;
+        sumL += 0.2126 * R + 0.7152 * G + 0.0722 * B;
+      }
+    }
+    const k = Math.min(0.97, Math.max(0.3, GS_CFG.knee));
+    const top = Math.max(k + 0.005, Math.min(1.0, GS_CFG.top));
+    const span = top - k;
+    let gain = 1;
+    if (target !== null && sumL > n * 1e-4) gain = Math.min(2.0, Math.max(0.5, target * n / sumL));
+    if (target !== null) {
+      for (let it = 0; it < 6; it++) {
+        let sm = 0;
+        for (let j = 0; j < n * 3; j += 3) {
+          let a = X[j] * gain, b2 = X[j + 1] * gain, c2 = X[j + 2] * gain;
+          if (a > k) a = k + span * (1 - Math.exp(-(a - k) / span));
+          if (b2 > k) b2 = k + span * (1 - Math.exp(-(b2 - k) / span));
+          if (c2 > k) c2 = k + span * (1 - Math.exp(-(c2 - k) / span));
+          sm += 0.2126 * a + 0.7152 * b2 + 0.0722 * c2;
+        }
+        const m2 = sm / n;
+        if (Math.abs(m2 - target) < 0.0004 || m2 < 1e-5) break;
+        gain = Math.min(3.0, Math.max(0.3, gain * target / m2));
+      }
+    }
+    for (let j = 0, q = 0; j < n * 3; j += 3, q += 4) {
+      let a = X[j] * gain, b2 = X[j + 1] * gain, c2 = X[j + 2] * gain;
+      if (a > k) a = k + span * (1 - Math.exp(-(a - k) / span));
+      if (b2 > k) b2 = k + span * (1 - Math.exp(-(b2 - k) / span));
+      if (c2 > k) c2 = k + span * (1 - Math.exp(-(c2 - k) / span));
+      od[q] = Math.min(255, Math.max(0, a * 255 + 0.5));
+      od[q + 1] = Math.min(255, Math.max(0, b2 * 255 + 0.5));
+      od[q + 2] = Math.min(255, Math.max(0, c2 * 255 + 0.5));
+      od[q + 3] = 255;
+    }
+    if (ush > 0) gsUnsharp(od, w, h, ush, ushSigma);
+  } else if (mode2 === 'v' && gradeOn) {
+    // v: albedo-like grade, g10 gentler so it still reads as a normal photo -- -7% saturation
+    // (desat 0.07), contrast x0.935 (flat 0.065) around mid-grey = slight shadow lift, then mean
+    // luma preserved to the real frame.  (No unsharp: keeps the flatter base-colour look.)
+    const desat = Math.min(0.9, Math.max(0, GS_CFG.desat)), flat = Math.min(0.8, Math.max(0, GS_CFG.flat));
+    const tmp = new Float32Array(n * 3); let sum = 0;
+    for (let p = 0, i = 0, kk = 0; p < n; p++, i += 4, kk += 3) {
+      const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
+      const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      let R = l + (1 - desat) * (r - l), G = l + (1 - desat) * (g - l), B = l + (1 - desat) * (b - l);
+      R = 0.5 + (R - 0.5) * (1 - flat); G = 0.5 + (G - 0.5) * (1 - flat); B = 0.5 + (B - 0.5) * (1 - flat);
+      tmp[kk] = R; tmp[kk + 1] = G; tmp[kk + 2] = B;
+      sum += 0.2126 * R + 0.7152 * G + 0.0722 * B;
+    }
+    let gain = 1;
+    if (target !== null && sum > n * 1e-4) gain = Math.min(1.4, Math.max(0.7, target * n / sum));
+    for (let kk = 0, q = 0; kk < n * 3; kk += 3, q += 4) {
+      od[q] = Math.min(255, Math.max(0, tmp[kk] * gain * 255 + 0.5));
+      od[q + 1] = Math.min(255, Math.max(0, tmp[kk + 1] * gain * 255 + 0.5));
+      od[q + 2] = Math.min(255, Math.max(0, tmp[kk + 2] * gain * 255 + 0.5));
+      od[q + 3] = 255;
+    }
+  } else {
+    // ?gsgrade=0 (r / v native): only the optional unsharp for r applies
+    od.set(d);
+    if (ush > 0) gsUnsharp(od, w, h, ush, ushSigma);
+  }
+  gs.gradeCtx.putImageData(out, 0, 0);
+  gs.graded = { key, canvas: gs.gradeCanvas };
+  return gs.gradeCanvas;
+}
+function gsDraw() {
+  if (!gs.visible) return;
+  const ctx = gs.ctx, cw = gsCanvas.width, ch = gsCanvas.height;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#0d0f13'; ctx.fillRect(0, 0, cw, ch);
+  gs.dirty = false; gs.drawnMode = mode;
+  gs.drawnTarget = (REF.mean > 1) ? REF.mean.toFixed(3) : 'native';
+  if (gs.img && gs.ready) {
+    let src = gs.img, graded = false;
+    const wantProc = (GS_GRADE_ON && (mode === 'r' || mode === 'v')) || (((mode === 'r' || mode === 't') && GS_CFG.unsharp > 0));
+    if (wantProc) { const cv = gsBuildGrade(mode); if (cv) { src = cv; graded = true; } }
+    const iw = gs.iw, ih = gs.ih, cA = cw / ch, iA = iw / ih;
+    const fitParam = (params.get('fit') || (walk.enabled ? 'cover' : 'contain')).toLowerCase();
+    let dx = 0, dy = 0, dw = cw, dh = ch;
+    if (fitParam === 'extend' || fitParam === 'cover' || fitParam === 'fill') {     // crop-fill (like ?fit=extend)
+      if (cA > iA) { dh = cw / iA; dy = (ch - dh) / 2; } else { dw = ch * iA; dx = (cw - dw) / 2; }
+    } else {                                                                      // aspect-fit contain, centred
+      if (cA > iA) { dw = ch * iA; dx = (cw - dw) / 2; } else { dh = cw / iA; dy = (ch - dh) / 2; }
+    }
+    ctx.drawImage(src, dx, dy, dw, dh);
+    gs.drawInfo = { w: cw, h: ch, dx: Math.round(dx), dy: Math.round(dy), dw: Math.round(dw), dh: Math.round(dh), mode, graded, imgW: iw, imgH: ih };
+  } else {
+    gs.drawInfo = { w: cw, h: ch, placeholder: true, mode };
+  }
+  if (typeof lightState === 'function') { try { lightState(); } catch (e) {} }
+}
+window.__gs = gs;
+setInterval(gsPump, 150);        // timer-driven: starts the first GS fetch as soon as meta.splat is known and keeps orbit/resize in sync even when rAF is throttled (headless --virtual-time-budget)
+onModeChange();
+// keyboard: M cycles camera view -> 3D relight -> vertex colour -> plane textures ; H toggles the UI
+addEventListener('keydown', (e) => {
+  const k = (e.key || '').toLowerCase();
+  if (k === 'm') { mode = { c: 'r', r: 'v', v: 't', t: 'remat', remat: 'c' }[mode] || 'c'; onModeChange(); if (liveData) rebuild(); }
+  else if (k === 'h') { const ui = params.get('ui'); document.body.id = (document.body.id === 'hideui') ? '' : 'hideui'; }
+});
+setInterval(poll, 250);       // pose/meta at 4 Hz (mesh.bin is only refetched when m.time changes)
+poll();
+// ---- display-side smoothness: decoupled fast refresh of the live-frame texture ----------
+// (c passthrough previously refreshed color.jpg only once per 700 ms poll = 1.4 Hz;
+//  now ~11 Hz in camera view, 2 Hz in 3D modes where it only feeds the window quad)
+let _lastPhotoPull = 0;
+function photoTick() {
+  requestAnimationFrame(photoTick);
+  const now = performance.now();
+  if (liveMeta?.offline && !liveMeta.replay && photoTex) return;
+  const dt = (mode === 'c' && !orbitMode) ? 90 : 500;
+  if (!photoLoading && now - _lastPhotoPull >= dt) {
+    _lastPhotoPull = now;
+    camEl.src = photoSource + '?t=' + Date.now();
+    updatePhotoTexture();
+  }
+}
+photoTick();
+
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  _vp.key = '';                               // setSize() reset three's viewport -> re-apply on next applyCameraView
+  if (orbitMode) {
+    setViewportState(0, 0, innerWidth, innerHeight, innerWidth, innerHeight);
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+  } else {
+    applyCameraView();                        // re-applies viewport / scissor + photoUniforms res/off
+    if (!liveMeta || !liveMeta.intr) {        // no meta yet: full-canvas sampling like before
+      photoUniforms.off.value.set(0, 0);
+      photoUniforms.res.value.set(renderer.domElement.width, renderer.domElement.height);
+    }
+  }
+  gsResize();                                 // g9: resize GS canvas + redraw cached GS image (if active)
+});
+
+// ---- exposure measurement + closed-loop control (g5) -----------------------------------------
+// The rendered frame is measured from the default framebuffer right after renderer.render() in
+// tick(): gl.readPixels over the active viewport (so letterbox bars never bias auto exposure),
+// strided to ~250k samples, luminance = Rec.709 on the sRGB-encoded 8-bit output.  That is the
+// exact tone-mapped image the user/screenshot sees (render targets skip tone mapping in three).
+const _aeGl = renderer.getContext();
+const _aeVp = new THREE.Vector4();
+let _aeBuf = null;
+function measureRenderedLuma() {
+  try {
+    const vp = renderer.getViewport(_aeVp);   // CSS px == drawing-buffer px (pixelRatio pinned to 1)
+    const x = Math.max(0, Math.round(vp.x)), y = Math.max(0, Math.round(vp.y));
+    const w = Math.max(1, Math.round(vp.z)), h = Math.max(1, Math.round(vp.w));
+    const need = w * h * 4;
+    if (!_aeBuf || _aeBuf.length < need) _aeBuf = new Uint8Array(need);
+    _aeGl.readPixels(x, y, w, h, _aeGl.RGBA, _aeGl.UNSIGNED_BYTE, _aeBuf);
+    const step = Math.max(1, Math.round(Math.sqrt(w * h / 250000)));
+    let sum = 0, n = 0, cov = 0;
+    for (let yy = Math.floor(step / 2); yy < h; yy += step) {
+      const row = yy * w * 4;
+      for (let xx = Math.floor(step / 2); xx < w; xx += step) {
+        const p = row + xx * 4;
+        const r = _aeBuf[p], g = _aeBuf[p + 1], b = _aeBuf[p + 2];
+        sum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        if (Math.abs(r - 13) + Math.abs(g - 15) + Math.abs(b - 19) > 6) cov++;
+        n++;
+      }
+    }
+    return n ? { mean: sum / n, cov: cov / n, w, h } : null;
+  } catch (e) { return null; }
+}
+let _diagEl = null;
+function lightState() {
+  if (!_diagEl) { _diagEl = document.createElement('div'); _diagEl.id = 'lightdiag'; _diagEl.style.display = 'none'; document.body.appendChild(_diagEl); }
+  const st = {
+    mode, tm: tmKey, autoR: AE_R.on, autoV: AE_V.on, baseR: +AE_R.base.toFixed(4),
+    ref: +REF.mean.toFixed(2), refN: REF.n, gainR: +AE_R.gain.toFixed(4), gainV: +AE_V.gain.toFixed(4),
+    exp: +renderer.toneMappingExposure.toFixed(4), nR: AE_R.n, nV: AE_V.n, r: AE_R.last, v: AE_V.last,
+    viewport: [_vp.x, _vp.y, _vp.w, _vp.h], camAspect: +camera.aspect.toFixed(4), camFov: +camera.fov.toFixed(3),
+    brdf: (mesh && mesh.geometry && mesh.geometry.userData && mesh.geometry.userData.brdf) || null,
+    gs: (typeof gs !== 'undefined') ? (() => { const sp = splatSpec(); return {
+      active: gsActive(), visible: gs.visible, ready: gs.ready, failed: !!(sp && gs.failedKey === sp.key),
+      seq: gs.seq, ok: gs.okCount, err: gs.errCount, latencyMs: gs.lastLatency, imgW: gs.iw, imgH: gs.ih,
+      pose: gs.lastPose, grade: GS_GRADE_ON, unsharp: GS_CFG.unsharp, drawn: gs.drawInfo, lastErr: gs.lastErr,
+    }; })() : null,
+  };
+  _diagEl.textContent = JSON.stringify(st);
+  return st;
+}
+// Adapt the gain->mean-luma elasticity estimate from the previous (gain, out) pair, damp on
+// overshoot, then return the exponent for the multiplicative gain step (damped Newton in log space).
+function adaptElastic(S, outMean, err) {
+  if (S.prev && Math.abs(Math.log(S.gain / S.prev.gain)) > 0.01) {
+    const e = Math.log(outMean / S.prev.out) / Math.log(S.gain / S.prev.gain);
+    if (Number.isFinite(e) && e > 0.08 && e < 2.0) S.elastic = Math.min(1.5, Math.max(0.15, 0.45 * S.elastic + 0.55 * e));
+  }
+  if (err * S.prevErr < 0) S.elastic = Math.max(0.15, S.elastic * 0.6);   // sign flip = overshoot -> damp
+  return Math.min(2.8, Math.max(0.6, S.speed / S.elastic));
+}
+// One closed-loop step: compare rendered mean mean-luma against REF.mean * target, update the gain
+// of the active mode (r: exposure gain; v/t: unlit material gain clamped [0.8, 1.25]).
+// Returns { changed, converged }.
+function exposureTick(now) {
+  const r = (mode === 'r' || mode === 'remat');
+  if (!r && mode !== 'v' && mode !== 't') return { changed: false, converged: true };
+  const S = r ? AE_R : AE_V;
+  if (!S.on || !(REF.mean > 1)) return { changed: false, converged: true };   // no reference yet -> base exposure
+  const m = measureRenderedLuma();
+  // black / not ready / nothing but background: skip, never divide by ~0 or chase an empty view
+  if (!m || !(m.mean > 0.5) || m.cov < 0.02) return { changed: false, converged: false };
+  S.lastAdj = now;
+  const ratio = (REF.mean * AE_R.target) / m.mean;   // >1 -> rendered frame is darker than the real frame
+  const err = ratio - 1;
+  const adjusting = Math.abs(err) > S.deadband;
+  const gainBefore = S.gain;
+  let changed = false;
+  let limited = false;
+  if (adjusting) {
+    // multiplicative step in gain space; bounded per tick so a wrong elasticity can never diverge
+    const expo = adaptElastic(S, m.mean, err);
+    let stepR = Math.pow(ratio, expo);
+    const lo = r ? 0.74 : 0.88, hi = r ? 1.35 : 1.15;
+    stepR = Math.min(hi, Math.max(lo, stepR));
+    const newGain = Math.min(S.maxGain !== undefined ? S.maxGain : S.max, Math.max(S.minGain !== undefined ? S.minGain : S.min, S.gain * stepR));
+    if (Math.abs(newGain - S.gain) > 1e-6) {
+      S.gain = newGain; S.n++;
+      if (r) renderer.toneMappingExposure = rExposure(); else applyVTGain();
+      changed = true;
+    } else limited = true;      // gain clamp reached: nothing more can be done -> stable
+  }
+  // remember the (gain that produced m.mean, m.mean) pair BEFORE the change for next tick's elasticity
+  S.prev = { out: m.mean, gain: gainBefore };
+  S.prevErr = err;
+  S.last = { t: Math.round(now), real: +REF.mean.toFixed(2), out: +m.mean.toFixed(2), ratio: +ratio.toFixed(4),
+             gain: +S.gain.toFixed(4), exp: +renderer.toneMappingExposure.toFixed(4), cov: +m.cov.toFixed(3),
+             adj: adjusting, lim: limited, elastic: +S.elastic.toFixed(3) };
+  if (r) {
+    AE_R.hist.push(AE_R.last); if (AE_R.hist.length > 40) AE_R.hist.shift();
+    if (params.get('dbg') === '1' && ((adjusting && !limited) || !AE_R._convLogged)) {
+      AE_R._convLogged = !adjusting || limited;
+      console.log('relight-ae ' + JSON.stringify(lightState()));
+    }
+  } else {
+    lightState();
+    if (params.get('dbg') === '1' && ((adjusting && !limited) || !AE_V._convLogged)) {
+      AE_V._convLogged = !adjusting || limited;
+      console.log('relight-ae ' + JSON.stringify(lightState()));
+    }
+  }
+  return { changed, converged: !adjusting || limited };
+}
+window.__light = { AE_R, AE_V, REF, state: lightState, measure: measureRenderedLuma };
+const _clearCol = new THREE.Color();
+// One complete frame: camera from meta (every frame, so a changed pose / intr is picked up at once),
+// clean letterbox bars when the source aspect does not fill the canvas, then the scene render.
+function renderNow() {
+  if (!orbitMode) { applyCameraView(); }
+  if (gsActive()) { gsPump(); return; }   // g9: 3DGS canvas overlay is showing -> skip three.js mesh render
+  if (_vp.key === '') {   // no meta / intr yet: keep the full-canvas screen-space mapping of old
+    photoUniforms.off.value.set(0, 0);
+    photoUniforms.res.value.set(renderer.domElement.width, renderer.domElement.height);
+  }
+  if (!_vp.full && _vp.key) {
+    // letter/pillarbox: clear the whole canvas to the page colour first, then draw only in the viewport
+    const pc = renderer.getClearColor(_clearCol), pa = renderer.getClearAlpha();
+    renderer.setScissorTest(false);
+    renderer.setClearColor(0x0d0f13, 1);
+    renderer.clear(true, true, true);
+    renderer.setClearColor(pc, pa);
+    renderer.setScissorTest(true);
+  }
+  renderer.render(scene, camera);
+}
+function tick() {
+  requestAnimationFrame(tick);
+  if (orbitMode && !walk.enabled) { controls.update(); }
+  renderNow();
+}
+// Auto-exposure / auto-gain runs on its own setInterval (not on rAF): it must also converge when
+// requestAnimationFrame is throttled (background tab, headless --virtual-time-budget screenshots
+// where timers advance but rAF rarely fires).  Each tick renders one fresh frame, reads the
+// backbuffer and updates the gain; once converged for the current (mode, frame, camera, mesh)
+// state it goes idle -- no extra renders / readbacks until something actually changes.
+function aeWatchKey() {
+  const q = camera.quaternion, p = camera.position, lm = liveMeta;
+  return [mode, _vp.key, REF.mean.toFixed(2), lm ? lm.time : '', lm ? lm.frames : '', lm && lm.pose ? lm.pose[0][3].toFixed(3) + ',' + lm.pose[1][3].toFixed(3) + ',' + lm.pose[2][3].toFixed(3) : '',
+    p.x.toFixed(3), p.y.toFixed(3), p.z.toFixed(3), q.x.toFixed(4), q.y.toFixed(4), q.z.toFixed(4), q.w.toFixed(4),
+    camera.fov.toFixed(2), camera.aspect.toFixed(3), liveData ? liveData.nV : 0,
+    (atlasReady() ? 'A' + (atlasInfo ? atlasInfo.key : '') : '-'),
+    getWB().map((v) => v.toFixed(4)).join(','), litDsKey, params.get('rpreset') || '',
+    dl.intensity.toFixed(3), hemi.intensity.toFixed(3), amb.intensity.toFixed(3), String(scene.environmentIntensity),
+    matPhotoAtlasLit.roughness.toFixed(3), getAOStrength().toFixed(3),
+    (typeof gsActive === 'function' ? (gsActive() ? 'G' : 'W') : 'W')].join('|');
+}
+function autoExposureTimer() {
+  if (!mesh || !liveData) return;                       // nothing rendered yet
+  if (mode !== 'r' && mode !== 'v' && mode !== 't') return;
+  if (gsActive()) return;                               // g9: GS display path idle -> no three.js auto exposure
+  if ((mode === 'r' || mode === 'remat') && !AE_R.on) return;
+  if ((mode === 'v' || mode === 't') && !AE_V.on) return;
+  if (!(REF.mean > 1)) {                                // reference not loaded yet: pull it here too
+    if (!photoLoading) { _lastPhotoPull = performance.now(); updatePhotoTexture(); }
+    return;
+  }
+  if (!orbitMode) applyCameraView();                    // so the watch key sees the meta pose/intr
+  const S = ((mode === 'r' || mode === 'remat')) ? AE_R : AE_V;
+  const key = aeWatchKey();
+  if (S.watchKey === key) return;                       // converged for this exact state -> idle
+  renderNow();
+  const res = exposureTick(performance.now());
+  if (res.converged) S.watchKey = key;
+}
+setInterval(autoExposureTimer, Math.max(150, qf('expint', 700)));
+tick();
+</script>
+</body>
+</html>

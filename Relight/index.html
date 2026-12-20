@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>Relight — room_02 重建 + 重光照</title>
+<style>
+  body { background:#12151a; color:#d7dee8; font: 14px/1.55 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+         margin:0; padding:28px 36px 60px; max-width: 1200px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 30px 0 10px; color:#9fd0ff; border-bottom:1px solid #2a323d; padding-bottom:4px;}
+  a { color:#7fc4ff; }
+  .muted { color:#8a97a8; }
+  .row { display:flex; gap:16px; flex-wrap:wrap; }
+  .card { background:#191e25; border:1px solid #2a323d; border-radius:8px; padding:10px 12px; }
+  img, video { max-width: 100%; border-radius:6px; display:block; }
+  .big { width: 640px; }
+  .small { width: 300px; }
+  code { background:#1c222a; padding:1px 5px; border-radius:4px; }
+  table { border-collapse: collapse; }
+  td, th { border:1px solid #2a323d; padding:5px 9px; text-align:left; vertical-align:top; }
+  th { color:#9fd0ff; font-weight:600; }
+</style>
+</head>
+<body>
+<h1>Relight · room_02 — 几何重建 + 重光照</h1>
+<div class="muted">298 个关键帧 RGB-D → 位姿图 → 整屋 TSDF → 补洞 / 白平衡 / 去噪 → three.js PBR 重光照看器。
+所有文件都在 <code>Relight/</code> 目录，本页只是导航。</div>
+
+<h2>1. 交互看器（先去这里）</h2>
+<div class="row">
+  <div class="card">
+    <a href="viewer.html?glb=out/room02_global_photo.glb&views=out/views_global.json">
+      ▶ 照片版（封洞 + 去噪顶点色 + AO）</a> &nbsp;|&nbsp;
+    <a href="viewer.html?glb=out/room02_global_remat_fp.glb&views=out/views_global.json">▶ 换材质 + 重光照（砖墙/木地板/踢脚线/窗棂 + 窗光）</a>
+    <div class="muted" style="margin-top:8px">
+      底部控制条：◀ ▶ / 滑条 / 自动走查（位姿插值）/ 下拉切三版本（顶点色 · 平面纹理 · 换材质）/ AO 开关。<br>
+      参数：<code>view=N</code>，<code>unlit=1</code>，<code>aos=</code>，<code>hemi/dir/amb/env/exp</code>，
+      <code>sunaz/sunel/sunc</code>，<code>area</code>（窗面积光），<code>vsm=1&srad=</code>，<code>noshadow=1</code>，
+      <code>envmap=out/room_env.png</code>（房间自烘环境），<code>rough</code>，<code>nrm=0</code>。
+    </div>
+    <div class="muted">起服务：<code>cd Relight &amp;&amp; python -m http.server 8791 --bind 127.0.0.1</code></div>
+  </div>
+</div>
+
+<h2>1b. 实时相机输入（把摄像头对准这间屋子）</h2>
+<div class="card" style="max-width:900px">
+  <p>用 <code>python serve.py</code> 启动带 <code>POST /locate</code> 的服务后，在看器底部点 <b>📷 相机追踪</b>：
+  页面用 <code>getUserMedia</code> 取你的摄像头画面 → 每 0.7 s 把一帧 POST 到本机 <code>/locate</code> →
+  后台用 297 个关键帧的 ORB 特征做视觉定位（PnP-RANSAC 解 6DoF 位姿）→ 看器相机跳到该位姿。
+  右下角显示你的摄像头预览，状态栏显示 <code>kfNNN · inliers/matches</code>。</p>
+  <p>Webcam 的 FOV 不一定和扫描相机相同：用 <code>?hfov=90</code>（默认 90°，扫描相机约 92.7°）调；
+  假摄像头/离线测试：不传 <code>cam=1</code>，用 <code>?camsrc=out/src/kf200.jpg</code> 模拟输入。</p>
+  <p>已知：只做了中心主点/方形像素假设，没有镜头畸变；光照/视角差异大或画面里纹理太少时会“未定位”。</p>
+</div>
+
+<h2>1c. 实时扫描（任意场景，不限 room_02）</h2>
+<div class="card" style="max-width:900px">
+  <p><b>相机 → RGB-D 里程计位姿 → TSDF 融合 → 实时网格 → 浏览器</b>：
+  <a href="live_viewer.html">live_viewer.html</a> 每 0.7 s 轮询 <code>live/mesh.bin + meta.json</code>（由 <code>live_scan.py</code> 写入）。</p>
+  <p>启动（需要连着的 Orbbec Gemini 336L，环境里已检测到）：<br>
+  <code>cd Relight &amp;&amp; python live_scan.py --seconds 600</code>（或双击 <code>run_live_scan.bat</code>）→ 打开
+  <code>http://127.0.0.1:8791/live_viewer.html</code>，拿着相机在屋里慢慢走，网格实时长出来。</p>
+  <p>参数：<code>--voxel 0.03</code>（体素）、<code>--seconds</code>、<code>--mesh-every 10</code>。
+  局限：帧间里程计无回环（走远会漂）、约 6 fps（CPU）、无 VR 头显。</p>
+  <p><b>实时网格 → 渲染三版本</b>：RANSAC 平面分类（墙/地/顶/其它）写进 RLM2 网格；viewer 下拉可选
+  <b>顶点色（照片）</b> 或 <b>换材质 + 重光</b>（砖墙 / 木地板 / 白顶 + 灯光）。平面照片纹理（t）仍需离线烘焙。</p>
+</div>
+
+<h2>2. 走查视频（30 个关键帧视角，0.4 s/视角）</h2>
+<div class="row">
+  <div class="card"><b>照片版</b><div class="muted">封洞 + 去噪顶点色 + AO（unlit）</div>
+    <video class="big" controls loop src="out/walkthrough_photo.mp4"></video></div>
+  <div class="card"><b>换材质版</b><div class="muted">砖墙 / 木地板 / 踢脚线 / 玻璃 + 窗棂 / 窗光</div>
+    <video class="big" controls loop src="out/walkthrough_remat.mp4"></video></div>
+</div>
+
+<h2>3. 并排对照（同视角）</h2>
+<div class="row">
+  <div class="card"><video class="big" controls loop src="out/walkthrough_compare.mp4"></video>
+    <div class="muted">左 照片版 ｜ 右 换材质版</div></div>
+  <div class="card"><a href="out/walkthrough_compare_sheet.png"><img class="small" src="out/walkthrough_compare_sheet.png"></a></div>
+</div>
+
+<h2>4. 关键截图</h2>
+<div class="row">
+  <div class="card"><img class="small" src="out/remat_mosaic_kf200.png"><div class="muted">kf200 换材质（2×2 拼贴砖 + 木地板 + 踢脚线）</div></div>
+  <div class="card"><img class="small" src="out/remat_mosaic_kf24.png"><div class="muted">kf24 换材质（窗/帘/玻璃+窗棂）</div></div>
+  <div class="card"><img class="small" src="out/photo_denoise_kf200.png"><div class="muted">kf200 照片版（去噪）</div></div>
+  <div class="card"><img class="small" src="out/texture_vs_denoise.png"><div class="muted">顶点色 vs 1cm 平面纹理</div></div>
+  <div class="card"><img class="small" src="out/global_remat_views.png"><div class="muted">kf24/100/200 源图 vs 换材质版</div></div>
+  <div class="card"><img class="small" src="out/relight_arealight.png"><div class="muted">窗面积光：无 / 4 / 20</div></div>
+  <div class="card"><img class="small" src="out/relight_softshadow.png"><div class="muted">软阴影：PCFSoft / VSM 3 / VSM 6</div></div>
+  <div class="card"><img class="small" src="out/remat_prop_guard.png"><div class="muted">道具保护：语义填充加"靠近平面"前后</div></div>
+  <div class="card"><img class="small" src="out/holefill_compare.png"><div class="muted">补洞：小孔 / 全填（统一色）</div></div>
+</div>
+
+<h2>5. 文档</h2>
+<ul>
+  <li><a href="README.md">README.md</a> — 流水线、看器参数、踩坑、已知问题、证据表</li>
+  <li><a href="NOTES.md">NOTES.md</a> — 逐轮实测记录（round 1–50）</li>
+</ul>
+
+<h2>6. 已知问题（诚实清单）</h2>
+<ul class="muted">
+  <li>换材质版的桌面/黑板/门等道具仍有照片色碎片；砖纹靠 2×2 拼贴减轻、仍能看出重复；</li>
+  <li>窗洞是平面玻璃片（+两根窗棂），不是真实窗框；</li>
+  <li>没有真正的 GI：光照 = 方向光(+阴影) + 半球 + 环境 + 顶点 AO + 可选面积光；</li>
+  <li>整屋网格仍有开边（换材质用 fplanar 网格 420 条），边缘点/细碎面切不干净；</li>
+  <li>照片版贴图来自 2.5 cm 体素顶点色（模糊），细节有限。</li>
+</ul>
+</body>
+</html>

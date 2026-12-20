@@ -1,0 +1,39 @@
+{
+ "room_fine": {
+  "nverts": 836780,
+  "nfaces": 1558432,
+  "npz_bytes": 48826954,
+  "ply_bytes": 62935785,
+  "bbox_min": [
+   -4.758236408233643,
+   -2.4173855781555176,
+   -5.273556232452393
+  ],
+  "bbox_max": [
+   5.119055271148682,
+   2.5932915210723877,
+   3.703603982925415
+  ],
+  "mean_normal_norm": 1.0,
+  "n_zero_normals": 0,
+  "colour": "C_blend = 0.5*TSDF + 0.5*sharpest-view top-4 weighted mean",
+  "taubin": 4
+ },
+ "room_fine_smooth": {
+  "nverts": 836780,
+  "nfaces": 1558432,
+  "npz_bytes": 46316372,
+  "ply_bytes": 62935785,
+  "colour": "C_tsdf (TSDF-integrated RGB, smooth)",
+  "taubin": 8,
+  "mean_normal_norm": 0.999995231628418,
+  "n_zero_normals": 4
+ },
+ "room_fine_sharp": {
+  "nverts": 836780,
+  "nfaces": 1558432,
+  "npz_bytes": 46316370,
+  "colour": "C_best (single sharpest/highest-weight view per vertex)",
+  "taubin": 2
+ }
+}

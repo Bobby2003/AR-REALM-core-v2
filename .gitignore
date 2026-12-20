@@ -50,3 +50,6 @@ tree/cursor_optimized/
 
 # ===== 工具缓存 =====
 .dsh-code-index/
+
+# 分步整理：只保留脚本，产物不进库
+tree/分步整理/**/out/

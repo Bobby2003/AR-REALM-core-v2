@@ -1,0 +1,16 @@
+{
+ "alpha": 0.72,
+ "iters": 7,
+ "valid_before_prop": 1558422,
+ "unresolved_after_prop": 0,
+ "n_faces": 1558432,
+ "n_charts": 4425,
+ "n_charts_ge_min": 3645,
+ "faces_in_big": 1548212,
+ "max_chart": 35441,
+ "med_big": 160.0,
+ "tiny_charts": 780,
+ "tiny_faces": 10220,
+ "views_used": 263,
+ "score_changed": 0.21645346091456028
+}

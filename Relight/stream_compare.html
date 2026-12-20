@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>实景换装 · 在线采集对照</title>
+<style>
+body{background:#101518;color:#e8edea;font:15px/1.5 system-ui;margin:0}
+main{width:min(94vw,1050px);margin:2vh auto}
+header,footer{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:14px 0}
+strong{font-size:20px;margin-right:auto}
+a{color:#99e8c8}select{font:inherit;background:#1c272b;color:inherit;border-radius:8px;padding:6px 12px;border:1px solid #39474b}
+figure{position:relative;margin:0;aspect-ratio:4/3;width:min(100%,96vh);margin:auto;overflow:hidden;border-radius:12px}
+img{position:absolute;inset:0;width:100%}#divider{position:absolute;inset:0 auto 0 50%;width:2px;background:#fff}
+figure input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+footer input{flex:1;accent-color:#99e8c8}small{color:#b3c4c0}
+</style>
+<main><header><strong>扫描实录</strong><select id="left" aria-label="左图"></select><span>对照</span><select id="right" aria-label="右图"></select><a href="stream.html">实时查看</a></header>
+<figure><img alt="右图"><img alt="左图"><div id="divider"></div><input aria-label="拖动比较" type="range" value="50"></figure>
+<footer><span></span><input type="range" min="0" value="0" aria-label="切换帧"><a href="review.html?online=1">独立盲评</a></footer>
+<small>拖动图中分隔线比较同帧画面。下方滑杆浏览扫描时直接从浏览器截取的样本。这里是验收记录。</small></main>
+<script type="module">
+const $=s=>document.querySelector(s),slider=$('footer input'),split=$('figure input');
+const data=await fetch('out/stream/metrics.json',{cache:'no-store'}).then(r=>r.json());
+const samples=data.views.filter(v=>v.online);
+const [rightImg,leftImg]=document.images;
+const modes={c:'相机原图',t:'双帧融合',v:'估计反照率',r:'重光',remat:'换装',off:'关闭窗光',mask:'材质区域'};
+for(const select of document.querySelectorAll('select')){
+  for(const [key,name] of Object.entries(modes))select.add(new Option(name,key));
+  select.onchange=render;
+}
+$('#right').value='remat';
+slider.max=samples.length-1;
+slider.value=Math.max(0,samples.findIndex(v=>v.frame>=500));
+function render(){
+ const sample=samples[slider.value];
+ if(!sample){$('footer span').textContent='暂无在线样本';return}
+ for(const [img,id] of [[leftImg,'left'],[rightImg,'right']])
+   img.src='out/stream/'+sample.frame+'-'+$('#'+id).value+'.jpg';
+ $('footer span').textContent='第 '+sample.frame+' 帧 · 材质覆盖 '+(sample.mask*100).toFixed(1)+'%';
+}
+slider.oninput=render;
+split.oninput=()=>{
+ leftImg.style.clipPath='inset(0 '+(100-split.value)+'% 0 0)';
+ $('#divider').style.left=split.value+'%';
+};
+split.oninput();render();
+</script>
+</html>

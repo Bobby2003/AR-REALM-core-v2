@@ -268,8 +268,13 @@ class Gemini336LScanner:
         config.enable_accel_stream(OBAccelFullScaleRange.ACCEL_FS_4g, rate)
         config.enable_gyro_stream(OBGyroFullScaleRange.FS_1000dps, rate)
         config.set_align_mode(align_mode)
+        # 2026-12-07 实测：FULL_FRAME_REQUIRE 会把「只有 IMU 的帧集」压住，
+        # 等彩色+深度凑齐才回调一次 —— IMU 于是只剩视频帧率（26.2/s），
+        # 200Hz 的采样被合成「每帧一个样本」。ANY_SITUATION 让 IMU 帧集单独回调：
+        # 回调 26.2/s -> 192.9/s，accel/gyro 26.2/s -> 192.4/s，video(both) 仍是 26.2/s。
+        # 这不是 SDK 限制，是聚合模式选错了。
         config.set_frame_aggregate_output_mode(
-            OBFrameAggregateOutputMode.FULL_FRAME_REQUIRE
+            OBFrameAggregateOutputMode.ANY_SITUATION
         )
         self.pipeline.enable_frame_sync()
         if align_mode == OBAlignMode.SW_MODE:
@@ -278,6 +283,46 @@ class Gemini336LScanner:
             self.align_filter = None
         self.pipeline.start(config, self._on_frames)
         self._read_intrinsics()
+
+    def _apply_color_tuning(self) -> None:
+        """把相机色彩参数调到「适合重建贴图」的档位。
+
+        2026-12-07 实测：出厂默认 SATURATION=64/100、CONTRAST=50、SHARPNESS=50，
+        导致相机原始彩色图 **54.7% 像素纯灰**（饱和度 < 0.02）、饱和度均值仅 0.032。
+        融合进 TSDF 后模型 61.3% 顶点偏灰 —— 颜色链路是对的，灰是相机出来的就灰。
+
+        这里只动色彩，不碰曝光/白平衡（保持自动，场景亮度变化时更稳）。
+        每一项独立 try：某项不被支持不影响其它项，绝不让取帧失败。
+        """
+        try:
+            from pyorbbecsdk import OBPropertyID as _P
+        except Exception:  # noqa: BLE001
+            return
+        try:
+            dev = self.pipeline.get_device()
+        except Exception:  # noqa: BLE001
+            return
+        # (属性名, 目标值, 出厂值, 范围)
+        plan = (
+            ("OB_PROP_COLOR_SATURATION_INT", 100, 64, (0, 100)),
+            ("OB_PROP_COLOR_CONTRAST_INT", 68, 50, (0, 100)),
+            ("OB_PROP_COLOR_SHARPNESS_INT", 60, 50, (0, 100)),
+            ("OB_PROP_COLOR_GAMMA_INT", 280, 300, (100, 500)),
+        )
+        applied = []
+        for name, target, _factory, (lo, hi) in plan:
+            try:
+                pid = getattr(_P, name)
+                rng = dev.get_int_property_range(pid)
+                # 目标值必须夹在设备实际支持的范围内，否则 set 会抛异常
+                val = int(min(max(target, int(rng.min)), int(rng.max)))
+                dev.set_int_property(pid, val)
+                got = dev.get_int_property(pid)
+                applied.append(f"{name.replace('OB_PROP_COLOR_', '').replace('_INT', '')}={got}")
+            except Exception:  # noqa: BLE001
+                continue
+        if applied:
+            print(f"[Gemini336L] color tuning: {', '.join(applied)}", flush=True)
 
     def init(self) -> bool:
         self.close()
@@ -291,6 +336,7 @@ class Gemini336LScanner:
                 print(f"[Gemini336L] depth preset loaded: {pr}", flush=True)
         except Exception as exc:  # noqa: BLE001
             print(f"[Gemini336L] depth preset failed ({self.depth_preset}): {exc!r}", flush=True)
+        self._apply_color_tuning()
         order = []
         if self.align == "sw":
             order = [OBAlignMode.SW_MODE]

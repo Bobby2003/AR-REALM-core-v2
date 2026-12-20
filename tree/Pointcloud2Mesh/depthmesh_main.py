@@ -105,14 +105,19 @@ def main() -> int:
                     last_print = now
                     fps = n / max(now - t0, 1e-9)
                     st = builder.acc.stats()
-                    print(f"[depthmesh] frames={n} fps={fps:.1f} verts={st['verts']} "
-                          f"faces={st['faces']} add={st['add_frame_ms_last']}ms", flush=True)
+                    print(f"[depthmesh] frames={n} fps={fps:.1f} verts={st.get('verts', 0)} "
+                          f"quads={st.get('quads', 0)} add={st.get('add_frame_ms_last', 0)}ms", flush=True)
                 if not vis.poll_events():
                     break
                 vis.update_renderer()
         finally:
+            _exc = sys.exc_info()
+            if _exc[0] is not None:
+                print(f"[depthmesh] 运行中断: {_exc[0].__name__}: {_exc[1]}", flush=True)
+                import traceback as _tb
+                _tb.print_exception(_exc[0], _exc[1], _exc[2])
             try:
-                if added:
+                if added or builder.processed > 0:
                     out = model_dir() / "depthmesh.ply"
                     mesh = builder.acc.merged_mesh()
                     if mesh is not None:
@@ -122,7 +127,7 @@ def main() -> int:
                 print(f"[depthmesh] export failed: {exc!r}", flush=True)
             sys.stdout.flush()
             sys.stderr.flush()
-            os._exit(0)
+            os._exit(0 if _exc[0] is None else 1)
         return 0
     finally:
         builder.close()

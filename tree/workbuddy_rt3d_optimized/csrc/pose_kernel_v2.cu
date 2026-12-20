@@ -49,11 +49,23 @@ __global__ void icp_v2_kernel(
         float rx = qx - px, ry = qy - py, rz = qz - pz;
         float r = rx*nx + ry*ny + rz*nz;
         if (fabsf(r) > 0.15f) continue;  // 剔除大残差
-        // [workbuddy-fix] 雅可比 J=[(p×n), -n] 的 p 必须与残差同坐标系(prev 相机系)
+        // [workbuddy-fix] 雅可比 J=[-(p×n), -n]，p 必须与残差同坐标系(prev 相机系)
         // 原实现用未变换的当前帧点 (x,y,z)，与 r=(q-p)·n 的 prev 系不一致 -> GN 方向错误
-        float j0 = py*nz - pz*ny;
-        float j1 = pz*nx - px*nz;
-        float j2 = px*ny - py*nx;
+        //
+        // [workbuddy-fix v7] **旋转块差一个负号**。推导：残差 r = (q - p)·n，
+        // 增量更新 p' = exp(w)p + t，则
+        //   r(w,t) = (q - exp(w)p - t)·n ≈ r0 - ((w×p)·n) - t·n
+        //          = r0 + w·(-(p×n)) + t·(-n)
+        // 所以 J = [-(p×n), -n]。原实现写 J = [+(p×n), -n]，
+        // 数值验证：J_plus·dx 与真实 dr 差 2.3e-3，J_minus·dx 差 2.9e-7。
+        // 在已知真值的两平面场景上跑同一个 GN 步：
+        //   J_rot = +(p×n)  -> 平移误差 27.2cm / 旋转误差 67.6deg（发散）
+        //   J_rot = -(p×n)  -> 平移误差 0.80cm / 旋转误差 0.000deg（收敛）
+        // 这解释了实测中 ICP 旋转与真值**负相关**（x -0.46 / y -0.72 / z -0.86）、
+        // 幅度为真值 3.17 倍、累积旋转误差中位 123deg。
+        float j0 = -(py*nz - pz*ny);
+        float j1 = -(pz*nx - px*nz);
+        float j2 = -(px*ny - py*nx);
         float j3 = -nx, j4 = -ny, j5 = -nz;
         float J[6] = {j0, j1, j2, j3, j4, j5};
         for (int a = 0; a < 6; a++) {

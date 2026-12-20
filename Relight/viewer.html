@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>Relight · room_02 重建场景</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0f1115; color: #dbe4f0;
+               font-family: system-ui, "Segoe UI", sans-serif; overflow: hidden; }
+  #status { position: fixed; left: 14px; top: 12px; font-size: 13px; line-height: 1.6;
+            background: rgba(15,17,21,.65); padding: 8px 12px; border-radius: 8px;
+            pointer-events: none; }
+  #status b { color: #9ec5ff; font-weight: 600; }
+  #views { position: fixed; right: 14px; top: 12px; display: flex; gap: 6px; flex-wrap: wrap;
+           max-width: 60vw; justify-content: flex-end; }
+  #views button { background: #242a33; border: 1px solid #3a4250; color: #c8d4e4;
+                  padding: 6px 10px; border-radius: 6px; font-size: 12px; cursor: pointer; }
+  #views button:hover { border-color: #4a90d9; color: #fff; }
+  body.shot #status, body.shot #views, body.shot #bar { display: none; }
+  #bar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%);
+         display: flex; gap: 8px; align-items: center;
+         background: rgba(20,24,30,.78); padding: 8px 12px; border-radius: 10px; }
+  #bar button { white-space: nowrap; background: #242a33; border: 1px solid #3a4250; color: #c8d4e4;
+                padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; }
+  #bar button:hover { border-color: #4a90d9; color: #fff; }
+  #bar input[type=range] { width: 260px; }
+  #bar span { font-size: 12px; color: #9fb0c6; min-width: 90px; text-align: center; }
+  #srcimg { position: fixed; right: 12px; top: 12px; width: 320px; border: 1px solid #3a4250;
+            border-radius: 6px; display: none; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+  #srcimg.on { display: block; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "./node_modules/three/build/three.module.js",
+    "three/addons/": "./node_modules/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="status">加载中…</div>
+<div id="views"></div>
+<img id="srcimg" alt="source keyframe photo">
+<div id="bar">
+  <button id="btnPrev">◀</button>
+  <button id="btnPlay">▶ 自动走查</button>
+  <button id="btnNext">▶</button>
+  <input id="slider" type="range" min="0" max="0" step="1" value="0">
+  <span id="viewLabel">–</span>
+  <select id="selModel" style="background:#242a33;border:1px solid #3a4250;color:#c8d4e4;border-radius:6px;padding:6px 8px;font-size:12px;">
+    <option value="v">顶点色</option>
+    <option value="t">平面纹理</option>
+    <option value="r">换材质</option>
+  </select>
+  <button id="btnAO">AO 开关</button>
+  <button id="btnFP">🚶 第一人称</button>
+  <button id="btnSrc">🖼 原图对照</button>
+  <button id="btnCam">📷 相机追踪</button>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+
+addEventListener('error', e => { const el = document.getElementById('status'); if (el) el.textContent = 'JS error: ' + (e.message || e); });
+addEventListener('unhandledrejection', e => { const el = document.getElementById('status'); if (el) el.textContent = 'rejection: ' + (e.reason && e.reason.message || e.reason); });
+const params = new URLSearchParams(location.search);
+if (params.get('shot')) document.body.classList.add('shot');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.25;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = params.get('vsm') ? THREE.VSMShadowMap : THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0f1115);
+// Image-based lighting: gives the PBR materials some ambient specular/roughness cues.
+{
+  const envInt = Number.isFinite(parseFloat(params.get('env'))) ? parseFloat(params.get('env'))
+    : ((params.get('glb') || '').includes('remat') ? 0.5 : 0.6);
+  const envmap = params.get('envmap');
+  if (envmap) {
+    // equirectangular environment baked from the reconstructed room itself (bake_env.py)
+    new THREE.TextureLoader().load(envmap, (t) => {
+      t.mapping = THREE.EquirectangularReflectionMapping;
+      t.colorSpace = THREE.SRGBColorSpace;
+      scene.environment = t;
+      scene.environmentIntensity = envInt;
+    });
+  } else if (envInt > 0) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = envInt;
+  }
+}
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.05, 60);
+// The scan world has +Y pointing down (camera y axis of the RGB-D frames is +Y).
+camera.up.set(0, -1, 0);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+
+const hemi = new THREE.HemisphereLight(0xdfe8ff, 0x30302a, 1.15);
+scene.add(hemi);
+const dir = new THREE.DirectionalLight(0xfff2dd, 2.6);
+dir.position.set(2.5, 2.6, 1.5);
+scene.add(dir);
+const amb = new THREE.AmbientLight(0xffffff, 0.35);
+scene.add(amb);
+{
+  const q = (k, d) => Number.isFinite(parseFloat(params.get(k))) ? parseFloat(params.get(k)) : d;
+  // the re-materialised model looks best with the window sun as key light (hemi/amb low)
+  const initGlb = params.get('glb') || '';
+  const isRemat = initGlb.includes('remat');
+  hemi.intensity = q('hemi', isRemat ? 0.8 : 4.5);
+  dir.intensity = q('dir', isRemat ? 3.2 : 2.5);
+  amb.intensity = q('amb', isRemat ? 0.15 : 1.0);
+  renderer.toneMappingExposure = q('exp', isRemat ? 0.8 : 1.1);
+}
+
+let views = [], K = null, model = null, statusText = '';
+const statusEl = document.getElementById('status');
+const viewsEl = document.getElementById('views');
+
+function setStatus(t) { statusText = t; statusEl.innerHTML = t; }
+
+function poseObj(pose, fovY) {
+  // pose: camera-to-world, OpenCV axes (x right, y down, z forward)
+  const m = new THREE.Matrix4().set(
+    pose[0][0], pose[0][1], pose[0][2], pose[0][3],
+    pose[1][0], pose[1][1], pose[1][2], pose[1][3],
+    pose[2][0], pose[2][1], pose[2][2], pose[2][3],
+    0, 0, 0, 1);
+  const flip = new THREE.Matrix4().makeScale(1, -1, -1);
+  m.multiply(flip);
+  const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3();
+  m.decompose(pos, quat, scl);
+  return { pos, quat, fov: THREE.MathUtils.radToDeg(2 * Math.atan(400 / (2 * fovY))) };
+}
+function applyPose(o) {
+  camera.position.copy(o.pos);
+  camera.quaternion.copy(o.quat);
+  camera.fov = o.fov;
+  camera.updateProjectionMatrix();
+  controls.target.copy(o.pos.clone().add(
+    new THREE.Vector3(0, 0, -1).applyQuaternion(o.quat).multiplyScalar(1.2)));
+}
+function poseToCamera(pose, fovY) { applyPose(poseObj(pose, fovY)); }
+
+let currentView = 0;
+function gotoView(i) {
+  if (!views.length) return;
+  i = Math.max(0, Math.min(views.length - 1, i));
+  currentView = i;
+  const v = views[i];
+  poseToCamera(v.pose, K[1]);
+  controls.update();
+  const lbl = document.getElementById('viewLabel');
+  if (lbl) lbl.textContent = `${i + 1} / ${views.length} · kf${v.frame}`;
+  const sl = document.getElementById('slider');
+  if (sl) sl.value = String(i);
+  const simg = document.getElementById('srcimg');
+  if (simg && simg.classList.contains('on')) simg.src = `out/src/kf${String(i).padStart(3, '0')}.jpg`;
+  setStatus(`<b>view ${i}</b> · frame ${v.frame} · ${views.length} 个视角 — 拖拽旋转 / 滚轮缩放 / 右键平移 / ←→ 切视角`);
+}
+
+const glbPath = params.get('glb') || 'out/room02_global_photo.glb';
+const aoStrength = Number.isFinite(parseFloat(params.get('aos'))) ? parseFloat(params.get('aos')) : 0.8;
+function patchAO(mat) {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aAO;\nvarying float vAO;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAO = aAO;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vAO;')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb *= mix(1.0, vAO, ' + aoStrength.toFixed(2) + ');');
+  };
+  mat.needsUpdate = true;
+}
+new GLTFLoader().load(glbPath, async (gltf) => {
+  let aoData = null;
+  try { const r = await fetch(glbPath.replace(/\.glb$/, '_ao.json')); if (r.ok) aoData = await r.json(); } catch (e) {}
+  model = gltf.scene;
+  const unlit = params.get('unlit');
+  model.traverse(o => {
+    if (o.isMesh) {
+      if (unlit) { o.material = new THREE.MeshBasicMaterial({ vertexColors: !!o.geometry.attributes.color, map: o.material.map || null, color: o.material.color ? o.material.color.clone() : 0xffffff, side: THREE.DoubleSide, toneMapped: false }); return; }
+      o.material.side = THREE.DoubleSide;
+      // ALL/Material's ORM maps mark plaster/wood as metal (metallic ~250/255) which
+      // turns them black without an environment map: kill metalness, keep the maps.
+      if (o.material.isMeshStandardMaterial) {
+        o.material.metalness = 0.0;
+        // keep a roughnessMap when the material has one (brick / wood / plaster), else matte
+        o.material.roughness = o.material.roughnessMap ? 1.0 : 0.9;
+        const rq = parseFloat(params.get('rough'));
+        if (Number.isFinite(rq)) o.material.roughness = Math.min(1, o.material.roughness * rq);
+        if (params.get('nrm') === '0') o.material.normalMap = null;
+      }
+      else if (!o.material.map) { o.material.roughness = 1.0; o.material.metalness = 0.0; }
+      if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
+      // the pane must not block the window light; the ragged TSDF curtain would throw a
+      // jagged "fan" shadow across the wall, so it does not cast either (?csh=1 to re-enable)
+      o.castShadow = !/window_glass/.test(o.name || '');
+      if (params.get('csh') !== '1' && /curtain/i.test(o.name || '')) o.castShadow = false;
+      if ((params.get('nosh') || '').split(',').some(k => k && (o.name || '').includes(k))) o.castShadow = false;
+      o.receiveShadow = true;
+    }
+  });
+  if (aoData) {
+    const byLen = {};
+    for (const k in aoData) byLen[aoData[k].length] = (byLen[aoData[k].length] || 0) + 1;
+    model.traverse(o => {
+      if (!o.isMesh) return;
+      let arr = aoData[o.name];
+      if (!arr) { const n = o.geometry.attributes.position.count; if (byLen[n] === 1) arr = Object.values(aoData).find(a => a.length === n); }
+      if (arr && arr.length === o.geometry.attributes.position.count) {
+        o.geometry.setAttribute('aAO', new THREE.BufferAttribute(new Float32Array(arr), 1));
+        patchAO(o.material);
+      }
+    });
+  }
+  scene.add(model);
+  const box = new THREE.Box3().setFromObject(model);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  // Light comes through the window (world point measured from frame 490, pixel 520,130).
+  const win = new THREE.Vector3(-1.02, -0.38, 3.28);
+  const out = win.clone().sub(center).normalize();
+  // the light must sit INSIDE the room next to the window: with the light 1.2 m outside,
+  // the window wall itself blocks it and only hemi/ambient/env lit the scene (measured black).
+  dir.position.copy(win.clone().sub(out.clone().multiplyScalar(0.35)));
+  dir.target.position.copy(center);
+  scene.add(dir.target);
+  // optional re-lighting: ?sunaz=deg&sunel=deg moves the sun (y is down in this world)
+  {
+    const az = parseFloat(params.get('sunaz')), el = parseFloat(params.get('sunel'));
+    const sc = parseFloat(params.get('sunc'));       // sun colour temperature-ish 0..2 (1 = neutral)
+    if (Number.isFinite(az) || Number.isFinite(el)) {
+      const a = (Number.isFinite(az) ? az : 0) * Math.PI / 180;
+      const e = (Number.isFinite(el) ? el : 45) * Math.PI / 180;
+      const d = new THREE.Vector3(Math.sin(a) * Math.cos(e), -Math.sin(e), Math.cos(a) * Math.cos(e));
+      dir.position.copy(center.clone().add(d.multiplyScalar(3.0)));
+    }
+    if (Number.isFinite(sc)) {
+      const c0 = new THREE.Color(0xfff2dd);
+      dir.color.setRGB(c0.r * sc, c0.g * sc * 0.98, c0.b * sc * 0.94);
+    }
+  }
+  // optional soft window light (RectAreaLight): ?area=4
+  if (params.get('area')) {
+    const glass = model.getObjectByName('window_glass');
+    if (glass) {
+      RectAreaLightUniformsLib.init();
+      const bb = new THREE.Box3().setFromObject(glass);
+      const sz = bb.getSize(new THREE.Vector3());
+      const gc = bb.getCenter(new THREE.Vector3());
+      const wq = Math.max(sz.x, sz.z), hq = sz.y;
+      const rect = new THREE.RectAreaLight(0xfff0dd, parseFloat(params.get('area')) || 4, wq, hq);
+      rect.position.copy(gc.clone().sub(out.clone().multiplyScalar(0.06)));
+      rect.lookAt(center);
+      scene.add(rect);
+      rect.userData.isWindowArea = true;
+    }
+  }
+  dir.castShadow = !params.get('noshadow');
+  dir.shadow.mapSize.set(2048, 2048);
+  const rad = Math.max(size.x, size.y, size.z) * 0.75;
+  Object.assign(dir.shadow.camera, { left: -rad, right: rad, top: rad, bottom: -rad, near: 0.1, far: rad * 4 });
+  dir.shadow.camera.updateProjectionMatrix();
+  dir.shadow.bias = -0.0008;
+  dir.shadow.normalBias = Number.isFinite(parseFloat(params.get('nbias'))) ? parseFloat(params.get('nbias')) : 0.02;
+  if (params.get('vsm')) { dir.shadow.radius = Number.isFinite(parseFloat(params.get('srad'))) ? parseFloat(params.get('srad')) : 3; dir.shadow.blurSamples = 12; }
+  let verts = 0, tris = 0;
+  if (params.get('names')) { const nm = []; model.traverse(o => { if (o.isMesh) nm.push((o.name||'?') + '|parent=' + (o.parent && o.parent.name)); }); document.title = 'meshes ' + nm.join(', '); }
+  model.traverse(o => { if (o.isMesh) {
+    verts += o.geometry.attributes.position.count;
+    tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+  }});
+  setStatus(`<b>room_02 局部重建</b> ${verts} 顶点 / ${Math.round(tris)} 三角 · 尺寸 ${size.toArray().map(v => v.toFixed(1)).join(' × ')} m`);
+  loadViews();
+}, undefined, (e) => setStatus('GLB 加载失败: ' + e));
+
+async function loadViews() {
+  // default views file must match the default model (global models -> views_global.json)
+  const gq = params.get('glb') || '';
+  const dfv = (gq === '' || /room02_global|room02_tex/.test(gq)) ? 'out/views_global.json' : 'out/views.json';
+  const r = await fetch(params.get('views') || dfv);
+  const j = await r.json();
+  views = j.views; K = j.K;
+  if (views.length <= 40) {
+    views.forEach((v, i) => {
+      const b = document.createElement('button');
+      b.textContent = 'V' + i;
+      b.onclick = () => gotoView(i);
+      viewsEl.appendChild(b);
+    });
+  }
+  const sl = document.getElementById('slider');
+  if (sl) { sl.max = String(views.length - 1); sl.oninput = () => gotoView(parseInt(sl.value)); }
+  const prev = document.getElementById('btnPrev'), next = document.getElementById('btnNext');
+  const play = document.getElementById('btnPlay');
+  if (prev) prev.onclick = () => gotoView(currentView - 1);
+  if (next) next.onclick = () => gotoView(currentView + 1);
+  if (play) play.onclick = () => {
+    walking = !walking; anim = null;
+    play.textContent = walking ? '⏸ 停止' : '▶ 自动走查';
+  };
+  addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') gotoView(currentView - 1);
+    if (e.key === 'ArrowRight') gotoView(currentView + 1);
+  });
+  // material / AO toggles reload the page with changed URL parameters
+  const setParam = (k, v) => {
+    const q = new URLSearchParams(location.search); q.set(k, v);
+    q.set('view', String(currentView)); location.search = q.toString();
+  };
+  const MODELS = { v: ['out/room02_global_photo.glb', 'out/views_global.json'],
+                   t: ['out/room02_tex.glb', 'out/views_global.json'],
+                   r: ['out/room02_global_remat_fp.glb', 'out/views_global.json'] };
+  const sm = document.getElementById('selModel');
+  if (sm) {
+    sm.value = glbPath.includes('remat') ? 'r' : (glbPath.includes('tex') ? 't' : 'v');
+    sm.onchange = () => {
+      const m = MODELS[sm.value];
+      const q = new URLSearchParams(location.search);
+      q.set('glb', m[0]); q.set('views', m[1]); q.set('view', String(currentView));
+      location.search = q.toString();
+    };
+  }
+  const ba = document.getElementById('btnAO');
+  if (ba) { ba.textContent = 'AO ' + (aoStrength > 0 ? '关' : '开');
+    ba.onclick = () => setParam('aos', aoStrength > 0 ? '0' : '0.7'); }
+  const bfp = document.getElementById('btnFP');
+  if (bfp) bfp.onclick = () => {
+    fp = !fp;
+    bfp.textContent = fp ? '🚶 第一人称：开' : '🚶 第一人称';
+    if (fp) {
+      walking = false; anim = null;
+      const b = new THREE.Box3().setFromObject(model);
+      fpY = b.max.y - 1.5;                    // world +Y is down: the floor is at max y
+      fpBox = [b.min.x + .3, b.min.z + .3, b.max.x - .3, b.max.z - .3];
+      camera.position.y = fpY;
+      controls.target.copy(camera.position).add(
+        new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).multiplyScalar(.02));
+    }
+  };
+  const bcam = document.getElementById('btnCam');
+  if (bcam) bcam.onclick = () => startTracking();
+  if (params.get('cam') || params.get('camsrc')) startTracking();
+  const ssrc = document.getElementById('btnSrc'), simg = document.getElementById('srcimg');
+  if (ssrc && simg) {
+    const showSrc = (on) => {
+      simg.classList.toggle('on', on);
+      ssrc.textContent = on ? '🖼 原图：开' : '🖼 原图对照';
+      if (on) simg.src = `out/src/kf${String(currentView).padStart(3, '0')}.jpg`;
+    };
+    ssrc.onclick = () => showSrc(!simg.classList.contains('on'));
+    if (params.get('src')) showSrc(true);
+  }
+  const want = params.get('view');
+  // the first keyframes have no geometry (skipped as over-exposed), so start on a good view
+  gotoView(want === null ? Math.min(200, Math.max(0, views.length - 1)) : (parseInt(want) || 0));
+  if (params.get('walk')) { walking = true; const bp = document.getElementById('btnPlay'); if (bp) bp.textContent = '⏸ 停止'; }
+  if (params.get('fp')) { const el = document.getElementById('btnFP'); if (el) el.click(); }
+  window.__ready = true;
+}
+
+addEventListener('keydown', (e) => {
+  if (e.key >= '0' && e.key <= '9') gotoView((parseInt(e.key)) % Math.max(1, views.length));
+});
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+});
+
+let walking = false, anim = null;
+let n = 0;
+let trackTimer = null, trackVideo = null;
+async function startTracking() {
+  // live camera (or ?camsrc=out/src/kf200.jpg for a simulated feed) -> POST /locate -> pose
+  if (trackTimer) {
+    clearInterval(trackTimer); trackTimer = null;
+    if (trackVideo) { try { trackVideo.srcObject.getTracks().forEach(t => t.stop()); } catch (e) {} trackVideo.remove(); trackVideo = null; }
+    setStatus('相机追踪已停止'); return;
+  }
+  const hfov = parseFloat(params.get('hfov')) || 90;
+  const canvas = document.createElement('canvas'); canvas.width = 640; canvas.height = 400;
+  const ctx = canvas.getContext('2d');
+  const srcParam = params.get('camsrc');
+  if (srcParam) {
+    const img = new Image(); img.src = srcParam;
+    try { await img.decode(); } catch (e) { setStatus('camsrc 加载失败'); return; }
+    setStatus('相机追踪（模拟源 ' + srcParam + '）');
+    trackTimer = setInterval(() => trackStep(img, ctx, canvas, hfov), 800);
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 400 } });
+    const v = document.createElement('video'); v.autoplay = true; v.playsInline = true; v.muted = true;
+    v.style.cssText = 'position:fixed;right:12px;bottom:70px;width:240px;border:1px solid #3a4250;border-radius:6px;z-index:9';
+    document.body.appendChild(v); v.srcObject = stream; await v.play();
+    trackVideo = v;
+    setStatus('📷 相机追踪中：把摄像头对准这间屋子（hfov=' + hfov + '°）');
+    trackTimer = setInterval(() => trackStep(v, ctx, canvas, hfov), 700);
+  } catch (e) { setStatus('无法打开摄像头：' + (e.message || e)); }
+}
+async function trackStep(src, ctx, canvas, hfov) {
+  const w = src.videoWidth || src.naturalWidth, h = src.videoHeight || src.naturalHeight;
+  if (!w || !h) return;
+  const ar = 640 / 400, sar = w / h;
+  let sw = w, sh = h, sx = 0, sy = 0;
+  if (sar > ar) { sw = h * ar; sx = (w - sw) / 2; } else { sh = w / ar; sy = (h - sh) / 2; }
+  ctx.drawImage(src, sx, sy, sw, sh, 0, 0, 640, 400);
+  const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.8));
+  try {
+    const res = await fetch('locate?hfov=' + hfov, { method: 'POST', body: blob });
+    const j = await res.json();
+    if (j.ok) {
+      applyPose(poseObj(j.pose, 320 / Math.tan(hfov * Math.PI / 360)));
+      controls.update();
+      setStatus(`📷 相机已定位 · kf${j.kf} · inliers ${j.inliers}/${j.matches} · hfov ${hfov}°`);
+    } else {
+      setStatus('📷 未定位：' + (j.why || '') + (j.matches ? ` (匹配 ${j.matches})` : ''));
+    }
+  } catch (e) { setStatus('locate 请求失败: ' + e); }
+}
+let fp = false, fpY = null, fpBox = null, lastT = performance.now();
+const keys = {};
+addEventListener('keydown', e => { keys[e.code] = true; });
+addEventListener('keyup', e => { keys[e.code] = false; });
+function tick() {
+  requestAnimationFrame(tick);
+  const now = performance.now();
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
+  if (fp && !walking) {
+    // first-person walk: WASD / 鼠标拖拽转头 / Shift 加速，眼睛高度固定
+    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    f.y = 0; if (f.lengthSq() < 1e-6) f.set(0, 0, -1); f.normalize();
+    const r = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    r.y = 0; if (r.lengthSq() < 1e-6) r.set(1, 0, 0); r.normalize();
+    const sp = (keys.ShiftLeft ? 2.6 : 1.4) * dt;
+    if (keys.KeyW) camera.position.addScaledVector(f, sp);
+    if (keys.KeyS) camera.position.addScaledVector(f, -sp);
+    if (keys.KeyD) camera.position.addScaledVector(r, sp);
+    if (keys.KeyA) camera.position.addScaledVector(r, -sp);
+    if (fpY !== null) camera.position.y = fpY;
+    if (fpBox) {
+      camera.position.x = Math.min(fpBox[2], Math.max(fpBox[0], camera.position.x));
+      camera.position.z = Math.min(fpBox[3], Math.max(fpBox[1], camera.position.z));
+    }
+    controls.target.copy(camera.position).add(f.clone().multiplyScalar(.02));
+  }
+  if (walking && views.length > 1) {
+    if (!anim) {
+      const from = poseObj(cameraToPose(), K[1]);
+      const nextIdx = (currentView + 1) % views.length;
+      anim = { from, to: poseObj(views[nextIdx].pose, K[1]), t0: performance.now(),
+               dur: 700, nextIdx };
+    }
+    const u = Math.min(1, (performance.now() - anim.t0) / anim.dur);
+    const e = u * u * (3 - 2 * u);
+    camera.position.lerpVectors(anim.from.pos, anim.to.pos, e);
+    camera.quaternion.copy(anim.from.quat).slerp(anim.to.quat, e);
+    camera.fov = anim.from.fov + (anim.to.fov - anim.from.fov) * e;
+    camera.updateProjectionMatrix();
+    controls.target.copy(camera.position.clone().add(
+      new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).multiplyScalar(1.2)));
+    if (u >= 1) {
+      currentView = anim.nextIdx; anim = null;
+      const lbl = document.getElementById('viewLabel');
+      if (lbl) lbl.textContent = `${currentView + 1} / ${views.length} · kf${views[currentView].frame}`;
+      const sl = document.getElementById('slider');
+      if (sl) sl.value = String(currentView);
+    }
+  }
+  controls.update();
+  renderer.render(scene, camera);
+  n++;
+}
+function cameraToPose() {
+  // current three camera -> OpenCV-style c2w pose (inverse of poseObj)
+  const m = camera.matrixWorld.clone();
+  const flip = new THREE.Matrix4().makeScale(1, -1, -1);
+  m.multiply(flip);
+  const p = m.elements;
+  return [[p[0], p[4], p[8], p[12]], [p[1], p[5], p[9], p[13]],
+          [p[2], p[6], p[10], p[14]], [0, 0, 0, 1]];
+}
+tick();
+</script>
+</body>
+</html>
