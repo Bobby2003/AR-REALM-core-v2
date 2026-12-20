@@ -6,13 +6,13 @@
     "added_faces": 12
   },
   "frames": 1362,
-  "packets": 1027,
+  "packets": 743,
   "publish_ms_p50_p95": [
-    78.23,
-    121.63
+    96.54,
+    160.54
   ],
-  "stream_fps": 22.614658080331573,
-  "browser_samples": 954,
+  "stream_fps": 16.35600786083246,
+  "browser_samples": 687,
   "topology": {
     "vertices": 320550,
     "faces": 644520,
@@ -23,235 +23,235 @@
     1,
     1362
   ],
-  "browser_fps": 21.52115983921232,
+  "browser_fps": 15.518606492478227,
   "browser_ms_p50_p95": [
-    96.7,
-    153.83
+    125.14,
+    230.89
   ],
   "views": [
     {
       "frame": 1,
       "online": true,
       "mask": 0.05397,
-      "material": 0.0158,
+      "material": 0.0177,
       "light": 0.6608,
-      "material_light_response": 0.5707
+      "material_light_response": 0.5697
     },
     {
       "frame": 24,
       "online": true,
-      "mask": 0.12608,
-      "material": 0.1056,
+      "mask": 0.18729,
+      "material": 0.164,
       "light": 0.7276,
-      "material_light_response": 0.8323
+      "material_light_response": 0.8871
     },
     {
       "frame": 100,
       "online": true,
-      "mask": 0.05637,
-      "material": 0.0489,
-      "light": 0.6229,
-      "material_light_response": 0.894
+      "mask": 0.05755,
+      "material": 0.0501,
+      "light": 0.6243,
+      "material_light_response": 0.8965
     },
     {
-      "frame": 105,
+      "frame": 104,
       "online": true,
-      "mask": 0.0348,
-      "material": 0.0329,
-      "light": 0.6595,
-      "material_light_response": 0.9998
+      "mask": 0.03388,
+      "material": 0.0327,
+      "light": 0.6413,
+      "material_light_response": 0.9999
     },
     {
       "frame": 200,
       "online": true,
-      "mask": 0.48034,
-      "material": 0.4616,
-      "light": 0.785,
+      "mask": 0.48294,
+      "material": 0.4698,
+      "light": 0.7835,
       "material_light_response": 0.9999
     },
     {
-      "frame": 203,
+      "frame": 206,
       "online": true,
-      "mask": 0.39653,
-      "material": 0.38,
-      "light": 0.7701,
-      "material_light_response": 0.9999
+      "mask": 0.35582,
+      "material": 0.3,
+      "light": 0.7048,
+      "material_light_response": 0.9998
     },
     {
-      "frame": 300,
+      "frame": 301,
       "online": true,
-      "mask": 0.06565,
-      "material": 0.0632,
-      "light": 0.7423,
+      "mask": 0.07994,
+      "material": 0.0772,
+      "light": 0.7432,
       "material_light_response": 1.0
     },
     {
-      "frame": 304,
+      "frame": 305,
       "online": true,
-      "mask": 0.10004,
-      "material": 0.0979,
-      "light": 0.7341,
+      "mask": 0.11055,
+      "material": 0.1083,
+      "light": 0.7304,
       "material_light_response": 1.0
     },
     {
       "frame": 400,
       "online": true,
-      "mask": 0.0,
-      "material": 0.0,
-      "light": 0.8763,
-      "material_light_response": null
+      "mask": 0.00562,
+      "material": 0.0005,
+      "light": 0.8753,
+      "material_light_response": 0.2214
     },
     {
-      "frame": 404,
+      "frame": 405,
       "online": true,
-      "mask": 0.0,
-      "material": 0.0,
-      "light": 0.8601,
-      "material_light_response": null
+      "mask": 0.0026,
+      "material": 0.0006,
+      "light": 0.8626,
+      "material_light_response": 0.2959
     },
     {
-      "frame": 500,
+      "frame": 501,
       "online": true,
-      "mask": 0.5549,
-      "material": 0.4321,
-      "light": 0.8163,
-      "material_light_response": 0.8726
+      "mask": 0.61851,
+      "material": 0.512,
+      "light": 0.8307,
+      "material_light_response": 0.9027
     },
     {
-      "frame": 503,
+      "frame": 506,
       "online": true,
-      "mask": 0.60342,
-      "material": 0.4953,
-      "light": 0.8412,
-      "material_light_response": 0.9074
+      "mask": 0.67592,
+      "material": 0.5569,
+      "light": 0.8379,
+      "material_light_response": 0.9071
     },
     {
       "frame": 600,
       "online": true,
       "mask": 0.0,
       "material": 0.0,
-      "light": 0.8122,
+      "light": 0.8174,
       "material_light_response": null
     },
     {
-      "frame": 604,
+      "frame": 608,
       "online": true,
-      "mask": 0.00381,
-      "material": 0.0,
-      "light": 0.7767,
-      "material_light_response": 0.0
+      "mask": 0.02586,
+      "material": 0.0033,
+      "light": 0.7163,
+      "material_light_response": 0.0196
     },
     {
       "frame": 700,
       "online": true,
-      "mask": 0.04643,
-      "material": 0.0146,
+      "mask": 0.06613,
+      "material": 0.0326,
       "light": 0.6003,
-      "material_light_response": 0.0459
+      "material_light_response": 0.3286
     },
     {
       "frame": 707,
       "online": true,
-      "mask": 0.09583,
-      "material": 0.0591,
-      "light": 0.5717,
-      "material_light_response": 0.4817
+      "mask": 0.09655,
+      "material": 0.0609,
+      "light": 0.5718,
+      "material_light_response": 0.4876
     },
     {
-      "frame": 800,
+      "frame": 801,
       "online": true,
-      "mask": 0.10435,
-      "material": 0.0627,
-      "light": 0.668,
-      "material_light_response": 0.1507
+      "mask": 0.12407,
+      "material": 0.0991,
+      "light": 0.6768,
+      "material_light_response": 0.2172
     },
     {
-      "frame": 805,
+      "frame": 807,
       "online": true,
-      "mask": 0.24113,
-      "material": 0.1428,
-      "light": 0.7283,
-      "material_light_response": 0.5902
+      "mask": 0.30692,
+      "material": 0.2694,
+      "light": 0.7277,
+      "material_light_response": 0.6903
     },
     {
       "frame": 900,
       "online": true,
-      "mask": 0.06423,
-      "material": 0.0403,
-      "light": 0.7718,
-      "material_light_response": 0.7739
+      "mask": 0.09047,
+      "material": 0.0718,
+      "light": 0.774,
+      "material_light_response": 0.8395
     },
     {
-      "frame": 905,
+      "frame": 908,
       "online": true,
-      "mask": 0.14634,
-      "material": 0.0989,
-      "light": 0.8103,
-      "material_light_response": 0.8741
+      "mask": 0.20974,
+      "material": 0.173,
+      "light": 0.8335,
+      "material_light_response": 0.8875
     },
     {
-      "frame": 1000,
+      "frame": 1002,
       "online": true,
-      "mask": 0.22369,
-      "material": 0.2181,
-      "light": 0.808,
-      "material_light_response": 0.9999
+      "mask": 0.22241,
+      "material": 0.2147,
+      "light": 0.8358,
+      "material_light_response": 0.9997
     },
     {
-      "frame": 1004,
+      "frame": 1007,
       "online": true,
-      "mask": 0.21632,
-      "material": 0.2124,
-      "light": 0.856,
+      "mask": 0.21451,
+      "material": 0.2104,
+      "light": 0.8594,
       "material_light_response": 0.9999
     },
     {
       "frame": 1100,
       "online": true,
-      "mask": 0.04487,
-      "material": 0.0242,
-      "light": 0.6887,
-      "material_light_response": 0.4264
+      "mask": 0.04541,
+      "material": 0.0285,
+      "light": 0.689,
+      "material_light_response": 0.4249
     },
     {
-      "frame": 1104,
+      "frame": 1105,
       "online": true,
-      "mask": 0.03974,
-      "material": 0.0142,
-      "light": 0.6876,
-      "material_light_response": 0.4781
+      "mask": 0.04733,
+      "material": 0.0257,
+      "light": 0.6934,
+      "material_light_response": 0.4951
     },
     {
       "frame": 1200,
       "online": true,
-      "mask": 0.14576,
-      "material": 0.1383,
-      "light": 0.7053,
-      "material_light_response": 1.0
+      "mask": 0.15161,
+      "material": 0.1257,
+      "light": 0.7127,
+      "material_light_response": 0.9998
     },
     {
-      "frame": 1203,
+      "frame": 1206,
       "online": true,
-      "mask": 0.12892,
-      "material": 0.122,
-      "light": 0.6342,
-      "material_light_response": 1.0
+      "mask": 0.14246,
+      "material": 0.1184,
+      "light": 0.6614,
+      "material_light_response": 0.9998
     },
     {
       "frame": 1300,
       "online": true,
       "mask": 0.03126,
-      "material": 0.0182,
-      "light": 0.6994,
-      "material_light_response": 0.7801
+      "material": 0.0108,
+      "light": 0.703,
+      "material_light_response": 0.8836
     },
     {
-      "frame": 1305,
+      "frame": 1307,
       "online": true,
-      "mask": 0.05821,
-      "material": 0.0173,
-      "light": 0.6596,
-      "material_light_response": 0.7731
+      "mask": 0.05293,
+      "material": 0.0107,
+      "light": 0.6322,
+      "material_light_response": 0.7383
     }
   ]
 }
