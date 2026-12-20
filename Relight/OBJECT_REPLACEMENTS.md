@@ -83,6 +83,14 @@
 
 ![gallery: desk v4 scene (oak v4 + chair plaid v2 + cup jade v2), frame 666](docs/objects_gallery_desk_v4_scene666.png)
 
+
+
+![gallery: window-interior walnut blinds v2, single sash, frame 1198](docs/objects_gallery_blinds_v2_walnut1198.png)
+
+![gallery: whole-desk 3D model v2 oak with drawer pedestal, frame 640](docs/objects_gallery_desk_model_v2_oak640.png)
+
+（新增截图：窗内帘 v2 胡桃木百叶 1198 —— `#cat=window&set=3&f=1198&mode=compare`；整桌模型 v2 oak 640 —— `#cat=desk&set=4&f=640&mode=compare`。）
+
 （新增截图：整椅三维模型 v1 saddle 666 —— 深链 `#cat=chair&set=4&f=666&mode=compare`；桌面 v4 三件同屏 scene 666 —— `#cat=desk&set=2&f=666&mode=compare`。）
 
 （截图：无头 Chrome 打开画廊深链 `#cat=window&set=0&f=1185&mode=compare` 与 `#cat=chair&set=2&f=666&mode=compare`；左原图 / 右结果。）`outputs/` 不入库，新检出仓库需先按上文命令生成预览再运行 `python Relight/objects_gallery.py`。
@@ -113,3 +121,11 @@ PR #12 合并（main `a849dd1`）后独立复审（`Relight/outputs/accept_desk_
 
 - **PR #14 窗内帘 v1（暂不合并）**：`accept_window_blinds_walnut` 7.0/10、直觉 6 FAIL；`accept_window_blinds_linen` 6.5/10、直觉 5 FAIL；strict 1191–1198 无帘面、blind_changed 0（诊断）。问题：新框过宽且波浪歪斜、顶部中央/右侧旧木残留、百叶平坦缺厚度/受光/亮缝透光、亚麻像发光米黄纸无织纹、渐出半透明鬼影且 1207–1212 帘走框留。已列修改清单待 Codex 修。
 - **PR #17 整桌模型 v1（暂不合并）**：`accept_desk_model_oak` 7.7/10、直觉 6 FAIL；`slate` 7.7/10、直觉 6 FAIL；strict 无新结构（诊断）。几何方向成立（55 mm 厚板+三抽柜+落地侧板、61 帧稳定、前景保留 2.0），但抽柜/拉手偏暗平涂缺细节、柜底无落地接触阴影像贴/挂、基于 v3 旧白边仍在。已请改用 v4 基线并补受光/接触阴影后重提。
+
+## 窗内帘 v2 复审更新（2026-12-21，PR #14 已合并 `ff9c3a5`）——PASS
+
+修复版（`window_preview.py --style single --blind walnut|linen`）独立复审（`Relight/outputs/accept_window_blinds_v2_*`，同口径）：**walnut 胡桃木百叶 8.6/10、直觉 8 → PASS（压线）**（v1 7.0/6 FAIL）；**linen 亚麻罗马帘 8.5/10、直觉 8 → PASS（压线）**（v1 6.5/5 FAIL）；strict 与 single 严格窗框一致（仅 1191–1198 改 ivory 框、blind_changed 0、inferred 0）为诊断档。数据：walnut blind_changed 1,036,122（缺测 509,146）、linen 1,036,284（509,145）、blind_weight 合计 25.0（1182–1206 共 25 帧完整显示，其余 36 帧 changed=0 原图）；保护 0。确认修好：框套收敛为 v3 刚性直边（128 mm，无宽大波浪/幕布感）；1200 顶部原棕色横档被完全覆盖、右侧不再露旧木内框；胡桃木改 18 片倾斜叶片，有受光斜面/深下沿/明暗交替/亮缝透出近窗外白光/织带阴影；亚麻为灰米色（不过亮无黄偏），固定织线细密经纬织纹+六折折痕阴影+上到下透光渐变；前景/线缆/左白拉绳保留 2.0。**仍存**：切换是**硬切**（1181 原图→1182 完整帘+框；1206→1207 突然回原图）——无意影/无“帘走框留”但两次不透明跳变明显（运动·时序 1.3）；窗套仍略偏宽/锐利干净、框-墙交界缺 AO；百叶间距/亮缝与亚麻织纹略均匀程序化、折痕偏浅；1182 因仅上部入画被裁切；玻璃反射/窗外背景未重建。最像真实：walnut `1198`、linen `1200`。画廊 window 分类已加入三档。
+
+## 整桌三维模型 v2 复审更新（2026-12-21，PR #17 已合并 `51ba948`）——PASS
+
+修复版（`Relight/desk_model.py`，rebase 到含桌面 v4 的 main）独立复审（`Relight/outputs/accept_desk_model_v2_*`，同口径）：**oak 整桌 8.9/10、直觉 8 → PASS（压线偏稳）**；**slate 整桌 8.9/10、直觉 8 → PASS（压线偏稳）**（v1 均 7.7/6 FAIL）；strict 无新结构（structure/shadow/old_edge/inferred 均 0，仅 679–689 换桌面 v4 slate 台面，诊断档）。数据：oak/slate 各 61/61 帧有新增结构——structure 669,488 px（old_edge 210,665）、shadow 394,874 px、changed 3,910,336、inferred 927,384、保护 0。确认修好：抽柜不再平涂——橡木版灰青绿柜体有竖向染色木纹/正侧面明暗渐变/边缘倒角受光，slate 版中灰木纹柜体与灰石台面/昏暗房间协调；三抽间 11–12 mm 暗缝清晰；拉手为带支座/端面/视角相关高光的圆柱（oak 黄铜、slate 银灰）；640–652 柜底暗色内收底座+底缘变暗/软阴影+有实测地板支持的柔和投影（679–689 无地面时 shadow=0），不再像悬空贴片；继承桌面 v4 木纤维/低反差石面/键鼠亮边柔化/倒影；61 帧结构/拉手稳定、前景遮挡 2.0。**仍存**：690/700 后沿靠黑圆垫/蓝订书机/植物处、640/646 右侧白本/红物/便签边、650/700 键盘远缘仍有 v4 残留白/米白边（比 v1 模型轻）；柜底接触投影仍偏柔偏弱、缺清楚方向性地面投影；slate 银灰拉手在 646/650/660 与灰柜面对比偏低；666/690/700 右侧板基本出画只剩桌角+柜体窄条。最像真实：oak/slate 均 `640-test-compare.png`。画廊 desk 分类已加入三档整桌模型。上文“待修未合并”段为 v1 历史记录。
