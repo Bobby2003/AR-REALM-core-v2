@@ -79,6 +79,12 @@
 
 ![gallery: chair v3 strict rust twill, frame 666](docs/objects_gallery_chair_v3_strict666.png)
 
+![gallery: whole-chair 3D model v1 saddle brown, frame 666](docs/objects_gallery_chair_model_v1_saddle666.png)
+
+![gallery: desk v4 scene (oak v4 + chair plaid v2 + cup jade v2), frame 666](docs/objects_gallery_desk_v4_scene666.png)
+
+（新增截图：整椅三维模型 v1 saddle 666 —— 深链 `#cat=chair&set=4&f=666&mode=compare`；桌面 v4 三件同屏 scene 666 —— `#cat=desk&set=2&f=666&mode=compare`。）
+
 （截图：无头 Chrome 打开画廊深链 `#cat=window&set=0&f=1185&mode=compare` 与 `#cat=chair&set=2&f=666&mode=compare`；左原图 / 右结果。）`outputs/` 不入库，新检出仓库需先按上文命令生成预览再运行 `python Relight/objects_gallery.py`。
 
 ## 记分板更新（2026-12-21 00:50）
@@ -94,3 +100,16 @@ PR #11 合并后独立复审（`Relight/outputs/accept_chair_v3_*`）：**plaid 
 ## 桌面 v3 复审更新（2026-12-21 01:05）
 
 PR #12 合并（main `a849dd1`）后独立复审（`Relight/outputs/accept_desk_v3_*`）：**oak 默认 8/10、直觉 7（5 项压线 PASS，直觉未过，与 v2 持平）**；**slate 默认 8/10、直觉 7（矿脉/云纹升级有效，石材感更成立，仍偏哑光、直觉未过 8）**；**scene v3（oak v3 + 椅 plaid v2 + 杯 jade v2）8/10、直觉 8 → PASS（压线，组合 demo，与 v2 持平）**；slate strict 6/10、直觉 5 FAIL（与 v2 逐像素一致，仅 679–689 共 11 帧，诊断档）。v3 数据：默认 changed 2,929,115 px、inferred 505,472（含 registration_changes 24,937：646/650/700 = 1,061/1,036/335 px）、missing_depth 440,284、protected 0；严格 changed 293,389、11 帧、inferred/registration 0。**最重遗留仍是 646/650/690/700 的键盘/鼠标/后沿及右侧白本邻域窄白边、接触阴影浅、木/石纹理偏程序化**；oak 646/650/700 白边已变薄但未消失。画廊桌面分类已切到 desk v3；上文 v2/v1 记录为历史。
+
+## 整椅三维模型 v1 复审更新（2026-12-21，PR #15 已合并 `6e079d4`）
+
+`Relight/chair_model.py`（整椅替换，替代以前“仅换软包面料”）：程序化三维转椅——弧形竖槽靠背、坐垫、包覆式扶手、底盘/气杆、五爪腿+脚轮；实测 RGB-D 深度遮挡、地面接触阴影；皮纹按法向近似窗光；棕色 `saddle` / 苔绿 `moss` 皮面。独立复审（`Relight/outputs/accept_chair_model_{saddle,moss,strict}`）：**saddle 8.5/10、直觉 8 → 压线 PASS；moss 8.5/10、直觉 8 → 压线 PASS**；strict 仅 556–563 局部靠背（8 帧、权重 ≤0.8、推断 0）为诊断档。数据：saddle changed 5,778,492 / 推断 930,711（95/112 帧改、86 帧满权重）；moss 5,778,505 / 930,712；strict 151,486 / 0。优点：三维体量/透视成立（546/666/672）、满权重旧深蓝椅基本被完整遮住、前景保留正确、低饱和皮面与昏暗室内协调、权重渐变 ≤0.2。**仍存**：560–563、688–690 渐出“叠影溶解”（新椅半透明叠在旧蓝椅上）；520/540 脚轮像光滑圆球、接触阴影简化；新椅像宽大皮沙发椅占更多背景；皮面反光略均匀，moss 660/666 偏暗偏平。范围：用较大围合新椅覆盖旧椅，原场景旧椅仍在；未移走旧椅/补不可见背景、未接入 3DGS/在线；仅两段公开相机视角。画廊转椅分类已加入 整椅 3D saddle/moss/strict 变体。
+
+## 桌面 v4 复审更新（2026-12-21，PR #16 已合并 `a2e1715`）
+
+`desk_preview.py` v4：在允许换装区 3 px 邻域估算旧白桌面与深色物体混合 → 柔化键鼠/纸张亮边（轮廓混合推断单列 RGB 0,0,64 `mixed_changes`，严格模式不改）；沿桌面法向镜像有深度物件→重投影模糊得到**近似倒影**（灰石略强于橡木，偏弱）；增加橡木纤维细节、降低灰石矿脉反差；调整接触阴影与后缘倒角。独立复审（`Relight/outputs/accept_desk_v4_*`）：**oak v4 8.5/10、直觉 8 → 压线 PASS；slate v4 8.5/10、直觉 8 → 压线 PASS；scene v4（oak v4+椅 plaid v2+杯 jade v2）8.5/10、直觉 8 → 压线 PASS**（桌面 oak/slate 直觉分首次达 8）；slate strict v4 仍只 679–689 共 11 帧、6/10 直觉 5 FAIL（诊断档，mixed_changes 0、inferred 0）。数据：oak/slate/scene 各 61/61 帧改、桌面层 changed 3,059,251 px、推断改动 635,608、轮廓混合 130,136、保护 0；原有 755,936 红前景在桌面层未动。确认改善：640/646/650/690/700 鼠标暗边/灰白彩边明显收敛，键盘远缘白毛边更薄更软，木纹更细有纤维感，石面矿脉低反差更像灰石/水磨石，倒影克制位置合理；便签/白纸/黑圆垫/蓝订书机/显示器/线缆均未误涂。**仍存**：690/700 后沿与 640/646 右侧白本/红物邻域白/米白波浪锯齿边、650 蓝订书机后小块白毛边未根除；646/650/700 键盘外缘仍窄浅米白边；接触阴影较 v3 略实但仍浅；倒影弱（不应宣传为明显镜面反射）；slate 偏均匀细颗粒略哑光。画廊桌面分类已切到 v4 四档。
+
+## 待修未合并：窗内百叶/亚麻罗马帘 v1（PR #14）、整桌三维模型 v1（PR #17）
+
+- **PR #14 窗内帘 v1（暂不合并）**：`accept_window_blinds_walnut` 7.0/10、直觉 6 FAIL；`accept_window_blinds_linen` 6.5/10、直觉 5 FAIL；strict 1191–1198 无帘面、blind_changed 0（诊断）。问题：新框过宽且波浪歪斜、顶部中央/右侧旧木残留、百叶平坦缺厚度/受光/亮缝透光、亚麻像发光米黄纸无织纹、渐出半透明鬼影且 1207–1212 帘走框留。已列修改清单待 Codex 修。
+- **PR #17 整桌模型 v1（暂不合并）**：`accept_desk_model_oak` 7.7/10、直觉 6 FAIL；`slate` 7.7/10、直觉 6 FAIL；strict 无新结构（诊断）。几何方向成立（55 mm 厚板+三抽柜+落地侧板、61 帧稳定、前景保留 2.0），但抽柜/拉手偏暗平涂缺细节、柜底无落地接触阴影像贴/挂、基于 v3 旧白边仍在。已请改用 v4 基线并补受光/接触阴影后重提。
