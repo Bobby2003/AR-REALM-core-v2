@@ -84,3 +84,7 @@
 ## 转椅 v3 复审更新（2026-12-21 01:00）
 
 PR #11 合并后独立复审（`Relight/outputs/accept_chair_v3_*`）：**plaid 默认 9/10、直觉 8 PASS（稳过）**；**strict rust 8/10、直觉 8 PASS（压线，v2 为 7/6 FAIL）**——545–548 applied 0.2→0.4→0.8→1.0 连续渐显，不再半椅硬拼，666 暗铁锈斜纹+暗色滚边更自然；rust 默认 8/10、直觉 8 PASS；teal strict 抽查量级 10/10、直觉 8 PASS。仍存：666/672 外圈炭灰滚边偏粗、布面偏平缺褶皱高光；545/546 渐显呈暗紫棕、起换可察觉；540 plaid 权重 0.627 渐入。画廊已切到 chair v3（`accept_chair_v3_{plaid,rust,strict,teal_strict}`）。桌面上表 v1/v2 记录为历史，以本段与上段为准。
+
+## 桌面 v3 复审更新（2026-12-21 01:05）
+
+PR #12 合并（main `a849dd1`）后独立复审（`Relight/outputs/accept_desk_v3_*`）：**oak 默认 8/10、直觉 7（5 项压线 PASS，直觉未过，与 v2 持平）**；**slate 默认 8/10、直觉 7（矿脉/云纹升级有效，石材感更成立，仍偏哑光、直觉未过 8）**；**scene v3（oak v3 + 椅 plaid v2 + 杯 jade v2）8/10、直觉 8 → PASS（压线，组合 demo，与 v2 持平）**；slate strict 6/10、直觉 5 FAIL（与 v2 逐像素一致，仅 679–689 共 11 帧，诊断档）。v3 数据：默认 changed 2,929,115 px、inferred 505,472（含 registration_changes 24,937：646/650/700 = 1,061/1,036/335 px）、missing_depth 440,284、protected 0；严格 changed 293,389、11 帧、inferred/registration 0。**最重遗留仍是 646/650/690/700 的键盘/鼠标/后沿及右侧白本邻域窄白边、接触阴影浅、木/石纹理偏程序化**；oak 646/650/700 白边已变薄但未消失。画廊桌面分类已切到 desk v3；上文 v2/v1 记录为历史。
