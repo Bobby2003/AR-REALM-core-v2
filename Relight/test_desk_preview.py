@@ -53,10 +53,44 @@ class DeskTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             render(self.rgb, self.depth[:-1], self.pose, self.intr)
 
+    def test_strict_skips_partial_desk(self):
+        self.depth[:, 70:] = 0
+        normal, mask = render(self.rgb, self.depth, self.pose, self.intr)
+        strict, strict_mask = render(self.rgb, self.depth, self.pose, self.intr, "slate", True)
+        np.testing.assert_array_equal(mask, strict_mask)
+        self.assertTrue(np.any(normal[:, 80] != self.rgb[:, 80]))
+        np.testing.assert_array_equal(strict, self.rgb)
+
+    @unittest.skipUnless(cup_preview.CLIP.exists(), "fr1_room sample unavailable")
+    def test_real_strict_sensor_cutoff(self):
+        edited = []
+        for name, rgb, depth, pose, intr in frames(cup_preview.CLIP):
+            number = int(name.split("-")[0])
+            if number not in (640, 650, 666) and not 678 <= number <= 690:
+                continue
+            image, mask = render(rgb, depth, pose, intr, "slate", True)
+            changed = np.any(image != rgb, axis=2)
+            self.assertFalse(np.any(changed & ((depth == 0) | (mask[:, :, 1] == 0))))
+            if changed.any():
+                edited.append(number)
+        self.assertEqual(edited, list(range(679, 690)))
+
+    def test_material_tone_and_contact_shadow(self):
+        self.depth[35:65, 35:65] -= 80
+        oak, _ = render(self.rgb, self.depth, self.pose, self.intr)
+        slate, _ = render(self.rgb, self.depth, self.pose, self.intr, "slate")
+        for image in (oak, slate):
+            self.assertLess(image[35:65, 65:68].mean(), image[35:65, 81:91].mean() - 10)
+            np.testing.assert_array_equal(image[35:65, 35:65], self.rgb[35:65, 35:65])
+        self.assertLess(np.ptp(oak.mean(axis=(0, 1))), 55)
+        self.assertLess(np.ptp(slate.mean(axis=(0, 1))), 12)
+        self.assertGreater(slate[:25, :, 1].std(), 4)
+
     @unittest.skipUnless(cup_preview.CLIP.exists(), "fr1_room sample unavailable")
     def test_real_keyboard_mouse_and_composite(self):
         view = {name.split("-")[0]: data for name, *data in frames(cup_preview.CLIP)}
-        for number, landmarks in (("640", [(320, 145), (425, 223), (395, 135), (541, 373)]),
+        for number, landmarks in (("640", [(320, 145), (425, 223), (395, 135), (541, 373),
+                                           (587, 248), (590, 193)]),
                                   ("666", [(466, 188), (534, 190), (285, 200), (96, 310)]),
                                   ("699", [(364, 305), (480, 376), (466, 270)])):
             rgb, depth, pose, intr = view[number]
@@ -74,6 +108,8 @@ class DeskTests(unittest.TestCase):
             preview(clip, out, "oak", False, True)
             row = json.loads((out / "review.json").read_text())["frames"][0]
             self.assertTrue(all(row[k] > 0 for k in ("chair", "cup", "changed")))
+            self.assertEqual(row["protected_changes"], 0)
+            self.assertGreaterEqual(row["inferred_changes"], row["missing_depth_changes"])
             pair = cv2.imdecode(np.fromfile(out / "666-train-compare.png", np.uint8), 1)
             if pair is None:
                 self.fail("Missing comparison")
