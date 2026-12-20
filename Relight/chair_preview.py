@@ -11,7 +11,7 @@ from window_preview import frames
 SAMPLES = Path(__file__).resolve().parents[1] / "temp/tum/samples"
 CLIPS = (SAMPLES / "chair_540/chair_clip_520_570.npz",
          SAMPLES / "chair_666/chair_clip_640_700.npz")
-FABRICS = {"rust": (104, 56, 37), "teal": (30, 65, 61)}
+FABRICS = {"rust": (81, 48, 39), "teal": (30, 65, 61)}
 # Approximate upholstery planes in the shared room coordinates, in metres.
 # The back leans relative to the seat. The common lateral axis locks the weave.
 BACK = np.array([.745, .31, -.592])
@@ -55,6 +55,9 @@ def fabric_color(light, u, v, finish, pattern):
             stripe = np.abs((uv + .04) % .08 - .04)
             color *= (1. - .26 * np.clip((.018 - stripe) / .008, 0, 1))[:, None]
             color += (light * np.exp(-.5 * (stripe / .0022)**2))[:, None] * [27, 24, 19]
+    else:
+        # A second, wider diagonal rib survives downsampling at grazing angles.
+        color *= (1. + .09 * np.cos((u - v) * (2 * np.pi / .016)))[:, None]
     return color
 
 
@@ -123,6 +126,14 @@ def render(rgb, depth_mm, pose, intr, finish="rust", require_depth=False, patter
     # Filter the projected weave at sensor scale, then transfer the original
     # luminance residual so local highlights, grain and folds survive.
     fabric[~edit] = rgb[~edit]
+    if finish == "rust":
+        # Ease the warm cloth into a dark binding beside preserved blue edges.
+        # Use the silhouette of both panels, not individual depth holes.
+        panels = cv2.morphologyEx(edit.astype(np.uint8), cv2.MORPH_CLOSE,
+                                  np.ones((9, 9), np.uint8))
+        inset = cv2.distanceTransform(panels, cv2.DIST_L2, 5)[edit]
+        binding = np.clip((8. - inset) / 4., 0., 1.)[:, None]
+        fabric[edit] *= 1. - binding * [.69, .49, .21]
     cloth = cv2.GaussianBlur(fabric, (7, 7), 1.35)
     residual = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY).astype(np.float32) - tone
     # Tint from bright low-chroma surroundings, bounded for blown-out desks.
@@ -137,14 +148,46 @@ def render(rgb, depth_mm, pose, intr, finish="rust", require_depth=False, patter
     return result, mask
 
 
+def ease_coverage(samples):
+    """Limit changes to 1/5 per frame, without carrying pixels across views."""
+    pending = []
+    previous = None
+    ceiling = 1.
+    for sample in samples:
+        number = int(sample[0].split("-")[0])
+        if previous is not None and number != previous + 1:
+            yield from pending
+            pending.clear()
+            ceiling = 1.
+        previous = number
+        ceiling = min(sample[-1], ceiling + .2)
+        # Four future frames suffice: the fifth cannot lower a weight <= 1.
+        for i, (earlier, weight) in enumerate(pending):
+            limit = ceiling + .2 * (len(pending) - i)
+            if limit < weight:
+                pending[i] = (earlier, limit)
+        pending.append((sample, ceiling))
+        if len(pending) == 5:
+            yield pending.pop(0)
+    yield from pending
+
+
 def preview(clips, out, finish="rust", require_depth=False, pattern="twill"):
     out.mkdir(parents=True, exist_ok=False)
     rows = []
-    for clip in clips:
+
+    def samples(clip):
         for name, rgb, depth, pose, intr in frames(clip):
+            image, mask = render(rgb, depth, pose, intr, finish, require_depth, pattern)
+            yield name, rgb, image, mask, coverage_weight(mask, require_depth)
+
+    for clip in clips:
+        for (name, rgb, image, mask, coverage), weight in ease_coverage(samples(clip)):
             if (out / f"{name}-compare.png").exists():
                 raise ValueError(f"Duplicate source frame {name}")
-            image, mask = render(rgb, depth, pose, intr, finish, require_depth, pattern)
+            if weight < coverage:
+                mix = weight / coverage
+                image = cv2.addWeighted(image, mix, rgb, 1. - mix, 0.)
             changed = (image != rgb).any(axis=2)
             protected = mask[:, :, 1] == 0 if require_depth else ~mask[:, :, 1:].any(axis=2)
             red, green, blue = map(int, np.count_nonzero(mask, axis=(0, 1)))
@@ -153,7 +196,8 @@ def preview(clips, out, finish="rust", require_depth=False, pattern="twill"):
             rows.append({"name": name, "occluded": red, "visible": green,
                          "inferred": blue, "changed": int(changed.sum()),
                          "inferred_changed": int(np.count_nonzero(changed & (mask[:, :, 2] > 0))),
-                         "coverage_weight": round(coverage_weight(mask, require_depth), 3)})
+                         "coverage_weight": round(coverage, 3),
+                         "applied_weight": round(weight, 3)})
             for kind, data in (("compare", np.hstack([rgb, image])), ("mask", mask)):
                 cv2.imencode(".png", data[:, :, ::-1])[1].tofile(out / f"{name}-{kind}.png")
     report = {"finish": finish, "pattern": pattern, "require_depth": require_depth, "frames": rows}
