@@ -7,7 +7,14 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from desk_preview import cup_preview, desk_coordinates, frames, preview, render
+from desk_preview import (
+    cup_preview,
+    desk_coordinates,
+    frames,
+    preview,
+    render,
+    support_map,
+)
 
 
 class DeskTests(unittest.TestCase):
@@ -85,6 +92,39 @@ class DeskTests(unittest.TestCase):
         self.assertLess(np.ptp(oak.mean(axis=(0, 1))), 55)
         self.assertLess(np.ptp(slate.mean(axis=(0, 1))), 12)
         self.assertGreater(slate[:25, :, 1].std(), 4)
+
+    def test_one_vote_per_training_view_and_no_heldout_evidence(self):
+        def view(name):
+            return name, self.rgb, self.depth, self.pose, self.intr
+
+        votes = support_map([view("0-train"), view("1-test"), view("2-unused")])
+        self.assertEqual(votes.max(), 1)
+        self.assertFalse(support_map([view("3-heldout")]).any())
+        self.depth[:, 30:36] -= 80
+        image, _ = render(self.rgb, self.depth, self.pose, self.intr, support=votes * 20)
+        np.testing.assert_array_equal(image[:, 30:36], self.rgb[:, 30:36])
+
+    @unittest.skipUnless(cup_preview.CLIP.exists(), "fr1_room sample unavailable")
+    def test_registration_corrections_require_evidence_and_protect_props(self):
+        sequence = list(frames(cup_preview.CLIP))
+        support = support_map(sequence)
+        for i in (6, 10, 60):
+            name, rgb, depth, pose, intr = sequence[i]
+            plain, raw = render(rgb, depth, pose, intr)
+            image, mask = render(rgb, depth, pose, intr, support=support)
+            corrected = mask[:, :, 2] == 128
+            self.assertGreater(corrected.sum(), 25, name)
+            self.assertTrue(np.all(raw[corrected, 0] == 255))
+            self.assertTrue(np.all(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)[corrected] > 125))
+            if i == 6:
+                self.assertTrue(corrected[164, 589])  # displaced depth edge near paper
+            self.assertLess(image[corrected].mean(), plain[corrected].mean() - 40)
+            strict, diagnostic = render(rgb, depth, pose, intr, require_depth=True, support=support)
+            np.testing.assert_array_equal(diagnostic, mask)
+            np.testing.assert_array_equal(strict[corrected], rgb[corrected])
+            np.testing.assert_array_equal(image[mask[:, :, 0] > 0], rgb[mask[:, :, 0] > 0])
+            protected = (raw[:, :, 0] > 0) & ~corrected
+            np.testing.assert_array_equal(image[protected], rgb[protected])
 
     @unittest.skipUnless(cup_preview.CLIP.exists(), "fr1_room sample unavailable")
     def test_real_keyboard_mouse_and_composite(self):
