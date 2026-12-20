@@ -3,7 +3,15 @@ import unittest
 
 import numpy as np
 
-from chair_preview import CLIPS, PANELS, WIDTH, frames, panel_coordinates, render
+from chair_preview import (
+    CLIPS,
+    PANELS,
+    WIDTH,
+    ease_coverage,
+    frames,
+    panel_coordinates,
+    render,
+)
 
 
 class ChairTests(unittest.TestCase):
@@ -68,6 +76,23 @@ class ChairTests(unittest.TestCase):
         bright = image[58:75, 30:70].mean()
         self.assertGreater(bright, dark * 1.2)
         self.assertLess(bright, 55.)
+
+    def test_transition_limits_both_directions_without_bridging_dropouts(self):
+        samples = [(f"{i}-train", w)
+                   for i, w in enumerate([0., 1., 1., .3, 1., 1., 0., 1.])]
+        samples.append(("25-test", 1.))
+        output = list(ease_coverage(samples))
+        self.assertEqual(samples, [sample for sample, _ in output])
+        np.testing.assert_allclose([weight for _, weight in output],
+                                   [0., .2, .4, .3, .4, .2, 0., .2, 1.])
+
+    def test_rust_has_dark_trim_and_muted_center(self):
+        image, mask = render(self.rgb, self.depth, self.pose, self.intr, require_depth=True)
+        row = image[50, mask[50, :, 1] > 0]
+        middle = row[25:45].mean(axis=0)
+        self.assertGreater(middle[0], middle[2] + 15)
+        self.assertLess(middle[0] - middle[2], 45)
+        self.assertLess(row[:4].mean(), middle.mean() * .8)
 
     @unittest.skipUnless(CLIPS[0].exists(), "chair sample unavailable")
     def test_real_depth_dropout_and_recovery(self):

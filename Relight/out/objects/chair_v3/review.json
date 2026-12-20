@@ -1,0 +1,1127 @@
+{
+  "finish": "teal",
+  "pattern": "plaid",
+  "require_depth": false,
+  "frames": [
+    {
+      "name": "520-test",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "521-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "522-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "523-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "524-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "525-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "526-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "527-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "528-test",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "529-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "530-unused",
+      "occluded": 82,
+      "visible": 1135,
+      "inferred": 11138,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "531-unused",
+      "occluded": 522,
+      "visible": 4215,
+      "inferred": 12000,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "532-unused",
+      "occluded": 464,
+      "visible": 6637,
+      "inferred": 12842,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "533-unused",
+      "occluded": 1054,
+      "visible": 9816,
+      "inferred": 18217,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "534-unused",
+      "occluded": 863,
+      "visible": 14231,
+      "inferred": 21223,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "535-unused",
+      "occluded": 913,
+      "visible": 20108,
+      "inferred": 24363,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "536-test",
+      "occluded": 937,
+      "visible": 27808,
+      "inferred": 26475,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "537-unused",
+      "occluded": 820,
+      "visible": 35700,
+      "inferred": 27466,
+      "changed": 45017,
+      "inferred_changed": 18675,
+      "coverage_weight": 0.027,
+      "applied_weight": 0.027
+    },
+    {
+      "name": "538-unused",
+      "occluded": 755,
+      "visible": 43306,
+      "inferred": 26604,
+      "changed": 69904,
+      "inferred_changed": 26600,
+      "coverage_weight": 0.313,
+      "applied_weight": 0.227
+    },
+    {
+      "name": "539-unused",
+      "occluded": 609,
+      "visible": 50377,
+      "inferred": 24603,
+      "changed": 74980,
+      "inferred_changed": 24603,
+      "coverage_weight": 0.589,
+      "applied_weight": 0.427
+    },
+    {
+      "name": "540-unused",
+      "occluded": 565,
+      "visible": 55842,
+      "inferred": 22568,
+      "changed": 78410,
+      "inferred_changed": 22568,
+      "coverage_weight": 0.801,
+      "applied_weight": 0.627
+    },
+    {
+      "name": "541-unused",
+      "occluded": 460,
+      "visible": 58900,
+      "inferred": 20120,
+      "changed": 79020,
+      "inferred_changed": 20120,
+      "coverage_weight": 0.976,
+      "applied_weight": 0.827
+    },
+    {
+      "name": "542-unused",
+      "occluded": 412,
+      "visible": 60729,
+      "inferred": 17778,
+      "changed": 78507,
+      "inferred_changed": 17778,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "543-unused",
+      "occluded": 415,
+      "visible": 61459,
+      "inferred": 14477,
+      "changed": 75936,
+      "inferred_changed": 14477,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "544-test",
+      "occluded": 413,
+      "visible": 61588,
+      "inferred": 10032,
+      "changed": 71620,
+      "inferred_changed": 10032,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "545-unused",
+      "occluded": 380,
+      "visible": 60166,
+      "inferred": 6097,
+      "changed": 66263,
+      "inferred_changed": 6097,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "546-unused",
+      "occluded": 317,
+      "visible": 56142,
+      "inferred": 4015,
+      "changed": 60157,
+      "inferred_changed": 4015,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "547-unused",
+      "occluded": 313,
+      "visible": 51454,
+      "inferred": 3493,
+      "changed": 54947,
+      "inferred_changed": 3493,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "548-unused",
+      "occluded": 339,
+      "visible": 46386,
+      "inferred": 3466,
+      "changed": 49852,
+      "inferred_changed": 3466,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "549-unused",
+      "occluded": 263,
+      "visible": 41033,
+      "inferred": 3797,
+      "changed": 44830,
+      "inferred_changed": 3797,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "550-unused",
+      "occluded": 0,
+      "visible": 37116,
+      "inferred": 3170,
+      "changed": 40286,
+      "inferred_changed": 3170,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "551-unused",
+      "occluded": 0,
+      "visible": 33575,
+      "inferred": 2425,
+      "changed": 36000,
+      "inferred_changed": 2425,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "552-test",
+      "occluded": 0,
+      "visible": 31771,
+      "inferred": 1933,
+      "changed": 33703,
+      "inferred_changed": 1933,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "553-unused",
+      "occluded": 0,
+      "visible": 30165,
+      "inferred": 1629,
+      "changed": 31794,
+      "inferred_changed": 1629,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "554-unused",
+      "occluded": 0,
+      "visible": 26951,
+      "inferred": 1098,
+      "changed": 28049,
+      "inferred_changed": 1098,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "555-unused",
+      "occluded": 0,
+      "visible": 23217,
+      "inferred": 974,
+      "changed": 24191,
+      "inferred_changed": 974,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "556-unused",
+      "occluded": 0,
+      "visible": 19633,
+      "inferred": 976,
+      "changed": 20609,
+      "inferred_changed": 976,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "557-unused",
+      "occluded": 0,
+      "visible": 16567,
+      "inferred": 703,
+      "changed": 17270,
+      "inferred_changed": 703,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "558-unused",
+      "occluded": 0,
+      "visible": 13477,
+      "inferred": 598,
+      "changed": 14075,
+      "inferred_changed": 598,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "559-train",
+      "occluded": 0,
+      "visible": 10589,
+      "inferred": 523,
+      "changed": 11112,
+      "inferred_changed": 523,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "560-test",
+      "occluded": 0,
+      "visible": 7546,
+      "inferred": 477,
+      "changed": 8023,
+      "inferred_changed": 477,
+      "coverage_weight": 1.0,
+      "applied_weight": 0.8
+    },
+    {
+      "name": "561-train",
+      "occluded": 0,
+      "visible": 4853,
+      "inferred": 460,
+      "changed": 5313,
+      "inferred_changed": 460,
+      "coverage_weight": 1.0,
+      "applied_weight": 0.6
+    },
+    {
+      "name": "562-train",
+      "occluded": 0,
+      "visible": 2505,
+      "inferred": 385,
+      "changed": 2890,
+      "inferred_changed": 385,
+      "coverage_weight": 1.0,
+      "applied_weight": 0.4
+    },
+    {
+      "name": "563-train",
+      "occluded": 0,
+      "visible": 711,
+      "inferred": 256,
+      "changed": 967,
+      "inferred_changed": 256,
+      "coverage_weight": 0.922,
+      "applied_weight": 0.2
+    },
+    {
+      "name": "564-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "565-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "566-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "567-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "568-test",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "569-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "570-unused",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "640-test",
+      "occluded": 0,
+      "visible": 7957,
+      "inferred": 1609,
+      "changed": 9566,
+      "inferred_changed": 1609,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "641-unused",
+      "occluded": 0,
+      "visible": 9671,
+      "inferred": 1731,
+      "changed": 11402,
+      "inferred_changed": 1731,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "642-unused",
+      "occluded": 0,
+      "visible": 11484,
+      "inferred": 1832,
+      "changed": 13316,
+      "inferred_changed": 1832,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "643-unused",
+      "occluded": 0,
+      "visible": 13674,
+      "inferred": 2019,
+      "changed": 15693,
+      "inferred_changed": 2019,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "644-unused",
+      "occluded": 0,
+      "visible": 16156,
+      "inferred": 1993,
+      "changed": 18149,
+      "inferred_changed": 1993,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "645-unused",
+      "occluded": 0,
+      "visible": 18790,
+      "inferred": 1867,
+      "changed": 20657,
+      "inferred_changed": 1867,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "646-unused",
+      "occluded": 0,
+      "visible": 20607,
+      "inferred": 1807,
+      "changed": 22414,
+      "inferred_changed": 1807,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "647-unused",
+      "occluded": 0,
+      "visible": 21902,
+      "inferred": 1617,
+      "changed": 23519,
+      "inferred_changed": 1617,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "648-test",
+      "occluded": 0,
+      "visible": 23432,
+      "inferred": 1682,
+      "changed": 25114,
+      "inferred_changed": 1682,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "649-unused",
+      "occluded": 0,
+      "visible": 24599,
+      "inferred": 1841,
+      "changed": 26440,
+      "inferred_changed": 1841,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "650-unused",
+      "occluded": 0,
+      "visible": 26161,
+      "inferred": 1740,
+      "changed": 27901,
+      "inferred_changed": 1740,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "651-unused",
+      "occluded": 0,
+      "visible": 27826,
+      "inferred": 1994,
+      "changed": 29820,
+      "inferred_changed": 1994,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "652-unused",
+      "occluded": 0,
+      "visible": 30237,
+      "inferred": 3760,
+      "changed": 33997,
+      "inferred_changed": 3760,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "653-unused",
+      "occluded": 0,
+      "visible": 32851,
+      "inferred": 3748,
+      "changed": 36599,
+      "inferred_changed": 3748,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "654-unused",
+      "occluded": 0,
+      "visible": 35489,
+      "inferred": 4253,
+      "changed": 39741,
+      "inferred_changed": 4252,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "655-unused",
+      "occluded": 0,
+      "visible": 38541,
+      "inferred": 5133,
+      "changed": 43674,
+      "inferred_changed": 5133,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "656-test",
+      "occluded": 0,
+      "visible": 42889,
+      "inferred": 5415,
+      "changed": 48304,
+      "inferred_changed": 5415,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "657-unused",
+      "occluded": 0,
+      "visible": 47211,
+      "inferred": 5440,
+      "changed": 52651,
+      "inferred_changed": 5440,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "658-unused",
+      "occluded": 0,
+      "visible": 51474,
+      "inferred": 5144,
+      "changed": 56618,
+      "inferred_changed": 5144,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "659-unused",
+      "occluded": 0,
+      "visible": 54878,
+      "inferred": 4611,
+      "changed": 59489,
+      "inferred_changed": 4611,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "660-unused",
+      "occluded": 0,
+      "visible": 56868,
+      "inferred": 4807,
+      "changed": 61675,
+      "inferred_changed": 4807,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "661-unused",
+      "occluded": 0,
+      "visible": 58715,
+      "inferred": 4479,
+      "changed": 63194,
+      "inferred_changed": 4479,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "662-unused",
+      "occluded": 0,
+      "visible": 59842,
+      "inferred": 3890,
+      "changed": 63732,
+      "inferred_changed": 3890,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "663-unused",
+      "occluded": 0,
+      "visible": 58940,
+      "inferred": 3657,
+      "changed": 62597,
+      "inferred_changed": 3657,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "664-test",
+      "occluded": 0,
+      "visible": 57053,
+      "inferred": 3259,
+      "changed": 60312,
+      "inferred_changed": 3259,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "665-train",
+      "occluded": 0,
+      "visible": 57196,
+      "inferred": 3155,
+      "changed": 60351,
+      "inferred_changed": 3155,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "666-train",
+      "occluded": 0,
+      "visible": 57337,
+      "inferred": 2676,
+      "changed": 60013,
+      "inferred_changed": 2676,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "667-train",
+      "occluded": 0,
+      "visible": 54928,
+      "inferred": 2309,
+      "changed": 57237,
+      "inferred_changed": 2309,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "668-train",
+      "occluded": 0,
+      "visible": 52109,
+      "inferred": 2036,
+      "changed": 54145,
+      "inferred_changed": 2036,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "669-train",
+      "occluded": 0,
+      "visible": 50149,
+      "inferred": 1879,
+      "changed": 52028,
+      "inferred_changed": 1879,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "670-train",
+      "occluded": 0,
+      "visible": 46245,
+      "inferred": 1849,
+      "changed": 48094,
+      "inferred_changed": 1849,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "671-train",
+      "occluded": 0,
+      "visible": 40473,
+      "inferred": 1708,
+      "changed": 42181,
+      "inferred_changed": 1708,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "672-test",
+      "occluded": 0,
+      "visible": 35250,
+      "inferred": 1606,
+      "changed": 36856,
+      "inferred_changed": 1606,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "673-train",
+      "occluded": 0,
+      "visible": 30432,
+      "inferred": 1515,
+      "changed": 31947,
+      "inferred_changed": 1515,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "674-train",
+      "occluded": 0,
+      "visible": 27133,
+      "inferred": 1506,
+      "changed": 28639,
+      "inferred_changed": 1506,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "675-train",
+      "occluded": 0,
+      "visible": 23707,
+      "inferred": 1338,
+      "changed": 25045,
+      "inferred_changed": 1338,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "676-train",
+      "occluded": 0,
+      "visible": 21049,
+      "inferred": 1286,
+      "changed": 22335,
+      "inferred_changed": 1286,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "677-train",
+      "occluded": 0,
+      "visible": 18836,
+      "inferred": 1166,
+      "changed": 20002,
+      "inferred_changed": 1166,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "678-train",
+      "occluded": 0,
+      "visible": 16568,
+      "inferred": 1165,
+      "changed": 17733,
+      "inferred_changed": 1165,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "679-train",
+      "occluded": 0,
+      "visible": 14617,
+      "inferred": 1143,
+      "changed": 15760,
+      "inferred_changed": 1143,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "680-test",
+      "occluded": 0,
+      "visible": 12813,
+      "inferred": 1112,
+      "changed": 13925,
+      "inferred_changed": 1112,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "681-train",
+      "occluded": 0,
+      "visible": 10484,
+      "inferred": 1052,
+      "changed": 11536,
+      "inferred_changed": 1052,
+      "coverage_weight": 1.0,
+      "applied_weight": 1.0
+    },
+    {
+      "name": "682-train",
+      "occluded": 0,
+      "visible": 8271,
+      "inferred": 956,
+      "changed": 9227,
+      "inferred_changed": 956,
+      "coverage_weight": 1.0,
+      "applied_weight": 0.976
+    },
+    {
+      "name": "683-train",
+      "occluded": 0,
+      "visible": 5925,
+      "inferred": 822,
+      "changed": 6747,
+      "inferred_changed": 822,
+      "coverage_weight": 1.0,
+      "applied_weight": 0.776
+    },
+    {
+      "name": "684-train",
+      "occluded": 0,
+      "visible": 3767,
+      "inferred": 668,
+      "changed": 4435,
+      "inferred_changed": 668,
+      "coverage_weight": 1.0,
+      "applied_weight": 0.576
+    },
+    {
+      "name": "685-train",
+      "occluded": 0,
+      "visible": 1860,
+      "inferred": 479,
+      "changed": 2339,
+      "inferred_changed": 479,
+      "coverage_weight": 1.0,
+      "applied_weight": 0.376
+    },
+    {
+      "name": "686-train",
+      "occluded": 0,
+      "visible": 362,
+      "inferred": 248,
+      "changed": 610,
+      "inferred_changed": 248,
+      "coverage_weight": 0.176,
+      "applied_weight": 0.176
+    },
+    {
+      "name": "687-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "688-test",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "689-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "690-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "691-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "692-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "693-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "694-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "695-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "696-test",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "697-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "698-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "699-train",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    },
+    {
+      "name": "700-unused",
+      "occluded": 0,
+      "visible": 0,
+      "inferred": 0,
+      "changed": 0,
+      "inferred_changed": 0,
+      "coverage_weight": 0.0,
+      "applied_weight": 0.0
+    }
+  ]
+}
