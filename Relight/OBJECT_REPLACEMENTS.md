@@ -80,3 +80,7 @@
 - 桌面 v2 独立复审：oak 默认 **8/10、直觉 7**（5 项压线 PASS，直觉未过）；slate 默认 **8/10、直觉 7**；**scene v2（oak v2 + 椅 v2 + 杯 v2）8/10、直觉 8 → PASS（压线，组合 demo）**；slate strict 6/10、直觉 5 FAIL（只改 679–689 共 11 帧，诊断档）。
 - 在线 v27（Cursor 本地试验轮，尚未提交）：t 8.5 PASS；r 7.9、v 7.7、remat 7.9 → FAIL（remat 由 7.4 升至 7.9）；问题：remat 206 半成品、r/v 灰墙块与地板失纹、时序跳变；性能 13.48 fps（负载下）。
 - 桌面上表 v1 行（oak 5/4、slate strict 4/3、scene 5/5）为历史记录，以本段 v2 结果为准。
+
+## 转椅 v3 复审更新（2026-12-21 01:00）
+
+PR #11 合并后独立复审（`Relight/outputs/accept_chair_v3_*`）：**plaid 默认 9/10、直觉 8 PASS（稳过）**；**strict rust 8/10、直觉 8 PASS（压线，v2 为 7/6 FAIL）**——545–548 applied 0.2→0.4→0.8→1.0 连续渐显，不再半椅硬拼，666 暗铁锈斜纹+暗色滚边更自然；rust 默认 8/10、直觉 8 PASS；teal strict 抽查量级 10/10、直觉 8 PASS。仍存：666/672 外圈炭灰滚边偏粗、布面偏平缺褶皱高光；545/546 渐显呈暗紫棕、起换可察觉；540 plaid 权重 0.627 渐入。画廊已切到 chair v3（`accept_chair_v3_{plaid,rust,strict,teal_strict}`）。桌面上表 v1/v2 记录为历史，以本段与上段为准。
