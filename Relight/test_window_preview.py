@@ -1,4 +1,5 @@
 """World-space positioning, visibility and clip I/O without a GPU or model."""
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,7 +7,17 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from window_preview import AXES, CENTER, frames, preview, render, trace
+from calibrate_window import SAMPLE, calibrate
+from window_preview import (
+    AXES,
+    CENTER,
+    HALF_HEIGHT,
+    HALF_WIDTH,
+    frames,
+    preview,
+    render,
+    trace,
+)
 
 
 class WindowTests(unittest.TestCase):
@@ -75,6 +86,9 @@ class WindowTests(unittest.TestCase):
 
             write_clip("test")
             preview(clip, out, "cross", "ivory")
+            report = json.loads((out / "review.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["frames"][0]["name"], "1200-test")
+            self.assertEqual(report["frames"][0]["protected_changes"], 0)
             pair = cv2.imdecode(np.fromfile(out / "1200-test-compare.png", np.uint8), 1)
             if pair is None:
                 self.fail("Invalid comparison PNG")
@@ -85,3 +99,34 @@ class WindowTests(unittest.TestCase):
             write_clip("../../bad")
             with self.assertRaises(ValueError):
                 list(frames(clip))
+
+    def test_sample_requires_training_labels_for_calibration(self):
+        with tempfile.TemporaryDirectory() as folder:
+            clip = Path(folder) / "sample.npz"
+            np.savez(clip, frame_ids=[1191], split=["heldout"], K=self.intr,
+                     poses=self.pose[None], rgb=np.zeros((1, 480, 640, 3), np.uint8),
+                     depth_mm=np.zeros((1, 480, 640), np.uint16))
+            with self.assertRaisesRegex(ValueError, "training"):
+                calibrate(clip)
+
+    @unittest.skipUnless(SAMPLE.exists(), "fr1_room development sample unavailable")
+    def test_real_clip_plane_and_old_frame_occlusion(self):
+        center, axes, half_size = calibrate(SAMPLE)
+        np.testing.assert_allclose(CENTER, center, atol=1e-5)
+        np.testing.assert_allclose(AXES, axes, atol=1e-5)
+        np.testing.assert_allclose([HALF_WIDTH, HALF_HEIGHT], half_size, atol=.001)
+        count = 0
+        for name, rgb, depth, pose, intr in frames(SAMPLE):
+            if name not in {"1198-train", "1200-heldout"}:
+                continue
+            count += 1
+            image, mask = render(rgb, depth, pose, intr, require_depth=True)
+            red, green, blue = np.count_nonzero(mask, axis=(0, 1))
+            # The v1 wall anchor wrongly rejected 13385 / 5320 pixels here.
+            self.assertLess(red, 200)
+            self.assertGreater(green, 15000)
+            self.assertGreater(blue, 0)
+            protected = mask[:, :, 1] == 0
+            np.testing.assert_array_equal(image[protected], rgb[protected])
+            self.assertTrue(np.any(image != rgb))
+        self.assertEqual(count, 2)
