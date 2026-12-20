@@ -1,0 +1,87 @@
+"""World-space positioning, visibility and clip I/O without a GPU or model."""
+import tempfile
+import unittest
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from window_preview import AXES, CENTER, frames, preview, render, trace
+
+
+class WindowTests(unittest.TestCase):
+    def setUp(self):
+        self.pose = np.eye(4)
+        # Look straight at the window from two metres away. Local +z points
+        # towards the camera, whereas OpenCV +z points into the scene.
+        self.pose[:3, :3] = AXES @ np.diag([1., 1., -1.])
+        self.pose[:3, 3] = CENTER + 2 * AXES[:, 2]
+        self.intr = np.array([100., 100., 50., 50.])
+        self.rgb = np.full((101, 101, 3), [10, 20, 30], np.uint8)
+        self.depth = np.full((101, 101), 3000, np.uint16)
+
+    def test_camera_z_and_translation(self):
+        y, x, z, _ = trace(self.depth.shape, self.pose, self.intr, "cross")
+        np.testing.assert_allclose(z[(x == 50) & (y == 50)], [1.945])
+        moved = self.pose.copy()
+        moved[:3, 3] += .1945 * AXES[:, 0]
+        _, mask = render(self.rgb, self.depth, moved, self.intr)
+        np.testing.assert_array_equal(mask[40, 40], [0, 255, 0])
+        np.testing.assert_array_equal(mask[40, 50], [0, 0, 0])
+
+    def test_wire_and_missing_depth(self):
+        self.depth[:, 50] = 1000
+        self.depth[50, 51] = 0
+        original = self.rgb.copy()
+        image, mask = render(self.rgb, self.depth, self.pose, self.intr)
+        np.testing.assert_array_equal(mask[50, 50], [255, 0, 0])
+        np.testing.assert_array_equal(mask[50, 51], [0, 0, 255])
+        np.testing.assert_array_equal(mask[50, 49], [0, 255, 0])
+        protected = ~mask[..., 1:].any(axis=2)
+        np.testing.assert_array_equal(image[protected], original[protected])
+        np.testing.assert_array_equal(self.rgb, original)
+        self.assertFalse(np.array_equal(image[50, 49], original[50, 49]))
+        strict, strict_mask = render(self.rgb, self.depth, self.pose, self.intr, require_depth=True)
+        np.testing.assert_array_equal(strict_mask, mask)
+        np.testing.assert_array_equal(strict[50, 51], original[50, 51])
+        self.assertFalse(np.array_equal(strict[50, 49], original[50, 49]))
+
+    def test_styles_preserve_glass_and_finish_preserves_mask(self):
+        single, mask = render(self.rgb, None, self.pose, self.intr, "single")
+        np.testing.assert_array_equal(single[50, 50], self.rgb[50, 50])
+        self.assertFalse(mask[..., :2].any())
+        self.assertTrue(mask[..., 2].any())
+        transom, bars = render(self.rgb, None, self.pose, self.intr, "transom")
+        dark, dark_bars = render(self.rgb, None, self.pose, self.intr, "transom", "graphite")
+        np.testing.assert_array_equal(bars, dark_bars)
+        self.assertGreater(np.count_nonzero(bars), np.count_nonzero(mask))
+        self.assertGreater(transom[37, 50, 0], dark[37, 50, 0])
+
+    def test_looking_away_and_misaligned_depth(self):
+        back = self.pose.copy()
+        back[:3, :3] = back[:3, :3] @ np.diag([-1., 1., -1.])
+        image, mask = render(self.rgb, self.depth, back, self.intr)
+        np.testing.assert_array_equal(image, self.rgb)
+        self.assertFalse(mask.any())
+        with self.assertRaises(ValueError):
+            render(self.rgb, self.depth[:-1], self.pose, self.intr)
+
+    def test_clip_pngs_and_no_overwrite(self):
+        with tempfile.TemporaryDirectory() as folder:
+            clip, out = Path(folder) / "clip.npz", Path(folder) / "output"
+            def write_clip(split):
+                np.savez_compressed(clip, idx=[1200], split=[split], K=self.intr,
+                                    poses=self.pose[None], rgb=self.rgb[None], depth=self.depth[None])
+
+            write_clip("test")
+            preview(clip, out, "cross", "ivory")
+            pair = cv2.imdecode(np.fromfile(out / "1200-test-compare.png", np.uint8), 1)
+            if pair is None:
+                self.fail("Invalid comparison PNG")
+            np.testing.assert_array_equal(pair[:, :101, ::-1], self.rgb)
+            self.assertFalse(np.array_equal(pair[:, 101:, ::-1], self.rgb))
+            with self.assertRaises(FileExistsError):
+                preview(clip, out, "cross", "ivory")
+            write_clip("../../bad")
+            with self.assertRaises(ValueError):
+                list(frames(clip))
