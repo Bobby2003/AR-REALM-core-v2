@@ -60,6 +60,45 @@ class RoomStreamTests(unittest.TestCase):
                     else:
                         self.assertFalse(mask.any())
 
+    def test_wall_history_expires_before_vote_and_matches_basis(self):
+        h,w=480,640
+        scene=Structure.__new__(Structure)
+        scene.intr=[510,510,w/2,h/2,w,h]
+        scene.rng=np.random.default_rng(12)
+        y,x=np.mgrid[:h:2,:w:2].astype('f')
+        scene.ray=np.stack(((x-w/2)/510,(y-h/2)/510,np.ones_like(x)),2)
+        scene.reset()
+        depth=np.full((h,w),2200,'H')
+        rgb=np.full((h,w,3),172,'B')
+        labels=np.ones_like(depth,dtype='B')
+        scene.packet(rgb,depth,np.eye(4,dtype='f'),0,0,False,True,True,labels)
+        self.assertEqual(len(scene.history),1)
+        self.assertIsInstance(scene.history[0][1],tuple)
+        # An expired entry (age >= 7) must be pruned before voting on seq 10.
+        scene.history=[(0,scene.history[0][1],scene.history[0][2])]
+        scene.packet(rgb,depth,np.eye(4,dtype='f'),10,0,False,True,False,labels)
+        self.assertTrue(all(seq>=4 for seq,_,_ in scene.history))
+
+    def test_bright_white_wall_bridges_connected_zero_depth(self):
+        h,w=480,640
+        scene=Structure.__new__(Structure)
+        scene.intr=[510,510,w/2,h/2,w,h]
+        scene.rng=np.random.default_rng(12)
+        y,x=np.mgrid[:h:2,:w:2].astype('f')
+        scene.ray=np.stack(((x-w/2)/510,(y-h/2)/510,np.ones_like(x)),2)
+        scene.reset()
+        depth=np.full((h,w),2200,'H')
+        # Wide IR-glare z==0 band (>48 px wide) directly touching measured wall.
+        depth[80:360,320:560]=0
+        rgb=np.full((h,w,3),249,'B')
+        labels=np.ones_like(depth,dtype='B')
+        packet,metadata=scene.packet(rgb,depth,np.eye(4,dtype='f'),0,0,False,True,True,labels)
+        end=4+int.from_bytes(packet[:4],'little')
+        raw=np.frombuffer(packet,'B',h*w*4,offset=end).reshape(h,w,4)
+        mask=raw[:,:,2]>>5
+        self.assertTrue(mask[200,500]>0)
+        self.assertGreater(metadata['coverage'],.85)
+
 
 if __name__=='__main__':
     unittest.main()

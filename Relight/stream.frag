@@ -238,6 +238,10 @@ void main(){
    // Avoid lifting black furniture to the plane's prior in low signal areas.
    float signal=smoothstep(.055,.29,dat.a);
    float strength=(k==3?.96:k==1?.92:.94)*consistent*mask*signal;
+   if(k==1){
+     float drop=max(0.,luma(albedo)-luma(detail));
+     strength*=1.-.65*smoothstep(.08,.28,drop);
+   }
    albedo=mix(albedo,detail,strength);
    if(cable)albedo=mix(albedo,estimate*clamp(luma(ratio),.14,1.),signal);
    confidence=max(confidence,mask*signal);
