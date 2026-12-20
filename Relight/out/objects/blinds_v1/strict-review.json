@@ -5,7 +5,7 @@
   "frames": [
     {
       "name": "1170-heldout",
-      "render_ms": 12.65,
+      "render_ms": 13.44,
       "occluded": 0,
       "visible": 0,
       "unknown": 0,
@@ -18,7 +18,7 @@
     },
     {
       "name": "1171-heldout",
-      "render_ms": 10.08,
+      "render_ms": 10.98,
       "occluded": 0,
       "visible": 0,
       "unknown": 0,
@@ -31,7 +31,7 @@
     },
     {
       "name": "1172-heldout",
-      "render_ms": 9.89,
+      "render_ms": 9.84,
       "occluded": 0,
       "visible": 0,
       "unknown": 0,
@@ -44,7 +44,7 @@
     },
     {
       "name": "1173-heldout",
-      "render_ms": 9.86,
+      "render_ms": 9.67,
       "occluded": 0,
       "visible": 0,
       "unknown": 0,
@@ -57,7 +57,7 @@
     },
     {
       "name": "1174-heldout",
-      "render_ms": 10.02,
+      "render_ms": 9.68,
       "occluded": 0,
       "visible": 0,
       "unknown": 0,
@@ -70,7 +70,7 @@
     },
     {
       "name": "1175-heldout",
-      "render_ms": 9.98,
+      "render_ms": 10.02,
       "occluded": 0,
       "visible": 0,
       "unknown": 0,
@@ -83,7 +83,7 @@
     },
     {
       "name": "1176-heldout",
-      "render_ms": 10.27,
+      "render_ms": 9.96,
       "occluded": 0,
       "visible": 0,
       "unknown": 0,
@@ -96,7 +96,7 @@
     },
     {
       "name": "1177-heldout",
-      "render_ms": 9.94,
+      "render_ms": 9.72,
       "occluded": 0,
       "visible": 0,
       "unknown": 0,
@@ -109,7 +109,7 @@
     },
     {
       "name": "1178-heldout",
-      "render_ms": 12.81,
+      "render_ms": 13.12,
       "occluded": 0,
       "visible": 0,
       "unknown": 1414,
@@ -123,7 +123,7 @@
     },
     {
       "name": "1179-heldout",
-      "render_ms": 14.59,
+      "render_ms": 14.27,
       "occluded": 0,
       "visible": 0,
       "unknown": 8378,
@@ -137,7 +137,7 @@
     },
     {
       "name": "1180-heldout",
-      "render_ms": 16.69,
+      "render_ms": 16.83,
       "occluded": 0,
       "visible": 2927,
       "unknown": 12211,
@@ -151,7 +151,7 @@
     },
     {
       "name": "1181-train",
-      "render_ms": 19.28,
+      "render_ms": 19.35,
       "occluded": 0,
       "visible": 13020,
       "unknown": 6648,
@@ -165,7 +165,7 @@
     },
     {
       "name": "1182-train",
-      "render_ms": 21.52,
+      "render_ms": 21.28,
       "occluded": 0,
       "visible": 18094,
       "unknown": 6472,
@@ -179,7 +179,7 @@
     },
     {
       "name": "1183-train",
-      "render_ms": 24.78,
+      "render_ms": 24.03,
       "occluded": 0,
       "visible": 22240,
       "unknown": 7157,
@@ -193,7 +193,7 @@
     },
     {
       "name": "1184-heldout",
-      "render_ms": 26.21,
+      "render_ms": 26.37,
       "occluded": 0,
       "visible": 25476,
       "unknown": 7564,
@@ -207,7 +207,7 @@
     },
     {
       "name": "1185-train",
-      "render_ms": 27.69,
+      "render_ms": 27.59,
       "occluded": 0,
       "visible": 28857,
       "unknown": 7513,
@@ -221,7 +221,7 @@
     },
     {
       "name": "1186-train",
-      "render_ms": 29.08,
+      "render_ms": 29.32,
       "occluded": 32,
       "visible": 31753,
       "unknown": 7576,
@@ -235,7 +235,7 @@
     },
     {
       "name": "1187-train",
-      "render_ms": 31.11,
+      "render_ms": 30.45,
       "occluded": 6,
       "visible": 35131,
       "unknown": 7419,
@@ -249,7 +249,7 @@
     },
     {
       "name": "1188-train",
-      "render_ms": 33.1,
+      "render_ms": 30.75,
       "occluded": 27,
       "visible": 37741,
       "unknown": 10361,
@@ -263,7 +263,7 @@
     },
     {
       "name": "1189-train",
-      "render_ms": 34.22,
+      "render_ms": 33.11,
       "occluded": 1,
       "visible": 41005,
       "unknown": 15019,
@@ -277,7 +277,7 @@
     },
     {
       "name": "1190-train",
-      "render_ms": 33.49,
+      "render_ms": 32.92,
       "occluded": 2,
       "visible": 45972,
       "unknown": 8490,
@@ -291,7 +291,7 @@
     },
     {
       "name": "1191-train",
-      "render_ms": 53.39,
+      "render_ms": 55.97,
       "occluded": 13,
       "visible": 86535,
       "unknown": 20046,
@@ -305,9 +305,9 @@
     },
     {
       "name": "1192-heldout",
-      "render_ms": 53.45,
-      "occluded": 21,
-      "visible": 85432,
+      "render_ms": 52.41,
+      "occluded": 19,
+      "visible": 85434,
       "unknown": 18485,
       "changed": 57319,
       "protected_changes": 0,
@@ -319,9 +319,9 @@
     },
     {
       "name": "1193-train",
-      "render_ms": 53.31,
-      "occluded": 9,
-      "visible": 85167,
+      "render_ms": 53.16,
+      "occluded": 12,
+      "visible": 85164,
       "unknown": 17857,
       "changed": 56089,
       "protected_changes": 0,
@@ -333,9 +333,9 @@
     },
     {
       "name": "1194-train",
-      "render_ms": 52.85,
-      "occluded": 24,
-      "visible": 83552,
+      "render_ms": 52.11,
+      "occluded": 33,
+      "visible": 83543,
       "unknown": 19225,
       "changed": 55162,
       "protected_changes": 0,
@@ -347,9 +347,9 @@
     },
     {
       "name": "1195-train",
-      "render_ms": 53.2,
-      "occluded": 46,
-      "visible": 81695,
+      "render_ms": 51.46,
+      "occluded": 52,
+      "visible": 81689,
       "unknown": 21583,
       "changed": 55068,
       "protected_changes": 0,
@@ -361,9 +361,9 @@
     },
     {
       "name": "1196-train",
-      "render_ms": 54.68,
-      "occluded": 50,
-      "visible": 85098,
+      "render_ms": 53.99,
+      "occluded": 52,
+      "visible": 85096,
       "unknown": 19453,
       "changed": 56719,
       "protected_changes": 0,
@@ -375,9 +375,9 @@
     },
     {
       "name": "1197-train",
-      "render_ms": 53.04,
-      "occluded": 36,
-      "visible": 86204,
+      "render_ms": 51.08,
+      "occluded": 37,
+      "visible": 86203,
       "unknown": 19005,
       "changed": 57954,
       "protected_changes": 0,
@@ -389,9 +389,9 @@
     },
     {
       "name": "1198-train",
-      "render_ms": 53.91,
-      "occluded": 42,
-      "visible": 84949,
+      "render_ms": 51.15,
+      "occluded": 47,
+      "visible": 84944,
       "unknown": 21097,
       "changed": 54670,
       "protected_changes": 0,
@@ -403,7 +403,7 @@
     },
     {
       "name": "1199-train",
-      "render_ms": 35.13,
+      "render_ms": 33.12,
       "occluded": 20,
       "visible": 41163,
       "unknown": 13713,
@@ -417,7 +417,7 @@
     },
     {
       "name": "1200-heldout",
-      "render_ms": 34.32,
+      "render_ms": 33.57,
       "occluded": 10,
       "visible": 37157,
       "unknown": 13975,
@@ -431,7 +431,7 @@
     },
     {
       "name": "1201-train",
-      "render_ms": 32.1,
+      "render_ms": 31.4,
       "occluded": 19,
       "visible": 33856,
       "unknown": 9750,
@@ -445,7 +445,7 @@
     },
     {
       "name": "1202-train",
-      "render_ms": 30.78,
+      "render_ms": 30.51,
       "occluded": 11,
       "visible": 31551,
       "unknown": 9100,
@@ -459,7 +459,7 @@
     },
     {
       "name": "1203-train",
-      "render_ms": 28.88,
+      "render_ms": 29.51,
       "occluded": 15,
       "visible": 29844,
       "unknown": 9209,
@@ -473,7 +473,7 @@
     },
     {
       "name": "1204-train",
-      "render_ms": 27.4,
+      "render_ms": 27.56,
       "occluded": 2,
       "visible": 27006,
       "unknown": 9828,
@@ -487,7 +487,7 @@
     },
     {
       "name": "1205-train",
-      "render_ms": 26.36,
+      "render_ms": 25.78,
       "occluded": 9,
       "visible": 24810,
       "unknown": 9576,
@@ -501,7 +501,7 @@
     },
     {
       "name": "1206-train",
-      "render_ms": 25.37,
+      "render_ms": 24.63,
       "occluded": 11,
       "visible": 22148,
       "unknown": 9204,
@@ -515,7 +515,7 @@
     },
     {
       "name": "1207-train",
-      "render_ms": 23.6,
+      "render_ms": 24.27,
       "occluded": 5,
       "visible": 19860,
       "unknown": 9204,
@@ -529,7 +529,7 @@
     },
     {
       "name": "1208-heldout",
-      "render_ms": 22.07,
+      "render_ms": 23.06,
       "occluded": 14,
       "visible": 18547,
       "unknown": 8487,
@@ -543,7 +543,7 @@
     },
     {
       "name": "1209-train",
-      "render_ms": 22.4,
+      "render_ms": 21.96,
       "occluded": 47,
       "visible": 17089,
       "unknown": 8951,
@@ -557,7 +557,7 @@
     },
     {
       "name": "1210-train",
-      "render_ms": 21.92,
+      "render_ms": 21.03,
       "occluded": 62,
       "visible": 15000,
       "unknown": 8622,
@@ -571,7 +571,7 @@
     },
     {
       "name": "1211-train",
-      "render_ms": 19.94,
+      "render_ms": 20.04,
       "occluded": 117,
       "visible": 13288,
       "unknown": 8300,
@@ -585,7 +585,7 @@
     },
     {
       "name": "1212-train",
-      "render_ms": 19.92,
+      "render_ms": 19.14,
       "occluded": 251,
       "visible": 12394,
       "unknown": 8149,
@@ -599,7 +599,7 @@
     },
     {
       "name": "1213-train",
-      "render_ms": 18.06,
+      "render_ms": 17.56,
       "occluded": 194,
       "visible": 8527,
       "unknown": 9475,
@@ -613,7 +613,7 @@
     },
     {
       "name": "1214-train",
-      "render_ms": 16.71,
+      "render_ms": 16.04,
       "occluded": 0,
       "visible": 1903,
       "unknown": 13528,
@@ -627,7 +627,7 @@
     },
     {
       "name": "1215-train",
-      "render_ms": 15.07,
+      "render_ms": 14.75,
       "occluded": 0,
       "visible": 15,
       "unknown": 10088,
@@ -641,7 +641,7 @@
     },
     {
       "name": "1216-heldout",
-      "render_ms": 14.51,
+      "render_ms": 14.17,
       "occluded": 0,
       "visible": 0,
       "unknown": 6328,
@@ -655,7 +655,7 @@
     },
     {
       "name": "1217-train",
-      "render_ms": 13.78,
+      "render_ms": 12.98,
       "occluded": 0,
       "visible": 0,
       "unknown": 3153,
@@ -669,7 +669,7 @@
     },
     {
       "name": "1218-train",
-      "render_ms": 12.79,
+      "render_ms": 12.87,
       "occluded": 0,
       "visible": 0,
       "unknown": 1076,
@@ -683,7 +683,7 @@
     },
     {
       "name": "1219-train",
-      "render_ms": 12.9,
+      "render_ms": 12.69,
       "occluded": 0,
       "visible": 0,
       "unknown": 208,
@@ -697,7 +697,7 @@
     },
     {
       "name": "1220-train",
-      "render_ms": 9.88,
+      "render_ms": 9.72,
       "occluded": 0,
       "visible": 0,
       "unknown": 0,
@@ -710,7 +710,7 @@
     },
     {
       "name": "1221-train",
-      "render_ms": 10.07,
+      "render_ms": 9.77,
       "occluded": 0,
       "visible": 0,
       "unknown": 0,
@@ -723,7 +723,7 @@
     },
     {
       "name": "1222-heldout",
-      "render_ms": 9.88,
+      "render_ms": 9.78,
       "occluded": 0,
       "visible": 0,
       "unknown": 0,
@@ -736,7 +736,7 @@
     },
     {
       "name": "1223-heldout",
-      "render_ms": 10.16,
+      "render_ms": 9.77,
       "occluded": 0,
       "visible": 0,
       "unknown": 0,
@@ -749,7 +749,7 @@
     },
     {
       "name": "1224-heldout",
-      "render_ms": 9.95,
+      "render_ms": 9.62,
       "occluded": 0,
       "visible": 0,
       "unknown": 0,
@@ -762,7 +762,7 @@
     },
     {
       "name": "1225-heldout",
-      "render_ms": 10.02,
+      "render_ms": 9.62,
       "occluded": 0,
       "visible": 0,
       "unknown": 0,
@@ -775,7 +775,7 @@
     },
     {
       "name": "1226-heldout",
-      "render_ms": 10.01,
+      "render_ms": 9.67,
       "occluded": 0,
       "visible": 0,
       "unknown": 0,
@@ -788,7 +788,7 @@
     },
     {
       "name": "1227-heldout",
-      "render_ms": 10.35,
+      "render_ms": 9.58,
       "occluded": 0,
       "visible": 0,
       "unknown": 0,
@@ -801,7 +801,7 @@
     },
     {
       "name": "1228-heldout",
-      "render_ms": 10.13,
+      "render_ms": 9.68,
       "occluded": 0,
       "visible": 0,
       "unknown": 0,
@@ -814,7 +814,7 @@
     },
     {
       "name": "1229-heldout",
-      "render_ms": 10.11,
+      "render_ms": 9.77,
       "occluded": 0,
       "visible": 0,
       "unknown": 0,
@@ -827,7 +827,7 @@
     },
     {
       "name": "1230-heldout",
-      "render_ms": 9.69,
+      "render_ms": 9.63,
       "occluded": 0,
       "visible": 0,
       "unknown": 0,

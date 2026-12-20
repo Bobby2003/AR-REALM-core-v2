@@ -17,9 +17,9 @@ python Relight/window_preview.py --clip temp/tum/samples/window_1200/window_1200
 
 公开样本的帧号和毫米深度来自 `frame_ids` 和 `depth_mm`。保留样本原始的 36 个 train 和 25 个 heldout 标签。此处 heldout 指训练集以外的所有帧，包含正式测试帧和未使用帧，不能将它们全部计入 3DGS 测试集。
 
-## 可选的窗内百叶和布帘
+## 可选的窗内百叶和布帘 v2
 
-`--blind none` 为默认值，沿用 v3 的窗框预览。选 `walnut` 加装 21 片倾斜的胡桃木百叶和两条带子，选 `linen` 加装六折透光亚麻罗马帘。两者都使用窗扇的标定坐标，保留前方的窗框和分格。建议先用无分格窗检查帘面。
+`--blind none` 为默认值，沿用 v3 的窗框预览。选 `walnut` 加装 18 片倾斜的胡桃木百叶和两条织带，选 `linen` 加装六折透光亚麻罗马帘。两者都使用窗扇的标定坐标，保留前方的窗框和分格。建议先用无分格窗检查帘面。
 
 ```shell
 python Relight/window_preview.py --clip temp/tum/samples/window_1200/window_1200_sample.npz --style single --blind walnut --out Relight/outputs/walnut
@@ -27,11 +27,13 @@ python Relight/window_preview.py --clip temp/tum/samples/window_1200/window_1200
 python Relight/window_preview.py --clip temp/tum/samples/window_1200/window_1200_sample.npz --style single --blind walnut --require-depth --out Relight/outputs/walnut_strict
 ```
 
-百叶用射线和斜面求交，按像素覆盖面积估计缝隙透光。布帘沿折线起伏，用原图局部亮度近似透光。两者都覆盖旧百叶，没有重建透明玻璃、反射或窗外景物。缺测时可能遮住细绳，旧框边缘和曝光变化仍可能透出。
+普通换帘模式仍用 v3 的刚性框条和 128 mm 宽度。左右共用立柱各自拟合一条直边，顶部和底部只允许整条压条一起延长，避免逐行追随木色形成波浪。窗套压暗，左侧保留拉绳。通过整窗深度检查后，按完整的框条覆盖缺测区，包括 1200 顶部中央原先超过 84 像素限制的旧木横档。该补齐只用于普通换帘模式，计入缺测推断。
 
-RGB-D 模式先检查 v3 窗框。开口内实测可见像素不足 10% 时跳过整幅帘子。画面中开口面积不足完整开口的 75% 或实测可见比例不足 34% 时降低叠加权重，减轻出入画跳变。严格模式下，开口缺测超过 2.5% 也跳过整幅帘子。报告中的 `blind_weight` 为该帧叠加权重，`blind_changed`、`blind_inferred_changes` 分别为帘面改动和其中的缺测像素数。窗框可用但帘面深度不足时记录 `blind_skip`。
+百叶用射线和斜面求交，模拟叶片暗边、受光面和织带投影，按像素覆盖面积估计缝隙透光。布帘按曲面起伏、织线粗细和照片亮度估计透光，压低了亮部和黄色。两者都覆盖旧百叶，没有重建透明玻璃、反射或窗外景物。缺测处可能遮挡细绳，实测近景和边缘噪声可能留下小亮点。
 
-在这段 61 帧开发样本上，两款窗帘在 1181–1206 有像素改动，其中 1186–1203 权重为 1。1207–1212 仅保留窗框改装。严格模式只有 1191–1198 的窗框可用，**全部 61 帧都没有绘制帘面**。见 [胡桃木百叶 1198](out/objects/blinds_v1/walnut-1198.png)、[亚麻帘 1200](out/objects/blinds_v1/linen-1200.png) 和 [三组报告](out/objects/blinds_v1)。
+RGB-D 模式先检查窗框。开口内有实测深度的可见像素不足 10%，或入画面积不足完整开口的 30% 时，普通模式直接保留原图。框和帘同时切换，避免半透明重影，切换点仍可察觉。严格模式沿用 v3 窗框保护，开口缺测超过 2.5% 时独立跳过帘面，用于诊断。报告中的 `blind_weight` 为 0 或 1，`blind_changed`、`blind_inferred_changes` 分别为帘面改动和其中的缺测像素数，`blind_skip` 记录帘面覆盖不足。
+
+在 61 帧开发样本上，普通模式两款均在 1182–1206 以完整权重显示，其余 36 帧逐像素保留原图。胡桃木和亚麻帘分别改动 1,036,122 和 1,036,284 个帘面像素，其中约一半依赖推断。严格模式只有 1191–1198 的窗框可用，**全部 61 帧都没有绘制帘面**。见 [胡桃木百叶 1198](out/objects/blinds_v1/walnut-1198.png)、[亚麻帘 1200](out/objects/blinds_v1/linen-1200.png)、[切换前的 1206](out/objects/blinds_v1/walnut-1206.png) 和 [三组报告](out/objects/blinds_v1)。
 
 ## 只用 v22 归档照片
 
