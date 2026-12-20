@@ -73,7 +73,13 @@
 
 ## 交互式画廊（objects_gallery.html）
 
-`Relight/objects_gallery.py` 扫描 `Relight/outputs/accept_*` 并生成 `Relight/objects_gallery.html`（已入库）：四个分类 tab（窗户·窗框 / 转椅·软包 / 陶瓷杯 / 键盘桌面与三件同屏），可切换变体（象牙白十字/石墨上亮窗/严格；plaid/rust/strict；jade/coral/strict；oak/slate/scene/strict），滑条或 ★ 关键帧切帧，并排对照（左原图/右结果）/ 仅结果 / 掩码三种视图；键盘 ← → 换帧、[ ] 换变体、1/2/3 切模式、G 跳下一组。经 `python Relight/serve.py` 打开 `http://127.0.0.1:8791/objects_gallery.html`。`outputs/` 不入库，新检出仓库需先按上文命令生成预览再运行 `python Relight/objects_gallery.py`。
+`Relight/objects_gallery.py` 扫描 `Relight/outputs/accept_*` 并生成 `Relight/objects_gallery.html`（已入库）：四个分类 tab（窗户·窗框 / 转椅·软包 / 陶瓷杯 / 键盘桌面与三件同屏），可切换变体（象牙白十字/石墨上亮窗/严格；plaid/rust/strict；jade/coral/strict；oak/slate/scene/strict），滑条或 ★ 关键帧切帧，并排对照（左原图/右结果）/ 仅结果 / 掩码三种视图；键盘 ← → 换帧、[ ] 换变体、1/2/3 切模式、G 跳下一组。经 `python Relight/serve.py` 打开 `http://127.0.0.1:8791/objects_gallery.html`。
+
+![gallery: window v3 ivory cross, frame 1185](docs/objects_gallery_window_v3_1185.png)
+
+![gallery: chair v3 strict rust twill, frame 666](docs/objects_gallery_chair_v3_strict666.png)
+
+（截图：无头 Chrome 打开画廊深链 `#cat=window&set=0&f=1185&mode=compare` 与 `#cat=chair&set=2&f=666&mode=compare`；左原图 / 右结果。）`outputs/` 不入库，新检出仓库需先按上文命令生成预览再运行 `python Relight/objects_gallery.py`。
 
 ## 记分板更新（2026-12-21 00:50）
 
