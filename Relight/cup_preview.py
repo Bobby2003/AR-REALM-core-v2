@@ -17,14 +17,16 @@ RIGHT = np.array([-1., 0., 0.])
 RIGHT = .90 * RIGHT + .436 * np.cross(RIGHT, UP)
 RIGHT /= np.linalg.norm(RIGHT)
 AXES = np.column_stack((RIGHT, UP, np.cross(RIGHT, UP)))
-GLAZES = {"jade": (38, 132, 121), "coral": (190, 79, 47)}
+GLAZES = {"jade": (81, 117, 111), "coral": (164, 101, 77)}
+MAX_UNKNOWN_FRACTION = .04
+LABEL_HEIGHT = .105
 
 
 def locate(rgb, depth, pose, intr):
     """Refine the projected label centre against local chroma and depth evidence."""
     if depth is None or depth.shape != rgb.shape[:2]:
         raise ValueError("Registered depth is required")
-    camera = (BASE + .101 * UP - pose[:3, 3]) @ pose[:3, :3]
+    camera = (BASE + LABEL_HEIGHT * UP - pose[:3, 3]) @ pose[:3, :3]
     if not 1.0 < camera[2] < 2.0:
         return None
     expected = camera[:2] / camera[2] * intr[:2] + intr[2:]
@@ -71,13 +73,13 @@ def distance(points, handle):
     x, y, z = points.T
     radius = np.hypot(x, z)
     # Slight taper, round lip, recessed liquid surface.
-    wall = np.abs(radius - (.045 + .045 * y)) - .0015
-    ends = np.abs(y - .079) - .076
-    shell = np.hypot(np.maximum(wall, 0.), np.maximum(ends, 0.)) - .003
-    liquid = np.maximum(radius - .049, np.abs(y - .069) - .066)
+    wall = np.abs(radius - (.042 + .007 * y)) - .0008
+    ends = np.abs(y - .0745) - .072
+    shell = np.hypot(np.maximum(wall, 0.), np.maximum(ends, 0.)) - .0025
+    liquid = np.maximum(radius - .0405, np.abs(y - .065) - .062)
     surface = np.minimum(shell, liquid)
     if handle:
-        loop = np.hypot(np.hypot(x - .044, y - .078) - .041, z) - .009
+        loop = np.hypot(np.hypot(x - .039, y - .072) - .036, z) - .0075
         surface = np.minimum(surface, loop)
     return surface
 
@@ -113,22 +115,30 @@ def shade(points, origin, glaze, handle):
     x, y, z = points.T
     radial = np.hypot(x, z)
     color = np.tile(np.array(GLAZES[glaze], dtype=float), (len(points), 1))
-    color[(y > .150) | ((y > .131) & (radial < .0495))] = [239, 226, 196]
-    color[(y > .023) & (y < .028)] = [217, 185, 130]
-    coffee = (radial < .048) & (abs(y - .135) < .0003)
+    # Keep mottling fixed to the ceramic rather than drawing new noise each frame.
+    grain = np.sin(870 * x + 625 * z) * np.cos(917 * y - 340 * x)
+    color *= (1. + .045 * grain)[:, None]
+    inner = (y > .126) & (radial < .0405)
+    color[inner] = [161, 146, 125]
+    color[y > .145] = [193, 181, 162]
+    color[(y > .018) & (y < .021)] = [176, 148, 107]
+    coffee = (radial < .040) & (abs(y - .127) < .0003)
     color[coffee] = [69, 37, 23]
     light = np.array([-.68, .58, .45])
     view = origin - points
     view /= np.linalg.norm(view, axis=1, keepdims=True)
     half = view + light
     half /= np.maximum(np.linalg.norm(half, axis=1, keepdims=True), 1.e-8)
-    diffuse = .46 + .62 * np.maximum(0., normal @ light)
+    diffuse = .53 + .52 * np.maximum(0., normal @ light)
     specular = np.maximum(0., (half * normal).sum(1)) ** 28
     # Reflect the vertical area light about the local surface normal.
     reflected = 2 * (view * normal).sum(1)[:, None] * normal - view
-    specular += .58 * np.exp(-((reflected[:, 0] + .48) / .21) ** 2) * (reflected[:, 2] > .5)
+    specular += .52 * np.exp(-((reflected[:, 0] + .48) / .24) ** 2) * (reflected[:, 2] > .5)
+    # Warm reflected desk light at the foot, darker near the contact patch.
+    bounce = np.exp(-y / .029) * np.maximum(0., -reflected[:, 1])
+    color += bounce[:, None] * [30, 26, 23]
     contact = .70 + .30 * np.clip(y / .025, 0., 1.)
-    return np.clip(color * (diffuse * contact)[:, None] + 95 * specular[:, None], 0, 255)
+    return np.clip(color * (diffuse * contact)[:, None] + 55 * specular[:, None], 0, 255)
 
 
 def render(rgb, depth_mm, pose, intr, match, glaze="jade", handle=True, require_depth=False):
@@ -159,17 +169,21 @@ def render(rgb, depth_mm, pose, intr, match, glaze="jade", handle=True, require_
     dy = rays[:, 1]
     table_z = np.divide(-origin[1], dy, out=np.zeros_like(dy), where=dy < -.05)
     plane = origin + rays * table_z[:, None]
-    radius = np.hypot(plane[:, 0] - .009, plane[:, 2] * 1.1)
+    radius = np.hypot(plane[:, 0], plane[:, 2])
     table = ~hit & (table_z > 0) & (np.abs(table_z - measured.ravel()) < .045)
     reference = pixels[table & (radius > .086) & (radius < .18)]
-    exposure = 1.
+    exposure = np.ones(3)
     if len(reference) > 100:
-        exposure = np.clip(np.percentile(reference.mean(axis=1), 75) / 205., .83, 1.12)
+        exposure = np.clip(np.percentile(reference, 75, axis=0) / 205., .83, 1.12)
     pixels[hit] = np.clip(shade(points, origin, glaze, handle) * exposure, 0, 255)
     # Soft contact shadow only on depth-confirmed tabletop near the base.
-    shadow = table & (radius < .086)
-    gain = 1. - .33 * np.clip((.086 - radius[shadow]) / .042, 0., 1.)
-    pixels[shadow] = pixels[shadow] * gain[:, None]
+    shadow = table & (radius < .084)
+    gap = np.maximum(radius[shadow] - .041, 0.)
+    contact = .43 * np.exp(-gap / .009)
+    cast = .15 * np.clip(1. - gap / .043, 0., 1.) * np.clip(.6 + plane[shadow, 0] * 8, 0., 1.)
+    reflection = .13 * np.exp(-gap / .017)
+    pixels[shadow] = (pixels[shadow] * (1. - contact - cast - reflection)[:, None]
+                      + reflection[:, None] * GLAZES[glaze])
     # Remove only the old can's measured volume from the depth test. Its lid
     # would otherwise cut through the hollow mouth of the replacement.
     source = origin + rays * measured.ravel()[:, None]
@@ -181,9 +195,19 @@ def render(rgb, depth_mm, pose, intr, match, glaze="jade", handle=True, require_
     unknown = hit & (measured == 0)
     visible = (hit & ~occluded & ~unknown) | shadow.reshape(h, w)
     mask[roi] = np.stack((occluded, visible, unknown), axis=-1) * 255
+    # Leave both cup and shadow off when strict compositing would split the object.
+    if require_depth and unknown.sum() > MAX_UNKNOWN_FRACTION * hit.sum():
+        return result, mask
     edit = visible | (unknown & (not require_depth))
     layer[~edit] = rgb[roi][~edit]
-    result[roi][edit] = cv2.GaussianBlur(layer, (5, 5), .95)[edit]
+    # Use local image sharpness and bounded high-frequency camera residuals.
+    # Flip and clamp the residual to avoid imprinting the original label.
+    photo = rgb[roi].astype(np.float32)
+    detail = photo - cv2.GaussianBlur(photo, (5, 5), 1.)
+    sigma = np.clip(1.95 - np.mean(np.abs(detail)) * .17, 1., 1.7)
+    soft = cv2.GaussianBlur(layer.astype(np.float32), (9, 9), sigma)
+    soft[hit] += .8 * np.clip(detail[::-1, ::-1][hit], -8., 8.)
+    result[roi][edit] = np.clip(soft[edit], 0, 255).astype(np.uint8)
     return result, mask
 
 
@@ -200,7 +224,8 @@ def preview(clip, out, glaze, handle, require_depth):
         if np.any(protected & changed):
             raise RuntimeError(f"Unexpected change outside cup or shadow in {name}")
         red, green, blue = map(int, np.count_nonzero(mask, axis=(0, 1)))
-        rows.append({"name": name, "offset_px": None if match is None else match[1].round(2).tolist(),
+        rows.append({"name": name, "strict_skipped": bool(require_depth and blue and not changed.any()),
+                     "offset_px": None if match is None else match[1].round(2).tolist(),
                      "raw_offset_px": None if match is None else matches[i][1].round(2).tolist(),
                      "occluded": red, "visible": green, "unknown": blue, "changed": int(changed.sum())})
         for suffix, pixels in (("compare", np.hstack([rgb, image])), ("mask", mask)):
