@@ -422,6 +422,20 @@ class Structure:
                 # continuity next to a poster or an occluding cabinet.
                 edge=(stats[:,0]==0)|(stats[:,0]+stats[:,2]>=gray.shape[1]-2)
                 keep[edge&(stats[:,2]<gray.shape[1]*.21)&(stats[:,3]>stats[:,2])]=False
+                # A bright warm wood panel (door / partition) can be misread as
+                # wall. Veto wall components dominated by a large bright-warm
+                # region (grey>150 and R-B>18 at half resolution). Legitimate
+                # warm walls are dim (e.g. the lintel band), neutral bright
+                # walls have R-B<=0, and early wallpaper walls overlap only a
+                # few percent (<=25%) and overlap well under 1500 half-res pixels, so those keep their wall support.
+                wb=((gray>150)&(cv2.subtract(red,blue)>18)).astype('B')
+                wb=cv2.morphologyEx(wb,cv2.MORPH_CLOSE,np.ones((15,15),'B'))
+                wbn,wcl,wst,_=cv2.connectedComponentsWithStats(wb)
+                if wbn>1:
+                    big=np.zeros(wbn,bool)
+                    big[1:]=wst[1:,4]>=1500
+                    wov=np.bincount(cc[big[wcl]],minlength=len(stats))
+                    keep&=~((wov>.30*area)&(wov>1500))
             keep[0]=False
             if kind==1 and area[keep].sum()>4500:
                 self.trusted_walls[tuple(basis[i-1])]=np.asarray(basis[i-1],dtype='f')
