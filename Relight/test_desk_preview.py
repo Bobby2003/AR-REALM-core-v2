@@ -1,0 +1,82 @@
+"""Desk material and desk/prop composition regressions on the fr1_room scene."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from desk_preview import cup_preview, desk_coordinates, frames, preview, render
+
+
+class DeskTests(unittest.TestCase):
+    def setUp(self):
+        self.pose = np.array([[1., 0., 0., .685], [0., 0., 1., 0.],
+                              [0., -1., 0., -.65], [0., 0., 0., 1.]])
+        self.intr = np.array([525., 525., 50., 50.])
+        self.rgb = np.full((101, 101, 3), 215, np.uint8)
+        _, _, z, _ = desk_coordinates(self.rgb.shape[:2], self.pose, self.intr)
+        self.depth = np.rint(z * 1000).astype(np.uint16)
+
+    def test_anchored_texture(self):
+        u, v, z, _ = desk_coordinates(self.depth.shape, self.pose, self.intr)
+        moved = self.pose.copy()
+        moved[0, 3] -= z[50, 50] * 10 / self.intr[0]
+        u2, v2, _, _ = desk_coordinates(self.depth.shape, moved, self.intr)
+        np.testing.assert_allclose([u[50, 50], v[50, 50]], [u2[50, 60], v2[50, 60]])
+
+    def test_objects_wire_and_missing_depth(self):
+        self.depth[:, 20] -= 85
+        self.depth[:, 40] = 0
+        self.rgb[:, 60] = 45
+        self.rgb[30:60, 72:90] = [220, 240, 110]
+        image, mask = render(self.rgb, self.depth, self.pose, self.intr)
+        strict, strict_mask = render(self.rgb, self.depth, self.pose, self.intr, "slate", True)
+        np.testing.assert_array_equal(mask, strict_mask)
+        np.testing.assert_array_equal(mask[50, 20], [255, 0, 0])
+        np.testing.assert_array_equal(mask[50, 40], [0, 0, 255])
+        np.testing.assert_array_equal(image[:, 20], self.rgb[:, 20])
+        np.testing.assert_array_equal(image[:, 60], self.rgb[:, 60])
+        np.testing.assert_array_equal(image[36:55, 76:86], self.rgb[36:55, 76:86])
+        np.testing.assert_array_equal(strict[:, 40], self.rgb[:, 40])
+        self.assertTrue(np.any(image[50, 40] != self.rgb[50, 40]))
+        self.assertTrue(np.any(image[50, 50] != strict[50, 50]))
+
+    def test_without_depth_support_or_outside_desk(self):
+        moved = self.pose.copy()
+        moved[0, 3] += 2.
+        for depth, pose in ((self.depth * 0, self.pose), (self.depth, moved)):
+            image, mask = render(self.rgb, depth, pose, self.intr)
+            self.assertFalse(mask.any())
+            np.testing.assert_array_equal(image, self.rgb)
+        with self.assertRaises(ValueError):
+            render(self.rgb, self.depth[:-1], self.pose, self.intr)
+
+    @unittest.skipUnless(cup_preview.CLIP.exists(), "fr1_room sample unavailable")
+    def test_real_keyboard_mouse_and_composite(self):
+        view = {name.split("-")[0]: data for name, *data in frames(cup_preview.CLIP)}
+        for number, landmarks in (("640", [(320, 145), (425, 223), (395, 135), (541, 373)]),
+                                  ("666", [(466, 188), (534, 190), (285, 200), (96, 310)]),
+                                  ("699", [(364, 305), (480, 376), (466, 270)])):
+            rgb, depth, pose, intr = view[number]
+            image, mask = render(rgb, depth, pose, intr)
+            self.assertGreater(np.count_nonzero(mask[:, :, 1]), 10000)
+            for x, y in landmarks:
+                patch = np.s_[y-4:y+5, x-4:x+5]
+                np.testing.assert_array_equal(image[patch], rgb[patch], err_msg=number)
+        rgb, depth, pose, intr = view["666"]
+        with tempfile.TemporaryDirectory() as tmp:
+            clip = Path(tmp) / "clip.npz"
+            out = Path(tmp) / "preview"
+            np.savez(clip, idx=[666], split=["train"], rgb=rgb[None], depth=depth[None],
+                     poses=pose[None], K=intr)
+            preview(clip, out, "oak", False, True)
+            row = json.loads((out / "review.json").read_text())["frames"][0]
+            self.assertTrue(all(row[k] > 0 for k in ("chair", "cup", "changed")))
+            pair = cv2.imdecode(np.fromfile(out / "666-train-compare.png", np.uint8), 1)
+            if pair is None:
+                self.fail("Missing comparison")
+            np.testing.assert_array_equal(pair[:, :640, ::-1], rgb)
+            with self.assertRaises(FileExistsError):
+                preview(clip, out, "oak", False, True)
