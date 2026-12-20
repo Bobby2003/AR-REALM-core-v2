@@ -1,0 +1,257 @@
+{
+  "mesh": {
+    "loops": 1,
+    "boundary_edges": 12,
+    "remaining_edges": 0,
+    "added_faces": 12
+  },
+  "frames": 1362,
+  "packets": 809,
+  "publish_ms_p50_p95": [
+    94.87,
+    141.72
+  ],
+  "stream_fps": 17.80825274567267,
+  "browser_samples": 751,
+  "topology": {
+    "vertices": 320550,
+    "faces": 644520,
+    "open_edges": 0,
+    "nonmanifold_edges": 0
+  },
+  "browser_span": [
+    1,
+    1362
+  ],
+  "browser_fps": 16.84673959433051,
+  "browser_ms_p50_p95": [
+    119.28,
+    190.38
+  ],
+  "views": [
+    {
+      "frame": 1,
+      "online": true,
+      "mask": 0.05397,
+      "material": 0.0177,
+      "light": 0.6608,
+      "material_light_response": 0.5697
+    },
+    {
+      "frame": 23,
+      "online": true,
+      "mask": 0.18591,
+      "material": 0.163,
+      "light": 0.7256,
+      "material_light_response": 0.8793
+    },
+    {
+      "frame": 102,
+      "online": true,
+      "mask": 0.03898,
+      "material": 0.0376,
+      "light": 0.6297,
+      "material_light_response": 1.0
+    },
+    {
+      "frame": 106,
+      "online": true,
+      "mask": 0.0349,
+      "material": 0.0323,
+      "light": 0.6531,
+      "material_light_response": 0.992
+    },
+    {
+      "frame": 201,
+      "online": true,
+      "mask": 0.46688,
+      "material": 0.4562,
+      "light": 0.7718,
+      "material_light_response": 0.9999
+    },
+    {
+      "frame": 204,
+      "online": true,
+      "mask": 0.42153,
+      "material": 0.379,
+      "light": 0.7577,
+      "material_light_response": 1.0
+    },
+    {
+      "frame": 300,
+      "online": true,
+      "mask": 0.07208,
+      "material": 0.0702,
+      "light": 0.742,
+      "material_light_response": 1.0
+    },
+    {
+      "frame": 304,
+      "online": true,
+      "mask": 0.10298,
+      "material": 0.1012,
+      "light": 0.7335,
+      "material_light_response": 1.0
+    },
+    {
+      "frame": 400,
+      "online": true,
+      "mask": 0.0,
+      "material": 0.0,
+      "light": 0.8736,
+      "material_light_response": null
+    },
+    {
+      "frame": 404,
+      "online": true,
+      "mask": 0.0,
+      "material": 0.0,
+      "light": 0.8591,
+      "material_light_response": null
+    },
+    {
+      "frame": 500,
+      "online": true,
+      "mask": 0.55912,
+      "material": 0.4515,
+      "light": 0.7902,
+      "material_light_response": 0.82
+    },
+    {
+      "frame": 505,
+      "online": true,
+      "mask": 0.66693,
+      "material": 0.5429,
+      "light": 0.8257,
+      "material_light_response": 0.899
+    },
+    {
+      "frame": 600,
+      "online": true,
+      "mask": 0.0,
+      "material": 0.0,
+      "light": 0.8147,
+      "material_light_response": null
+    },
+    {
+      "frame": 605,
+      "online": true,
+      "mask": 0.00564,
+      "material": 0.0002,
+      "light": 0.7607,
+      "material_light_response": 0.0017
+    },
+    {
+      "frame": 701,
+      "online": true,
+      "mask": 0.09868,
+      "material": 0.0638,
+      "light": 0.5968,
+      "material_light_response": 0.5358
+    },
+    {
+      "frame": 708,
+      "online": true,
+      "mask": 0.09133,
+      "material": 0.0579,
+      "light": 0.5755,
+      "material_light_response": 0.4748
+    },
+    {
+      "frame": 801,
+      "online": true,
+      "mask": 0.12395,
+      "material": 0.0979,
+      "light": 0.678,
+      "material_light_response": 0.2301
+    },
+    {
+      "frame": 806,
+      "online": true,
+      "mask": 0.27861,
+      "material": 0.2413,
+      "light": 0.7369,
+      "material_light_response": 0.6735
+    },
+    {
+      "frame": 901,
+      "online": true,
+      "mask": 0.09224,
+      "material": 0.0721,
+      "light": 0.7659,
+      "material_light_response": 0.8477
+    },
+    {
+      "frame": 907,
+      "online": true,
+      "mask": 0.19798,
+      "material": 0.1644,
+      "light": 0.8312,
+      "material_light_response": 0.8842
+    },
+    {
+      "frame": 1000,
+      "online": true,
+      "mask": 0.22544,
+      "material": 0.2185,
+      "light": 0.8024,
+      "material_light_response": 0.9999
+    },
+    {
+      "frame": 1006,
+      "online": true,
+      "mask": 0.21551,
+      "material": 0.212,
+      "light": 0.8614,
+      "material_light_response": 0.9997
+    },
+    {
+      "frame": 1100,
+      "online": true,
+      "mask": 0.04532,
+      "material": 0.0291,
+      "light": 0.6875,
+      "material_light_response": 0.3987
+    },
+    {
+      "frame": 1105,
+      "online": true,
+      "mask": 0.04509,
+      "material": 0.0254,
+      "light": 0.6914,
+      "material_light_response": 0.4951
+    },
+    {
+      "frame": 1203,
+      "online": true,
+      "mask": 0.13436,
+      "material": 0.1098,
+      "light": 0.6381,
+      "material_light_response": 0.9998
+    },
+    {
+      "frame": 1207,
+      "online": true,
+      "mask": 0.13564,
+      "material": 0.1194,
+      "light": 0.6698,
+      "material_light_response": 0.9996
+    },
+    {
+      "frame": 1301,
+      "online": true,
+      "mask": 0.04125,
+      "material": 0.0132,
+      "light": 0.7013,
+      "material_light_response": 0.8591
+    },
+    {
+      "frame": 1305,
+      "online": true,
+      "mask": 0.05822,
+      "material": 0.0111,
+      "light": 0.6576,
+      "material_light_response": 0.741
+    }
+  ]
+}
