@@ -18,6 +18,7 @@ from desk_model import (
     assembly,
     ground_shadow,
     hit_box,
+    hit_pull,
     preview,
     render,
 )
@@ -62,6 +63,43 @@ class DeskModelTests(unittest.TestCase):
         self.assertGreater(shadow[9, 9], .3)
         self.assertEqual(shadow[4, 4], 0)
         self.assertEqual(shadow[13, 9], 0)
+
+    def test_bar_has_a_curved_profile_and_clipped_end_caps(self):
+        lo, hi = (.755, -.967, .25), (.765, -.82, .26)
+        origin = np.array([1.765, -.89, .255])
+        rays = np.array([[-1., 0., 0.], [-1., 0., .004], [-1., 0., .006], [-1., .09, 0.]])
+        z, _ = hit_pull(origin, rays, lo, hi)
+        self.assertAlmostEqual(z[0], 1.)
+        self.assertGreater(z[1], 1.001)
+        self.assertLess(z[1], 1.003)
+        self.assertTrue(np.isinf(z[2:]).all())
+        cap, face = hit_pull(np.array([.76, -.68, .255]), np.array([[0., -1., 0.]]), lo, hi)
+        self.assertAlmostEqual(cap[0], .14)
+        self.assertEqual(face[0], 1)
+
+    def test_soft_cast_is_directional_and_bounded(self):
+        local = np.zeros((21, 21, 3))
+        local[:] = [.73, -.86, HEIGHT]
+        # Equidistant from the two sides of the pedestal, facing away
+        # from the window and towards it respectively.
+        local[:10, :, 1] = -1.15
+        local[11:, :, 1] = -.637
+        floor = np.ones((21, 21), bool)
+        shadow = ground_shadow(local, floor)
+        self.assertGreater(shadow[4, 10] - shadow[16, 10], .20)
+        self.assertLessEqual(float(shadow.max()), .81)
+
+    def test_drawer_seams_and_handle_glints_survive_both_finishes(self):
+        pose = np.eye(4)
+        look = -BASIS[0] / np.linalg.norm(BASIS[0])
+        pose[:3, :3] = np.column_stack((np.cross(DOWN, look), DOWN, look))
+        pose[:3, 3] = TOP + np.array([FRONT + 1., -.89, .255]) @ BASIS
+        for finish in ("oak", "slate"):
+            image, _, _ = assembly((161, 161), pose, (1000., 1000., 80., 80.), finish)
+            level = image.mean(axis=2)
+            self.assertGreater(level[76:85, 30:130].max(), level[115:130, 30:130].mean() + 55)
+            self.assertLess(level[34:39, 30:130].mean(), level[57:64, 30:130].mean() * .55)
+            self.assertGreater(level[115:130, 30:130].std(), 1.)
 
     def test_absent_support_does_not_create_a_floating_cabinet(self):
         rgb = np.full((100, 120, 3), 210, np.uint8)
