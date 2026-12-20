@@ -2,6 +2,7 @@
 import argparse
 import json
 from pathlib import Path
+from time import perf_counter
 
 import cv2
 import numpy as np
@@ -11,25 +12,19 @@ FINISHES = {"ivory": (208, 202, 185), "graphite": (68, 77, 82)}
 STYLES = ("single", "cross", "transom")
 
 
-def window_axes():
-    # Wall normal and gravity from out/stream/v22/1200.json. Local +z faces the room.
-    normal = np.array([-.056838, .208762, -.976313])
-    normal /= np.linalg.norm(normal)
-    right = np.cross(normal, [.025554, .966991, .253526])
-    right /= np.linalg.norm(right)
-    return np.column_stack((right, np.cross(right, normal), normal))
-
-
-# Approximate outer sash, in metres, marked once on the archived wall plane.
-CENTER = np.array([.560, -1.295, 3.107])
-AXES = window_axes()
-HALF_WIDTH, HALF_HEIGHT = .70, .675
+# Fixed fit to the sash, not the surrounding wall. Reproduce with calibrate_window.py.
+# Columns are right, down and towards the room. Keep the full clip optional.
+CENTER = np.array([.56026661, -1.25702719, 3.00863935])
+AXES = np.array([[.99793450, .01683908, -.06199335],
+                 [.00839521, .92257069, .38573675],
+                 [-.06368870, .38546046, -.92052375]])
+HALF_WIDTH, HALF_HEIGHT = .673, .652
 THICKNESS = .055
 
 
 def rails(style):
     """Local box centres and half-sizes. Leave the original blinds between rails."""
-    w, h, edge = HALF_WIDTH, HALF_HEIGHT, .132
+    w, h, edge = HALF_WIDTH, HALF_HEIGHT, .128
     for sign in (-1, 1):
         yield (sign * (w - edge / 2), 0), (edge / 2, h)
         yield (0, sign * (h - edge / 2)), (w - edge, edge / 2)
@@ -87,7 +82,10 @@ def trace(shape, pose, intr, style):
         bevel = np.where(margin[:, 1] < margin[:, 0], np.sign(offset[hit, 1]), .3)
         shade[hit] = np.select(
             [t[hit] > 0, edge < .006, edge < .016, edge < .023],
-            [.60, .39, .81 + .25 * bevel, 1.06], default=.88)
+            [.60, .39, .81 + .25 * bevel, 1.06], default=.94)
+        # Soften the seams where the trim meets the sash and glazing.
+        # Confine this approximate contact shading to the new geometry.
+        shade[hit] *= 1. - .32 * np.exp(-np.maximum(edge, 0.) / .018)
 
     hit = np.isfinite(nearest)
     yy, xx = np.nonzero(roi)
@@ -133,34 +131,53 @@ def frames(clip):
             yield f"v22-{seq}", photo[:, :, ::-1], None, np.array(meta["T"]), meta["intr"][:4]
         return
     with np.load(clip, allow_pickle=False) as data:
+        # The published sample groups every non-training frame as "heldout".
+        # Preserve that label: it includes both test and unused frames.
+        sample = "frame_ids" in data
+        keys = ("frame_ids", "depth_mm") if sample else ("idx", "depth")
+        labels = ["train", "heldout"] if sample else ["train", "test", "unused"]
         ids, splits, rgb, depth, poses, intr = (
-            data[key] for key in ("idx", "split", "rgb", "depth", "poses", "K"))
+            data[key] for key in (keys[0], "split", "rgb", keys[1], "poses", "K"))
         if (ids.ndim != 1 or ids.dtype.kind not in "iu" or not len(ids)
-                or len(np.unique(ids)) != len(ids) or splits.shape != ids.shape
+                or np.any(ids < 0) or len(np.unique(ids)) != len(ids) or splits.shape != ids.shape
                 or rgb.ndim != 4 or rgb.shape[0] != len(ids) or rgb.shape[-1] != 3
                 or rgb.dtype != np.uint8 or depth.shape != rgb.shape[:3]
                 or depth.dtype != np.uint16 or poses.shape != (len(ids), 4, 4)
                 or intr.shape != (4,) or not np.isfinite(poses).all()
                 or not np.isfinite(intr).all() or np.any(intr[:2] <= 0)
-                or not np.isin(splits, ["train", "test", "unused"]).all()):
-            raise ValueError("Expected a registered export_object_clip.py archive")
+                or not np.isin(splits, labels).all()):
+            raise ValueError("Expected a registered RGB-D clip with original frame labels")
         for i, frame in enumerate(ids):
             yield f"{int(frame)}-{splits[i]}", rgb[i], depth[i], poses[i], intr
 
 
 def preview(clip, out, style, finish, require_depth=False):
     out.mkdir(parents=True, exist_ok=False)
+    rows = []
     for name, rgb, depth, pose, intr in frames(clip):
+        start = perf_counter()
         image, mask = render(rgb, depth, pose, intr, style, finish, require_depth)
+        elapsed = (perf_counter() - start) * 1000
+        changed = np.any(image != rgb, axis=2)
+        editable = mask[:, :, 1] > 0
+        if not require_depth:
+            editable |= mask[:, :, 2] > 0
+        red, green, blue = map(int, np.count_nonzero(mask, axis=(0, 1)))
+        rows.append({"name": name, "render_ms": round(elapsed, 2), "occluded": red,
+                     "visible": green, "unknown": blue, "changed": int(changed.sum()),
+                     "protected_changes": int((changed & ~editable).sum())})
         for suffix, pixels in (("rgb", image), ("mask", mask), ("compare", np.hstack([rgb, image]))):
             cv2.imencode(".png", pixels[:, :, ::-1])[1].tofile(out / f"{name}-{suffix}.png")
-        red, green, blue = np.count_nonzero(mask, axis=(0, 1))
         print(f"{name}  occluded={red}  visible={green}  unknown={blue}")
+    report = {"style": style, "finish": finish, "require_depth": require_depth, "frames": rows}
+    (out / "review.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    if any(row["protected_changes"] for row in rows):
+        raise RuntimeError("Modified protected pixels; see review.json")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--clip", type=Path, help="NPZ from export_object_clip.py")
+    parser.add_argument("--clip", type=Path, help="Published window sample or export_object_clip.py NPZ")
     parser.add_argument("--out", type=Path, required=True, help="New directory for PNG outputs")
     parser.add_argument("--style", choices=STYLES, default="cross")
     parser.add_argument("--finish", choices=FINISHES, default="ivory")

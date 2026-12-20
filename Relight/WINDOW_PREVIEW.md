@@ -2,9 +2,21 @@
 
 这是 [Issue #1](https://github.com/Bobby2003/AR-REALM-core-v2/issues/1) 的离线几何验证。用一组固定在 TUM `fr1_room` 世界坐标中的实体框条覆盖原窗扇，保留开口里的原始百叶、玻璃和亮度。输入为相机照片，结果单独输出，不改动在线管线、3DGS 或原有评分。
 
-## 直接用仓库样本
+## 在仓库中复测 61 帧 RGB-D
 
 在仓库根目录运行，需要已有的 NumPy 和 OpenCV，不需要 GPU、模型或完整数据集。每次使用新输出目录。
+
+```shell
+python Relight/calibrate_window.py
+python Relight/window_preview.py --clip temp/tum/samples/window_1200/window_1200_sample.npz --out Relight/outputs/sample
+python Relight/window_preview.py --clip temp/tum/samples/window_1200/window_1200_sample.npz --require-depth --out Relight/outputs/sample_strict
+```
+
+标定脚本打印参数供复核，不会改写源码。预览使用固定参数，不需要逐帧标定。从 `1198-train-compare.png` 和 `1200-heldout-compare.png` 开始看，左侧是原图，右侧是改装预览。每帧还输出 `-rgb.png` 和 `-mask.png`。
+
+公开样本的帧号和毫米深度来自 `frame_ids` 和 `depth_mm`。保留样本原始的 36 个 train 和 25 个 heldout 标签。此处 heldout 指训练集以外的所有帧，包含正式测试帧和未使用帧，不能将它们全部计入 3DGS 测试集。
+
+## 只用 v22 归档照片
 
 ```shell
 python Relight/window_preview.py --out Relight/outputs/ivory
@@ -13,7 +25,9 @@ python Relight/window_preview.py --style transom --finish graphite --out Relight
 
 `--style` 可选 `single`（无分格）、`cross`（十字，默认）或 `transom`（上亮窗）。`--finish` 可选 `ivory`（默认）或 `graphite`。
 
-先看 `v22-1200-compare.png`，左侧是原图，右侧是改装预览。再对照 1203 的俯仰变化和 1000、1004 的斜视裁切。每帧还输出 `-rgb.png` 和 `-mask.png`，并打印各类像素数。
+先看 `v22-1200-compare.png`，再对照 1203 的俯仰变化和 1000、1004 的斜视裁切。
+
+## 掩码和检查报告
 
 | 掩码颜色 | 判定 | 输出 |
 |---|---|---|
@@ -23,6 +37,8 @@ python Relight/window_preview.py --style transom --finish graphite --out Relight
 | 蓝 | 无深度或深度为零 | 默认显示框条，指定 `--require-depth` 时保留原图 |
 
 v22 归档只有 JPEG 和拍摄参数，命中区全部标蓝。此时无法验证遮挡，例如斜视下框条会覆盖部分拉绳。使用 `--require-depth` 时这四张归档照片应逐像素不变。
+
+`review.json` 记录选项和逐帧像素数。核对 `protected_changes` 是否为零，若程序改动了掩码外或受保护的像素会返回错误。这项检查不能判断掩码本身是否正确。`render_ms` 仅计 CPU 渲染，不含解压和 PNG 编码。
 
 ## 导出和核对 RGB-D 片段
 
@@ -40,9 +56,23 @@ python Relight/window_preview.py --clip Relight/outputs/window.npz --require-dep
 
 ## 几何与限制
 
-从 `out/stream/v22/1200.json` 取墙面法线与重力方向，按该帧外框四角约 (148,20)、(429,28)、(414,290)、(149,279) 反投影到墙面，近似得到 1.40 × 1.35 m 的矩形。脚本中 `CENTER` 和 `AXES` 固定这一近似标注。框条向室内凸出 55 mm。每个相机用自身内参和位姿求最近的射线与长方体交点，用相机 z 和同像素深度比较。倒角、局部亮度和模糊用于近似显示。
+第一版按墙面定位，转动时窗扇上沿比模型更靠前，旧木框被当作前景保留。现在只用训练帧 1191 和 1196 标出的木框边缘深度拟合窗扇平面，迭代剔除离群点，再把两组角点投到同一平面，取平均得到约 1.346 × 1.304 m 的矩形。坐标系与原始 TUM 导出一致。框条向室内凸出 55 mm，用射线与框条最近交点的相机 z 检查遮挡。前景保护阈值仍为 2 cm。倒角、压条内缘暗化、局部亮度和模糊用于近似显示。
 
-标注只适用于这一坐标系，旧框边缘可能露出。尚未做自动实例识别、完整旧物移除、背景补洞、物理重光或接触阴影。不得用这组图片替代实时验收。
+公开样本默认十字窗在 1198 帧的红色像素从 13,385 降到 20，1200 帧从 5,320 降到 10。两次投影的覆盖范围有变化，红色减少不等同于遮挡准确率提升。1200 帧仍有 10,922 个蓝色像素。默认模式可能压住缺测拉绳，严格模式可能留下旧框。相邻木立柱保留。当前未做完整旧物移除、背景补洞、物理重光或投到墙面的阴影。
+
+## 独立评审清单
+
+固定目标和保留物，再锁定未参与开发的新视角与连续运动片段。公开的 61 帧只用于回归。对同一位姿检查关闭和开启改装的画面、原始彩色帧及掩码。逐项记录 0–2 分、问题帧和现象。
+
+| 项目 | 核对内容 |
+|---|---|
+| 定位尺度 | 侧视和俯仰时窗扇是否贴合开口，有无浮动 |
+| 旧物残留与背景 | 新框内缘有无旧木条，原百叶与相邻窗是否保留 |
+| 前景遮挡 | 对照红色与蓝色区域，检查细绳、线缆和遮挡边缘 |
+| 受光与接触 | 倒角亮暗、窗台接触和周围曝光是否协调 |
+| 运动稳定 | 连续播放检查跳变、拉伸和突然恢复旧材质 |
+
+每件物品单独合计，达到 8/10 才通过。技术检查不代替独立评分，在线 t、r、v、remat 仍分别验收。
 
 在 `Relight` 目录运行测试。
 
