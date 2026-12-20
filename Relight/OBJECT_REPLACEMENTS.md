@@ -70,3 +70,13 @@
 2. **桌面材质 v2**（oak/slate/scene 三组 FAIL）待 Codex 按独立评审迭代；strict 变体（窗框/椅子/杯子）要成为可交付成品仍需改进。
 3. **"物品替换"更深层目标**：目前为窗框改装、软包换面料、罐→杯（覆盖式三维替换）与桌面换材质；**整椅替换**（移除旧椅+多视角补背景+插入新椅/支架模型+重光/接触阴影）、窗内玻璃/百叶→另款式、桌子整桌换模型、其它物件（凳子等）仍待做；未观测区域只能标为推断，不能算真实重建。
 4. 所有 objects 结果仍是离线相机视角 2D 预览，未接入 `live_viewer`/3DGS/在线流；独立评分来自同一子 agent 在公开开发样本上的目视评审，不是人类盲测。
+
+## 交互式画廊（objects_gallery.html）
+
+`Relight/objects_gallery.py` 扫描 `Relight/outputs/accept_*` 并生成 `Relight/objects_gallery.html`（已入库）：四个分类 tab（窗户·窗框 / 转椅·软包 / 陶瓷杯 / 键盘桌面与三件同屏），可切换变体（象牙白十字/石墨上亮窗/严格；plaid/rust/strict；jade/coral/strict；oak/slate/scene/strict），滑条或 ★ 关键帧切帧，并排对照（左原图/右结果）/ 仅结果 / 掩码三种视图；键盘 ← → 换帧、[ ] 换变体、1/2/3 切模式、G 跳下一组。经 `python Relight/serve.py` 打开 `http://127.0.0.1:8791/objects_gallery.html`。`outputs/` 不入库，新检出仓库需先按上文命令生成预览再运行 `python Relight/objects_gallery.py`。
+
+## 记分板更新（2026-12-21 00:50）
+
+- 桌面 v2 独立复审：oak 默认 **8/10、直觉 7**（5 项压线 PASS，直觉未过）；slate 默认 **8/10、直觉 7**；**scene v2（oak v2 + 椅 v2 + 杯 v2）8/10、直觉 8 → PASS（压线，组合 demo）**；slate strict 6/10、直觉 5 FAIL（只改 679–689 共 11 帧，诊断档）。
+- 在线 v27（Cursor 本地试验轮，尚未提交）：t 8.5 PASS；r 7.9、v 7.7、remat 7.9 → FAIL（remat 由 7.4 升至 7.9）；问题：remat 206 半成品、r/v 灰墙块与地板失纹、时序跳变；性能 13.48 fps（负载下）。
+- 桌面上表 v1 行（oak 5/4、slate strict 4/3、scene 5/5）为历史记录，以本段 v2 结果为准。

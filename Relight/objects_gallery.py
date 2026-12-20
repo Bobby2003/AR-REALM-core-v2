@@ -1,0 +1,219 @@
+"""Build objects_gallery.html: an interactive before/after gallery for the offline
+object & material replacement previews under Relight/outputs/accept_*.
+
+Run from the repo root (or Relight/):  python Relight/objects_gallery.py
+The previews themselves are produced by window_preview.py / chair_preview.py /
+cup_preview.py / desk_preview.py (see OBJECT_REPLACEMENTS.md); outputs/ is gitignored,
+so re-run those scripts before opening the gallery on a fresh checkout.
+"""
+from pathlib import Path
+import json
+
+HERE = Path(__file__).resolve().parent
+OUT = HERE / 'outputs'
+
+# (category id, title, description, [(output dir, button label, optional key frames)])
+CATEGORIES = [
+    ('window', '窗户 · 窗框改装', 'window_preview v3：窗扇平面由实测木框深度拟合；暖象牙白/石墨色包覆窗套 + 十字格 / 上亮窗。严格模式只改有实测深度且完整支持的帧。',
+     [('accept_window_v3', '十字窗 · 象牙白（默认）', ['1185', '1190', '1196', '1198', '1200', '1203', '1208', '1210']),
+      ('accept_window_v3_graphite', '上亮窗 · 石墨色', ['1185', '1196', '1198', '1200', '1203', '1208']),
+      ('accept_window_v3_strict', '严格 --require-depth（保守诊断）', ['1190', '1191', '1196', '1198', '1200'])]),
+    ('chair', '转椅 · 软包换面料', 'chair_preview v2：靠背 + 坐垫两段 clip 联合定位（f520–570 与 f640–700），青绿格纹 plaid / 铁锈斜纹 twill；亮度、色偏、噪声匹配原帧；覆盖不足的帧保留原椅（不再出现半把椅子）。',
+     [('accept_chair_v2_plaid', '青绿格纹 plaid（默认）', ['540', '546', '552', '660', '666', '672', '684']),
+      ('accept_chair_v2_rust', '铁锈斜纹 twill（默认）', ['540', '546', '552', '660', '666', '672', '684']),
+      ('accept_chair_v2_strict', '铁锈斜纹 · 严格', ['534', '540', '546', '666', '684']),
+      ('accept_chair_v2_teal_strict', '青绿格纹 · 严格', ['534', '540', '546', '666', '684'])]),
+    ('cup', '陶瓷杯 · 饮料罐 → 三维陶瓷杯', 'cup_preview v2：把黄色花盆左侧的蓝银饮料罐换成程序化陶瓷杯（杯沿/咖啡液面/可选环形把手/接触阴影），逐帧蓝色标签配准；strict 在缺测过多时整帧保留原物（640–649）。',
+     [('accept_cup_v2_jade', '青釉 jade · 带把手（默认）', ['640', '646', '650', '660', '664', '666', '672', '684', '690', '700']),
+      ('accept_cup_v2_coral', '珊瑚 coral · 无把手', ['640', '646', '660', '666', '672', '700']),
+      ('accept_cup_v2_strict', '青釉 · 严格（640–649 保留原罐）', ['640', '646', '650', '666', '690', '700'])]),
+    ('desk', '键盘桌面 · 木纹 oak / 灰石 slate / 三件同屏', 'desk_preview v2：世界平面锚定，oak 低饱和灰棕木纹、slate 多尺度灰石颗粒；键盘/鼠标/订书机/本子/线缆保留并加接触暗化。--scene 同屏叠加桌面 oak + 椅子 plaid v2 + 陶瓷杯 jade v2（仅适用三目标互不遮挡的片段）。',
+     [('accept_desk_v2_oak', '木纹 oak（默认）', ['640', '646', '650', '660', '666', '672', '684', '690', '700']),
+      ('accept_desk_v2_slate', '灰石 slate（默认）', ['640', '646', '666', '672', '684', '690', '700']),
+      ('accept_desk_v2_scene', '同屏 scene：桌面 oak + 椅 v2 + 杯 v2', ['640', '646', '660', '666', '672', '690', '700']),
+      ('accept_desk_v2_slate_strict', '灰石 · 严格（仅 679–689 改，诊断档）', ['678', '679', '684', '689', '690'])]),
+]
+
+
+def scan(directory: Path):
+    rows = []
+    for p in sorted(directory.glob('*-compare.png')):
+        name = p.name[: -len('-compare.png')]
+        frame = name.split('-')[0]
+        rows.append((int(frame) if frame.isdigit() else 0, name))
+    rows.sort()
+    return [name for _, name in rows]
+
+
+def main():
+    cats = []
+    for cid, title, desc, sets in CATEGORIES:
+        out_sets = []
+        for dirname, label, keys in sets:
+            d = OUT / dirname
+            names = scan(d) if d.is_dir() else []
+            if not names:
+                continue
+            have = {n.split('-')[0] for n in names}
+            frames = [{'name': n, 'frame': n.split('-')[0]} for n in names]
+            out_sets.append({'id': dirname, 'label': label, 'frames': frames,
+                             'keys': [k for k in keys if k in have]})
+        if out_sets:
+            cats.append({'id': cid, 'title': title, 'desc': desc, 'sets': out_sets})
+    manifest = {'generated_from': 'Relight/outputs', 'categories': cats}
+    html = HTML_TEMPLATE.replace('__MANIFEST__', json.dumps(manifest, ensure_ascii=False, separators=(',', ':')))
+    (HERE / 'objects_gallery.html').write_bytes(html.encode('utf8'))
+    print('wrote', HERE / 'objects_gallery.html', 'categories:', [(c['id'], len(c['sets']), sum(len(s['frames']) for s in c['sets'])) for c in cats])
+
+
+HTML_TEMPLATE = r"""<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AR-REALM · Relight — 物品与材质替换画廊</title>
+<style>
+:root{--bg:#0d1115;--panel:#151b22;--panel2:#1c242e;--line:#2a3440;--txt:#e8edf2;--muted:#93a1af;--accent:#4fd1c5;--accent2:#f6ad55;--bad:#fc8181;--ok:#68d391}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.55 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+header{padding:22px 26px 10px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#121a22,#0d1115)}
+h1{margin:0 0 6px;font-size:22px;letter-spacing:.3px}
+h1 span{color:var(--accent)}
+.sub{color:var(--muted);max-width:1050px;font-size:13px}
+.wrap{max-width:1500px;margin:0 auto;padding:0 22px 40px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;padding:16px 0 10px}
+.tab{border:1px solid var(--line);background:var(--panel);color:var(--txt);padding:9px 15px;border-radius:999px;cursor:pointer;font-size:14px}
+.tab:hover{border-color:var(--accent)}
+.tab.on{background:var(--accent);color:#08201d;border-color:var(--accent);font-weight:650}
+.desc{color:var(--muted);font-size:13px;margin:2px 0 12px;max-width:1250px}
+.variants{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.var{border:1px solid var(--line);background:var(--panel2);color:var(--txt);padding:7px 12px;border-radius:9px;cursor:pointer;font-size:13px}
+.var:hover{border-color:var(--accent2)}
+.var.on{background:#2b3a2f;border-color:var(--accent);color:#c6f6d5;font-weight:600}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:8px 0 12px}
+.bar button{border:1px solid var(--line);background:var(--panel2);color:var(--txt);padding:6px 11px;border-radius:8px;cursor:pointer}
+.bar button:hover{border-color:var(--accent)}
+.bar input[type=range]{flex:1;min-width:200px;accent-color:var(--accent)}
+.pos{font-variant-numeric:tabular-nums;color:var(--accent2);min-width:150px}
+.chip{border:1px solid var(--line);background:#101820;color:var(--muted);padding:3px 9px;border-radius:999px;font-size:12px;cursor:pointer}
+.chip.on{border-color:var(--accent2);color:var(--accent2)}
+.stage{background:#05080b;border:1px solid var(--line);border-radius:14px;padding:10px;display:flex;justify-content:center;overflow:auto}
+.stage img{max-width:100%;height:auto;border-radius:8px;image-rendering:auto}
+.caption{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:10px 0 4px;color:var(--muted);font-size:12.5px}
+.badge{display:inline-block;padding:2px 8px;border-radius:6px;font-size:12px;border:1px solid var(--line);color:var(--muted)}
+.note{margin-top:18px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--muted);font-size:12.8px}
+.note b{color:var(--txt)}
+.note a{color:var(--accent)}
+.err{color:var(--bad);margin-left:8px}
+kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;background:#0b1117;font-size:11.5px;color:var(--txt)}
+</style>
+</head>
+<body>
+<header>
+  <h1>AR-REALM · <span>Relight</span> — 物品与材质替换画廊</h1>
+  <div class="sub">TUM RGB-D <code>freiburg1_room</code> 真实片段上的离线相机视角预览（<b>非在线流、非 3DGS 任意视角</b>；公开开发样本，非盲测）。并排对照图统一为 <b>左＝原始照片</b>，<b>右＝换装/替换结果</b>。</div>
+</header>
+<div class="wrap">
+  <div class="tabs" id="tabs"></div>
+  <div class="desc" id="desc"></div>
+  <div class="variants" id="variants"></div>
+  <div class="bar">
+    <button id="prev">◀ 上一帧</button>
+    <input type="range" id="slider" min="0" max="0" value="0">
+    <button id="next">下一帧 ▶</button>
+    <span class="pos" id="pos">—</span>
+  </div>
+  <div class="bar" id="keys"></div>
+  <div class="bar">
+    <button id="m-compare" class="mbtn">并排对照</button>
+    <button id="m-rgb" class="mbtn">仅结果</button>
+    <button id="m-mask" class="mbtn">掩码</button>
+    <span class="err" id="err"></span>
+  </div>
+  <div class="stage"><img id="view" alt="preview"></div>
+  <div class="caption"><span id="cap"></span><span class="badge">键盘：← → 换帧 · [ ] 换变体 · 1/2/3 切对照/结果/掩码 · G 跳下一组</span></div>
+  <div class="note">
+    <b>怎么来的：</b>窗框 <code>Relight/window_preview.py</code>；转椅软包 <code>Relight/chair_preview.py</code>；饮料罐→陶瓷杯 <code>Relight/cup_preview.py</code>；键盘桌面 oak/slate 与三件同屏 <code>Relight/desk_preview.py</code>。数据样本在 <code>temp/tum/samples/</code>，脚本与命令见 <a href="OBJECT_REPLACEMENTS.md">OBJECT_REPLACEMENTS.md</a>、<a href="WINDOW_PREVIEW.md">WINDOW_PREVIEW.md</a>、<a href="CHAIR_PREVIEW.md">CHAIR_PREVIEW.md</a>、<a href="CUP_PREVIEW.md">CUP_PREVIEW.md</a>、<a href="DESK_PREVIEW.md">DESK_PREVIEW.md</a>。<br>
+    <b>局限：</b>这些是近似 3D/平面模型的<b>覆盖式</b>替换或换装（未补旧物后方背景、未接入在线流或 3DGS 查看器，光照/接触阴影为近似）；各档独立验收分数与逐项问题见 GitHub issue #1 与 <a href="OBJECT_REPLACEMENTS.md">OBJECT_REPLACEMENTS.md</a>（当前：窗框 v3 默认、转椅 plaid v2、陶瓷杯 jade/coral v2 与同屏 scene v2 过直觉 8 线；桌面 oak/slate 默认 5 项压线 8 直觉 7；所有 strict 变体为保守诊断档）。<br>
+    <b>提示：</b><code>outputs/</code> 不入库；新检出仓库请先按 OBJECT_REPLACEMENTS.md 运行对应脚本生成 <code>Relight/outputs/accept_*</code>，再运行 <code>python Relight/objects_gallery.py</code> 重建本页清单；经 <code>python Relight/serve.py</code> 打开 <code>http://127.0.0.1:8791/objects_gallery.html</code>。
+  </div>
+</div>
+<script>
+const MANIFEST = __MANIFEST__;
+const $ = s => document.querySelector(s);
+const state = {c:0,s:0,f:0,mode:'compare'};
+function cat(){return MANIFEST.categories[state.c]}
+function set(){return cat().sets[state.s]}
+function frame(){return set().frames[state.f]}
+function buildTabs(){
+  const el=$('#tabs'); el.innerHTML='';
+  MANIFEST.categories.forEach((c,i)=>{
+    const b=document.createElement('button'); b.className='tab'+(i===state.c?' on':''); b.textContent=c.title;
+    b.onclick=()=>{state.c=i;state.s=0;state.f=0;state.mode='compare';buildAll()}; el.appendChild(b);
+  });
+}
+function buildVariants(){
+  const el=$('#variants'); el.innerHTML='';
+  cat().sets.forEach((s,i)=>{
+    const b=document.createElement('button'); b.className='var'+(i===state.s?' on':''); b.textContent=s.label+(s.frames.length?' ('+s.frames[0].frame+'–'+s.frames[s.frames.length-1].frame+')':'');
+    b.onclick=()=>{state.s=i;state.f=0;buildAll()}; el.appendChild(b);
+  });
+}
+function buildFrameCtl(){
+  const s=set(); const sl=$('#slider'); sl.max=Math.max(0,s.frames.length-1); sl.value=state.f;
+  sl.oninput=()=>{state.f=+sl.value;update()};
+  $('#prev').onclick=()=>{state.f=(state.f-1+s.frames.length)%s.frames.length;update()};
+  $('#next').onclick=()=>{state.f=(state.f+1)%s.frames.length;update()};
+  const k=$('#keys'); k.innerHTML='';
+  s.keys.forEach(kk=>{
+    let idx=s.frames.findIndex(x=>x.frame===kk); if(idx<0)return;
+    const b=document.createElement('button'); b.className='chip'+(idx===state.f?' on':''); b.textContent='★ '+kk;
+    b.onclick=()=>{state.f=idx;update()}; k.appendChild(b);
+  });
+  ['compare','rgb','mask'].forEach(m=>{
+    const b=$('#m-'+m); b.onclick=()=>{state.mode=m;update()};
+  });
+}
+function url(mode){
+  const f=frame().name, id=set().id;
+  return 'outputs/'+id+'/'+f+'-'+(mode==='mask'?'mask':mode==='rgb'?'rgb':'compare')+'.png';
+}
+function update(){
+  const s=set(), f=frame(); const sl=$('#slider'); sl.max=s.frames.length-1; sl.value=state.f;
+  $('#pos').textContent='帧 '+f.frame+'  ('+(state.f+1)+' / '+s.frames.length+')';
+  const img=$('#view'); $('#err').textContent='';
+  img.onerror=()=>{$('#err').textContent=' 图片未找到：'+url(state.mode)+'（请先生成 outputs/ 预览）'};
+  img.src=url(state.mode);
+  img.alt=s.label+' '+f.name+' '+state.mode;
+  document.querySelectorAll('.mbtn').forEach(b=>b.style.borderColor='');
+  $('#m-'+state.mode).style.borderColor='var(--accent)';
+  document.querySelectorAll('#keys .chip').forEach((b)=>b.classList.toggle('on', b.textContent==='★ '+f.frame));
+  $('#cap').innerHTML='<b style="color:var(--txt)">'+s.label+'</b> · '+f.name+' · '+(state.mode==='compare'?'左原图 / 右结果并排对照':state.mode==='rgb'?'仅结果（640×480）':'掩码：绿=有实测深度支持 · 蓝=缺测推断 · 红=前景保留（各脚本语义见对应 md）');
+}
+function buildAll(){
+  $('#desc').textContent=cat().desc;
+  // Prefer the first highlighted key frame when entering a category/variant.
+  const k0=set().keys && set().keys[0];
+  if(k0 && state.f===0){const ki=set().frames.findIndex(x=>x.frame===k0); if(ki>=0)state.f=ki;}
+  buildTabs(); buildVariants(); buildFrameCtl(); update();
+}
+window.addEventListener('keydown',e=>{
+  if(e.target && e.target.tagName==='INPUT')return;
+  const n=set().frames.length;
+  if(e.key==='ArrowLeft'){state.f=(state.f-1+n)%n;update()}
+  else if(e.key==='ArrowRight'){state.f=(state.f+1)%n;update()}
+  else if(e.key==='['){state.s=(state.s-1+cat().sets.length)%cat().sets.length;state.f=0;buildAll()}
+  else if(e.key===']'){state.s=(state.s+1)%cat().sets.length;state.f=0;buildAll()}
+  else if(e.key==='1'){state.mode='compare';update()}
+  else if(e.key==='2'){state.mode='rgb';update()}
+  else if(e.key==='3'){state.mode='mask';update()}
+  else if(e.key==='g'||e.key==='G'){state.c=(state.c+1)%MANIFEST.categories.length;state.s=0;state.f=0;state.mode='compare';buildAll()}
+});
+buildAll();
+</script>
+</body>
+</html>
+"""
+
+if __name__ == '__main__':
+    main()
