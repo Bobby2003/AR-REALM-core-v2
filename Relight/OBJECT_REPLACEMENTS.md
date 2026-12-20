@@ -79,6 +79,12 @@
 
 ![gallery: chair v3 strict rust twill, frame 666](docs/objects_gallery_chair_v3_strict666.png)
 
+![gallery: whole-chair 3D model v1 saddle brown, frame 666](docs/objects_gallery_chair_model_v1_saddle666.png)
+
+![gallery: desk v4 scene (oak v4 + chair plaid v2 + cup jade v2), frame 666](docs/objects_gallery_desk_v4_scene666.png)
+
+（新增截图：整椅三维模型 v1 saddle 666 —— 深链 `#cat=chair&set=4&f=666&mode=compare`；桌面 v4 三件同屏 scene 666 —— `#cat=desk&set=2&f=666&mode=compare`。）
+
 （截图：无头 Chrome 打开画廊深链 `#cat=window&set=0&f=1185&mode=compare` 与 `#cat=chair&set=2&f=666&mode=compare`；左原图 / 右结果。）`outputs/` 不入库，新检出仓库需先按上文命令生成预览再运行 `python Relight/objects_gallery.py`。
 
 ## 记分板更新（2026-12-21 00:50）
