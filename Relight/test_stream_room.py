@@ -81,6 +81,25 @@ class RoomStreamTests(unittest.TestCase):
             np.testing.assert_array_equal(raw[:,:,2],expected)
             np.testing.assert_array_equal(raw[:,:,3],broad)
 
+    def test_semantic_wall_bit_rides_in_object_label_byte(self):
+        scene=self._scene()
+        depth=np.zeros((480,640),'H')
+        rgb=np.full((480,640,3),121,'B')
+        labels=np.zeros((480,640),'B')
+        labels[100:300,100:500]=1  # semantic wall
+        labels[300:400,100:500]=2  # semantic floor
+        mask=np.zeros((240,320),'B')
+        mask[60:70,60:70]=3         # an object label inside the wall region
+        objects={'generation':1,'anchors':{},'up':None,'floor':None}
+        packet,meta=scene.packet(rgb,depth,np.eye(4,dtype='f'),1,0,False,True,False,
+                                 labels,(objects,mask))
+        extra=meta['objectBytes']
+        self.assertEqual(extra,mask.size)
+        got=np.frombuffer(packet,'B',extra,offset=len(packet)-extra).reshape(240,320)
+        wall=labels[::2,::2]==1
+        np.testing.assert_array_equal((got&128)!=0,wall)
+        np.testing.assert_array_equal(got&127,mask)
+
     def test_writer_timing_is_opt_in_and_does_not_change_packets(self):
         depth=np.zeros((480,640),'H')
         rgb=np.full((480,640,3),121,'B')

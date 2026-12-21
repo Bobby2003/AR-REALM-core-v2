@@ -25,6 +25,6 @@
 
 ## 4) 回归与待办
 - **追加修补（v1.49 code，仍在 fab1b21 之后）**：用户移动相机后新视角实测出现**只有右墙被平面覆盖、左墙仍是白墙**（语义墙掩码覆盖左右墙~40%画面，但当前流 `planes` 只剩一面右墙平面 kind==1，左墙射线无法与它相交）。因此在 stream.frag 语义墙选择中：① 多平面时优先选与**该像素实测深度 z 误差<0.30m** 的墙平面，不再用任意延伸的平面；② 无匹配墙平面时进入 `wallFree`：使用**相机平行虚拟墙（常数距离3m、切线/上方向取相机轴 rot*x/rot*y）**绘制砖纹，避免逐像素深度孔噪声扭曲砖块、砖缝与图像轴对齐；实测 `wallHit=const` 与当前平面匹配后，左右墙均连续清晰砖化。③ 对 `wallPaint` 语义砖墙统一 `ambient=.82, visibility=.86`，并跳过原照片 ridge/dip 透射（避免深度洞/阴影在砖面形成迷彩斑块），砖墙光照更均匀。最新固定截图为 `user_issue_after_fix/issue_01_brick_only.png`、`issue_05_brick_window_walnut_ivory.png`、`issue_06_window_walnut_ivory.png`、`issue_09_window_linen_ivory.png`；Edge 新标签页已打开最新页面。
-- lead 原机 default **101 tests OK**（objects_rt/stream_room/scan_or_replay/verify_objects_rt/objects_rt_probe）。
+- lead 原机 default **102 tests OK**（objects_rt/stream_room/scan_or_replay/verify_objects_rt/objects_rt_probe；新增 `test_semantic_wall_bit_rides_in_object_label_byte` 验证高位仅标语义墙且低7位对象ID原样保持、objectBytes长度不变）。
 - 原始 ONNX/CUDA 稳定性（新代码）：fr1_desk `failures=[]` desk62/62、cup41/64 不变；chair_666 `failures=[]` desk60/60、chair21/21、cup49/61 不变（resize window 0→1 旧暗窗 fallback 已知副作用仍在）。白杯缺口30–31、蓝罐49/61 与之前一致。
 - 仍待：① Codex 复核/补强 PR（已两次 @ 联系，截至19:23未回）；② 用户继续移动相机（转向窗/墙/其他物体）时真实相机观察与进一步边界（语义墙误标家具/窗边、砖纹漂移、侧边真实蓝窗帘是否需独立替换）；③ TUM 七类整轮回归/归档在本批修改后补跑；④ 地板/顶漆用户未点名但同属房间材质，可后续核对。
