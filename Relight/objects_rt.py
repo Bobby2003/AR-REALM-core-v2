@@ -21,6 +21,24 @@ def unit(v):
     return v / max(float(np.linalg.norm(v)), 1e-8)
 
 
+def sampled_pixels(image, mask, stride=1):
+    """Keep every nth selected pixel in raster order before gathering channels."""
+    indices = np.flatnonzero(mask)[::stride]
+    return np.take(image.reshape(-1, 3), indices, axis=0)
+
+
+def percentile_1d(values, percent):
+    """Linear percentile for nonempty, finite float vectors, without sorting."""
+    pos = (percent / 100) * (len(values) - 1)
+    lo = int(pos)
+    if pos == lo:
+        return np.partition(values, lo)[lo]
+    a, b = np.partition(values, (lo, lo+1))[lo:lo+2]
+    weight = pos - lo
+    # As in NumPy, interpolate from the closer endpoint to limit rounding.
+    return a + weight*(b-a) if weight < .5 else b - (1-weight)*(b-a)
+
+
 def robust_center(points):
     """Trim radial outliers without relying on the choice of world axes."""
     center=points.mean(axis=0)
@@ -151,7 +169,8 @@ class ObjectTracker:
         return fit(points, self.up, horizontal, self.samplers[kind], tol, cold_floor=cold)
 
     def track(self, kind, center, right, up, dims, mask, confidence, *, support=None):
-        if not np.isfinite(center).all() or min(dims) <= 0 or mask.sum()<8:
+        pixels=np.count_nonzero(mask)
+        if not np.isfinite(center).all() or min(dims) <= 0 or pixels<8:
             return
         prev = self.tracks.get(kind)
         dist = dict(desk=DESK_MATCH, window=.75, chair=.38, cup=CUP_MATCH)[kind]
@@ -172,8 +191,8 @@ class ObjectTracker:
             if kind=='desk':
                 gain=.22
             if kind=='window':
-                gain=.48 if mask.sum()>prev['area']*1.15 else .13
-                if mask.sum()<prev['area']*.73:
+                gain=.48 if pixels>prev['area']*1.15 else .13
+                if pixels<prev['area']*.73:
                     gain=.025
             center = (1-gain)*prev['center'] + gain*center
             dims = (1-gain)*prev['size'] + gain*dims
@@ -184,7 +203,7 @@ class ObjectTracker:
             return
         hits = prev['hits']+1 if matched else 1
         entry = dict(center=center, right=right, up=up, size=dims,
-                     seen=self.tick, hits=hits, area=int(mask.sum()),
+                     seen=self.tick, hits=hits, area=pixels,
                      first=prev['first'] if matched else self.seq)
         if kind=='desk':
             entry['support']=support
@@ -201,8 +220,8 @@ class ObjectTracker:
     def publish(self,kind,entry,mask,confidence):
         # Visibility is per-frame. Only a full fit advances the track.
         hits=entry['hits']
-        y,x = np.nonzero(mask)
-        box = [2*int(x.min()),2*int(y.min()),2*int(x.max()+1),2*int(y.max()+1)]
+        x,y,w,h = cv2.boundingRect(mask.astype('B'))
+        box = [2*x,2*y,2*(x+w),2*(y+h)]
         self.active[kind] = {k:entry[k].round(6).tolist() for k in ('center','right','up','size')}
         self.active[kind].update(first=entry['first'],hits=hits,box=box,
                                  confidence=round(float(min(.99,confidence*min(1.,.6+.1*hits))),3))
@@ -216,7 +235,7 @@ class ObjectTracker:
         patches=[]
         for part,_ in components(merged,600*area,2):
             solid=part&support
-            pts=camera[solid][::4]
+            pts=sampled_pixels(camera,solid,4)
             if len(pts)<105*area:
                 continue
             stride=(len(pts)+319)//320
@@ -241,7 +260,7 @@ class ObjectTracker:
         # isotropically for smaller images, keeping physical size gates fixed.
         candidate = self.groups['desk']
         area = min(1., (candidate.shape[1]/320)**2)
-        if candidate.sum()<650*area:
+        if np.count_nonzero(candidate)<650*area:
             return
         # Stay in camera coordinates through RANSAC and rectangle fitting.
         # Rounding transformed points can change inliers or flip tied edges.
@@ -261,7 +280,7 @@ class ObjectTracker:
             return
         signed = cv2.transform(camera,normal[None])-origin@normal
         support = candidate & (abs(signed)<.032)&self.valid
-        if support.sum()<530*area:
+        if np.count_nonzero(support)<530*area:
             return
         # Find one physically connected patch, excluding the laptop/keyboard.
         r = unit(np.cross(normal,-origin))
@@ -286,7 +305,7 @@ class ObjectTracker:
             right=self.rot@(r*np.cos(theta)+f*np.sin(theta)).astype('f')
             # Match the dominant tabletop colour. Preserve dark edges, other
             # objects, and labels whose colour disagrees with the support.
-            colour=np.median(self.rgb[solid][::12],axis=0)
+            colour=np.median(sampled_pixels(self.rgb,solid,12),axis=0)
             def similar(delta):
                 return cv2.inRange(self.rgb,tuple(colour-delta),tuple(colour+delta))!=0
             edge=cv2.absdiff(self.gray,cv2.blur(self.gray,(7,7)))
@@ -301,7 +320,7 @@ class ObjectTracker:
             # Do not extend the mask across the gap to a different measured patch.
             keep &= ~(support&~solid)
             keep &= cv2.LUT(self.ids,PROTECTED)==0
-            if keep.sum()<320*area:
+            if np.count_nonzero(keep)<320*area:
                 continue
             if not overlap:
                 self.tracks.pop('desk',None)
@@ -336,7 +355,7 @@ class ObjectTracker:
         edge=support&dilate(drop,9)
         edge[:4]=edge[-4:]=False
         edge[:,:4]=edge[:,-4:]=False
-        pts=self.xyz[edge]
+        pts=sampled_pixels(self.xyz,edge)
         if len(pts)>600:
             pts=pts[::len(pts)//600+1]
         found=None
@@ -347,6 +366,7 @@ class ObjectTracker:
             ns[(ns*(self.eye-a)).sum(1)<0]*=-1
             scores=abs(np.einsum('ij,kj->ik',ns,pts)-(ns*a).sum(1)[:,None])<.024
             scores[np.linalg.norm(b-a,axis=1)<.19]=False
+            tabletop=None
             for j in np.argsort(-scores.sum(1))[:5]:
                 if scores[j].sum()<28:
                     break
@@ -357,11 +377,13 @@ class ObjectTracker:
                 if not .29<hi-lo<2.55:
                     continue
                 middle=point+right*((lo+hi)*.5)+front*np.median((line-point)@front)
-                p=self.xyz[keep][::8]-middle
+                if tabletop is None:
+                    tabletop=sampled_pixels(self.xyz,keep,8)
+                p=tabletop-middle
                 z=p[abs(p@right)<(hi-lo)*.5]@front
                 if len(z)<32 or (z<-.055).mean()<.42:
                     continue
-                d=np.clip(-np.percentile(z,3),.36,.92)
+                d=np.clip(-percentile_1d(z,3),.36,.92)
                 center=middle-front*d*.5
                 dims=np.float32([hi-lo+.04,height,d])
                 found=(center,right,dims)
@@ -402,7 +424,7 @@ class ObjectTracker:
             rim=self.xyz[v,u]-signed[v,u,None]*up
             center=robust_center(rim)
             radius=np.linalg.norm(rim-center,axis=1)
-            if not .025<np.median(radius)<.055 or np.percentile(radius,90)>.065:
+            if not .025<np.median(radius)<.055 or percentile_1d(radius,90)>.065:
                 continue
             # Recover the connected lower wall within a cup-sized radius.
             region=np.s_[max(0,y-h):y+h+w,max(0,x-w):x+2*w]
@@ -425,15 +447,21 @@ class ObjectTracker:
         for blob,(x,y,w,h,area),rim in self.cup_blobs(zone,signed,up):
             if w>52 or h>70 or w<4 or h<5 or h<.66*w:
                 continue
-            points=self.xyz[blob]
-            heights=signed[blob]
-            high=np.percentile(heights,94)
-            if high<=.077 or heights.min()>.078:
+            # Limit per-candidate gathers and morphology to the component
+            # and the four-pixel halo needed by the widest label dilation.
+            crop=np.s_[max(0,y-4):y+h+4,max(0,x-4):x+w+4]
+            patch=blob[crop]
+            heights=signed[crop][patch]
+            if heights.min()>.078:
                 continue
+            high=percentile_1d(heights,94)
+            if high<=.077:
+                continue
+            points=self.xyz[crop][patch]
             base=points-heights[:,None]*up
             med=robust_center(base)
             err=np.linalg.norm(base-med,axis=1)
-            rad=np.percentile(err,86)
+            rad=percentile_1d(err,86)
             if not .012<rad<.068 or high<rad*1.85:
                 continue
             # A partial depth return at the bottom of a tall bottle can
@@ -444,22 +472,23 @@ class ObjectTracker:
             if (heights>high*.51).mean()<.41:
                 continue
             # Reject flat patches or truncated tops of larger items.
-            if (zone&(signed>=.18)&dilate(blob,7)).sum()>area*.12:
+            if np.count_nonzero(zone[crop]&(signed[crop]>=.18)&dilate(patch,7))>area*.12:
                 continue
             front=unit(self.eye-med-up*((self.eye-med)@up))
             shape=rad>=.026 and cup_footprint(base-med,heights,high,front,up)
-            labeled=np.count_nonzero(evidence&blob)>=max(7,area*.105)
+            labeled=np.count_nonzero(evidence[crop]&patch)>=max(7,area*.105)
             if not shape and (rim is not None or not labeled):
                 continue
             center=med-front*.016 if rim is None else rim
             # Refine the contact with the centre of the measured label.
-            label=blue&dilate(blob,9)&zone&(signed>.027)&(signed<.18)
-            if rim is None and labeled and 12<label.sum()<area*1.6:
-                mark=robust_center(self.xyz[label])
-                mark-=up*((mark-med)@up)
-                center=mark-front*.026
-            elif not shape and np.count_nonzero(self.groups['cup']&blob)<area*.34:
-                continue
+            if rim is None and labeled:
+                label=blue[crop]&dilate(patch,9)&zone[crop]&(signed[crop]>.027)&(signed[crop]<.18)
+                if 12<np.count_nonzero(label)<area*1.6:
+                    mark=robust_center(self.xyz[crop][label])
+                    mark-=up*((mark-med)@up)
+                    center=mark-front*.026
+                elif not shape and np.count_nonzero(self.groups['cup'][crop]&patch)<area*.34:
+                    continue
             projected=(center-self.eye)@self.rot
             if projected[2]<=0:
                 continue
@@ -471,7 +500,7 @@ class ObjectTracker:
             local=desk[region]
             if not labeled:
                 local=local&(np.linalg.norm(self.xyz[region]-center,axis=2)<.11)
-            if local.sum()<18:
+            if np.count_nonzero(local)<18:
                 continue
             # Keep the foot on the observed local desk patch. Slightly
             # different levels occur on adjacent desks fitted as one plane.
@@ -567,7 +596,7 @@ class ObjectTracker:
         keep = ((abs(x) < .58*width) & (y > .06) & (y < height-previous['seatHeight']+.045)
                 & (abs((p-old_point) @ old_normal) < .065)
                 & (abs(self.gray[v,u].astype('f')-tone) < max(44,tone*.58)))
-        if keep.sum() < max(500,.25*area) or np.ptp(x[keep]) < .16 or np.ptp(y[keep]) < .12:
+        if np.count_nonzero(keep) < max(500,.25*area) or np.ptp(x[keep]) < .16 or np.ptp(y[keep]) < .12:
             return
         mask = np.zeros_like(support)
         mask[v[keep],u[keep]] = True
@@ -575,7 +604,7 @@ class ObjectTracker:
 
     def chair(self):
         chair=self.groups['chair']
-        if chair.sum()<850:
+        if np.count_nonzero(chair)<850:
             return
         previous=self.tracks.get('chair')
         partial=None
@@ -600,11 +629,11 @@ class ObjectTracker:
             front=np.cross(right,up)
             offset=cv2.transform(self.xyz,normal[None])-point@normal
             support=comp&self.valid&(abs(offset)<.065)
-            if support.sum()<area*.17:
+            if np.count_nonzero(support)<area*.17:
                 continue
             if partial is None and y+h==chair.shape[0]:
                 partial=self.visible_back(previous,normal,point,support,area)
-            pts=self.xyz[support][::3]-point
+            pts=sampled_pixels(self.xyz,support,3)-point
             lo,hi=np.percentile(pts@np.stack((right,up),1),[2,98],axis=0)
             width,back=hi-lo
             if not (.22<width<.88 and .22<back<.92):
@@ -626,7 +655,7 @@ class ObjectTracker:
                 # table. Reject screens whose apparent seat is at desk level.
                 table=self.groups['desk']&self.valid
                 if np.count_nonzero(table)>350:
-                    levels=self.xyz[table][::9]@up
+                    levels=sampled_pixels(self.xyz,table,9)@up
                     if np.count_nonzero(abs(levels-seat@up)<.105)>.33*len(levels):
                         continue
             if self.floor is None and np.count_nonzero(comp&(self.ids==75))<180 and area<4000:
@@ -643,7 +672,7 @@ class ObjectTracker:
             cushion=comp&self.valid&(abs(cv2.transform(pts,right[None]))<max(.245,width*.60))
             cushion&=inside|seat_patch
             cushion&=abs(self.gray.astype('f')-tone)<max(44,tone*.58)
-            if cushion.sum()<500:
+            if np.count_nonzero(cushion)<500:
                 continue
             obj=self.track('chair',seat,right,up,[max(.41,width),height,.46],cushion,.87)
             if obj is not None:
@@ -661,7 +690,7 @@ class ObjectTracker:
 
     def window(self):
         win=self.groups['window']
-        if win.sum()<1050:
+        if np.count_nonzero(win)<1050:
             return
         # Break thin glare bridges across mullions before measuring each pane.
         bright=(self.gray>96)
@@ -689,10 +718,11 @@ class ObjectTracker:
                 normal=-normal
             right=unit(np.cross(self.up,normal))
             up=np.cross(normal,right)
-            den=self.dirs[opening][::5]@normal
-            if np.percentile(den,90)>-.28:
+            rays=sampled_pixels(self.dirs,opening,5)
+            den=rays@normal
+            if percentile_1d(den,90)>-.28:
                 continue
-            hits=self.eye+self.dirs[opening][::5]*(((point-self.eye)@normal)/den)[:,None]
+            hits=self.eye+rays*(((point-self.eye)@normal)/den)[:,None]
             lo,hi=np.percentile((hits-point)@np.stack((right,up),1),[1,99],axis=0)
             width,height=hi-lo
             center=point+right*float(np.mean([lo[0],hi[0]]))+up*float(np.mean([lo[1],hi[1]]))
