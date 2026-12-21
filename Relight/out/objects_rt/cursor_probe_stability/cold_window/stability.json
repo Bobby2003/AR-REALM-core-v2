@@ -1,0 +1,544 @@
+{
+  "method": "objects_rt_probe.Engine with Structure.predict(full=True) one-hot groups",
+  "source": "window_1200_sample.npz",
+  "failures": [],
+  "runs": {
+    "base": {
+      "frames": 61,
+      "step_p95_ms": 19.76,
+      "objects": {
+        "window": {
+          "base_present": 27,
+          "present": 27,
+          "both": 27,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": 16,
+          "center_p95_mm": 0.0,
+          "center_max_mm": 0.0
+        },
+        "desk": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "chair": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "cup": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        }
+      },
+      "blank_after_present": false,
+      "blank_leaks": []
+    },
+    "rigid": {
+      "frames": 61,
+      "step_p95_ms": 21.26,
+      "objects": {
+        "window": {
+          "base_present": 27,
+          "present": 27,
+          "both": 27,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": 42,
+          "center_p95_mm": 5.03,
+          "center_max_mm": 5.08
+        },
+        "desk": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "chair": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "cup": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        }
+      },
+      "blank_after_present": false,
+      "blank_leaks": []
+    },
+    "start_20": {
+      "frames": 41,
+      "step_p95_ms": 9.69,
+      "objects": {
+        "window": {
+          "base_present": 23,
+          "present": 0,
+          "both": 0,
+          "missed": 23,
+          "added": 0,
+          "missed_examples": [
+            20,
+            21,
+            22,
+            23,
+            24
+          ],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "desk": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "chair": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "cup": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        }
+      },
+      "blank_after_present": false,
+      "blank_leaks": []
+    },
+    "start_40": {
+      "frames": 21,
+      "step_p95_ms": 8.3,
+      "objects": {
+        "window": {
+          "base_present": 3,
+          "present": 0,
+          "both": 0,
+          "missed": 3,
+          "added": 0,
+          "missed_examples": [
+            40,
+            41,
+            42
+          ],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "desk": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "chair": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "cup": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        }
+      },
+      "blank_after_present": false,
+      "blank_leaks": []
+    },
+    "reverse": {
+      "frames": 61,
+      "step_p95_ms": 20.87,
+      "objects": {
+        "window": {
+          "base_present": 27,
+          "present": 28,
+          "both": 23,
+          "missed": 4,
+          "added": 5,
+          "missed_examples": [
+            39,
+            40,
+            41,
+            42
+          ],
+          "added_examples": [
+            11,
+            12,
+            13,
+            14,
+            15
+          ],
+          "worst_index": 38,
+          "center_p95_mm": 2672.09,
+          "center_max_mm": 2677.7
+        },
+        "desk": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "chair": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "cup": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        }
+      },
+      "blank_after_present": false,
+      "blank_leaks": []
+    },
+    "stride3": {
+      "frames": 21,
+      "step_p95_ms": 7.93,
+      "objects": {
+        "window": {
+          "base_present": 9,
+          "present": 0,
+          "both": 0,
+          "missed": 9,
+          "added": 0,
+          "missed_examples": [
+            18,
+            21,
+            24,
+            27,
+            30
+          ],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "desk": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "chair": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "cup": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        }
+      },
+      "blank_after_present": false,
+      "blank_leaks": []
+    },
+    "resize": {
+      "frames": 61,
+      "step_p95_ms": 15.34,
+      "objects": {
+        "window": {
+          "base_present": 27,
+          "present": 28,
+          "both": 27,
+          "missed": 0,
+          "added": 1,
+          "missed_examples": [],
+          "added_examples": [
+            43
+          ],
+          "worst_index": 19,
+          "center_p95_mm": 35.63,
+          "center_max_mm": 64.69
+        },
+        "desk": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "chair": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "cup": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        }
+      },
+      "blank_after_present": false,
+      "blank_leaks": []
+    },
+    "noise": {
+      "frames": 61,
+      "step_p95_ms": 18.67,
+      "objects": {
+        "window": {
+          "base_present": 27,
+          "present": 27,
+          "both": 27,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": 19,
+          "center_p95_mm": 26.82,
+          "center_max_mm": 45.61
+        },
+        "desk": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "chair": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "cup": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        }
+      },
+      "blank_after_present": false,
+      "blank_leaks": []
+    },
+    "heldout": {
+      "frames": 25,
+      "step_p95_ms": 15.7,
+      "objects": {
+        "window": {
+          "base_present": 3,
+          "present": 0,
+          "both": 0,
+          "missed": 3,
+          "added": 0,
+          "missed_examples": [
+            22,
+            30,
+            38
+          ],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "desk": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "chair": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        },
+        "cup": {
+          "base_present": 0,
+          "present": 0,
+          "both": 0,
+          "missed": 0,
+          "added": 0,
+          "missed_examples": [],
+          "added_examples": [],
+          "worst_index": null,
+          "center_p95_mm": null,
+          "center_max_mm": null
+        }
+      },
+      "blank_after_present": false,
+      "blank_leaks": []
+    }
+  }
+}
