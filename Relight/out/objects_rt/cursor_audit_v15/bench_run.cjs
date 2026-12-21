@@ -16,6 +16,7 @@ proc.stdio[4].setEncoding('utf8').on('data',data=>{
   const msg=JSON.parse(line);
   if(msg.method==='Fetch.requestPaused'){
    const p=msg.params,m=p.request.url.match(/scan\/sample(\d+)\.rgbd/);
+   if(process.env.OVERRIDE&&/stream\.frag/.test(p.request.url)){call('Fetch.fulfillRequest',{requestId:p.requestId,responseCode:200,body:fs.readFileSync(process.env.OVERRIDE).toString('base64'),responseHeaders:[{name:'Content-Type',value:'text/plain'}]});continue}
    const file=m&&path.join(relight,src,'sample'+m[1]+'.rgbd');
    if(file&&fs.existsSync(file))
      call('Fetch.fulfillRequest',{requestId:p.requestId,responseCode:200,body:fs.readFileSync(file).toString('base64'),
@@ -39,7 +40,7 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
  const {targetId}=await call('Target.createTarget',{url:'about:blank'});
  sessionId=(await call('Target.attachToTarget',{targetId,flatten:true})).sessionId;
  await call('Runtime.enable');
- await call('Fetch.enable',{patterns:[{urlPattern:'*scan/sample*'}]});
+ await call('Fetch.enable',{patterns:[{urlPattern:'*scan/sample*'},{urlPattern:'*stream.frag*'}]});
  await call('Emulation.setDeviceMetricsOverride',{width:1180,height:810,deviceScaleFactor:1,mobile:false});
  await call('Page.navigate',{url:'http://127.0.0.1:8791/objects_rt.html?audit=1'});
  await delay(2500);
@@ -63,5 +64,6 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
  }
  fs.writeFileSync(path.join(out,'bench.json'),JSON.stringify(res,null,1));
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{call('Browser.close');setTimeout(()=>process.exit(),500)});
+
 
 
