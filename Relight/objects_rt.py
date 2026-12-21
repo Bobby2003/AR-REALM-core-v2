@@ -6,6 +6,7 @@ import numpy as np
 
 PLANE_TOL = .027
 MAX_TRACK_AGE = 9
+CUP_MATCH = .055
 KINDS = ('desk', 'chair', 'window', 'cup')
 CLASSES = {'desk': [33, 15], 'chair': [19, 30, 75, 31],
            'window': [8, 63, 18], 'cup': [98, 147, 135]}
@@ -26,6 +27,28 @@ def robust_center(points):
     scale=max(float(np.median(d2))*4.,1e-7)
     weights=1./(1.+d2/scale)
     return center+np.sum((points-center)*weights[:,None],axis=0)/weights.sum()
+
+
+def cup_footprint(offsets, heights, high, front, up):
+    """Test the measured height map of one protrusion in its local desk plane."""
+    # Use the view direction, not fixed world axes. Round to millimetres
+    # before binning to keep the cm grid stable under pose transformations.
+    uv=offsets@np.stack((np.cross(up,front),front),1)
+    cells=np.rint(uv*1000).astype('i')//10
+    cells-=cells.min(0)
+    w,h=cells.max(0)+1
+    if max(w,h)>15:
+        return False
+    top=np.zeros((h,w),'f')
+    np.maximum.at(top,(cells[:,1],cells[:,0]),heights)
+    y,x=np.nonzero(top)
+    if len(x)<12 or (top[y,x]>.55*high).mean()<.7:
+        return False
+    _,sides,_=cv2.minAreaRect(np.column_stack((x,y)).astype('f'))
+    small,big=sorted(side+1 for side in sides)
+    # Require an upright compact footprint and returns from the lower wall.
+    return (3<=small and big<=13.5 and big<=2.3*small and high>=.0085*big
+            and (heights<.6*high).mean()>.1)
 
 
 def dilate(mask, width):
@@ -130,7 +153,7 @@ class ObjectTracker:
         if not np.isfinite(center).all() or min(dims) <= 0 or mask.sum()<8:
             return
         prev = self.tracks.get(kind)
-        dist = dict(desk=.58, window=.75, chair=.38, cup=.055)[kind]
+        dist = dict(desk=.58, window=.75, chair=.38, cup=CUP_MATCH)[kind]
         matched = (prev and self.tick-prev['seen'] <= MAX_TRACK_AGE
                    and np.linalg.norm(center-prev['center']) < dist
                    and abs(up@prev['up']) > .90)
@@ -144,7 +167,7 @@ class ObjectTracker:
                 matched = False
         if matched:
             # Texture and furniture orientation follow the original instance.
-            gain = .18 if kind!='cup' else .32
+            gain = .18 if kind!='cup' else .25
             if kind=='window':
                 gain=.48 if mask.sum()>prev['area']*1.15 else .13
                 if mask.sum()<prev['area']*.73:
@@ -314,30 +337,60 @@ class ObjectTracker:
         self.active['desk']['model']=dict(center=center.tolist(),right=right.tolist(),
                                           up=up.tolist(),size=dims.tolist())
 
+    def cup_blobs(self, zone, signed, up):
+        # At the lower cut a handle or a nearby pen may join the mug to
+        # the rest of a desk organizer. Look also for a closed raised rim.
+        elevated=zone&(signed>.045)&(signed<.18)
+        opened=cv2.morphologyEx(elevated.astype('B'),cv2.MORPH_OPEN,np.ones((3,3),'B'))
+        for blob,stats in components(opened,20,28):
+            yield blob,stats,None
+        contours,tree=cv2.findContours((elevated&(signed>.07)).astype('B'),
+                                       cv2.RETR_CCOMP,cv2.CHAIN_APPROX_NONE)
+        if tree is None:
+            return
+        holes=(c for c,link in zip(contours,tree[0],strict=True)
+               if link[3]>=0 and len(c)>=16)
+        for contour in sorted(holes,key=len,reverse=True)[:8]:
+            x,y,w,h=cv2.boundingRect(contour)
+            if not (5<=h<=w<=48 and h>=.3*w):
+                continue
+            u,v=contour[:,0].T
+            rim=self.xyz[v,u]-signed[v,u,None]*up
+            center=robust_center(rim)
+            radius=np.linalg.norm(rim-center,axis=1)
+            if not .025<np.median(radius)<.055 or np.percentile(radius,90)>.065:
+                continue
+            # Recover the connected lower wall within a cup-sized radius.
+            region=np.s_[max(0,y-h):y+h+w,max(0,x-w):x+2*w]
+            delta=self.xyz[region]-signed[region][...,None]*up-center
+            wall=zone[region]&(signed[region]>.025)&(signed[region]<.18)
+            wall&=np.linalg.norm(delta,axis=2)<.055
+            for part,_ in components(wall,20,1):
+                blob=np.zeros_like(zone)
+                blob[region]=part
+                yield blob,(*cv2.boundingRect(blob.astype('B')),part.sum()),center
+
     def cup(self, signed, desk, up, right):
         # A compact object protruding above, and supported by, the worktop.
         zone=dilate(desk,83)&self.valid
-        elevated=zone&(signed>.035)&(signed<.215)
         r,g,b=cv2.split(self.rgb)
         blue=(cv2.subtract(b,r)>26)&(cv2.subtract(b,g)>14)&(r<115)
         evidence=self.groups['cup']|blue
+        prev=self.tracks.get('cup')
         candidates=[]
-        for blob,(x,y,w,h,area) in components(cv2.morphologyEx(
-                elevated.astype('B'),cv2.MORPH_OPEN,np.ones((3,3),'B')),20,28):
+        for blob,(x,y,w,h,area),rim in self.cup_blobs(zone,signed,up):
             if w>52 or h>70 or w<4 or h<5 or h<.66*w:
                 continue
             points=self.xyz[blob]
             heights=signed[blob]
             high=np.percentile(heights,94)
-            if not .077<high<.197 or heights.min()>.078:
+            if high<=.077 or heights.min()>.078:
                 continue
             base=points-heights[:,None]*up
             med=robust_center(base)
             err=np.linalg.norm(base-med,axis=1)
             rad=np.percentile(err,86)
             if not .012<rad<.068 or high<rad*1.85:
-                continue
-            if np.count_nonzero(evidence&blob)<max(7,area*.105):
                 continue
             # A partial depth return at the bottom of a tall bottle can
             # resemble a short cup. Look above it for a continuing silhouette.
@@ -347,36 +400,61 @@ class ObjectTracker:
             if (heights>high*.51).mean()<.41:
                 continue
             # Reject flat patches or truncated tops of larger items.
-            if (zone&(signed>=.215)&dilate(blob,7)).sum()>area*.12:
+            if (zone&(signed>=.18)&dilate(blob,7)).sum()>area*.12:
                 continue
             front=unit(self.eye-med-up*((self.eye-med)@up))
-            center=med-front*.016
+            shape=rad>=.026 and cup_footprint(base-med,heights,high,front,up)
+            labeled=np.count_nonzero(evidence&blob)>=max(7,area*.105)
+            if not shape and (rim is not None or not labeled):
+                continue
+            center=med-front*.016 if rim is None else rim
             # Refine the contact with the centre of the measured label.
             label=blue&dilate(blob,9)&zone&(signed>.027)&(signed<.18)
-            if label.sum()>12 and label.sum()<area*1.6:
+            if rim is None and labeled and 12<label.sum()<area*1.6:
                 mark=robust_center(self.xyz[label])
                 mark-=up*((mark-med)@up)
                 center=mark-front*.026
-            elif np.count_nonzero(self.groups['cup']&blob)<area*.34:
+            elif not shape and np.count_nonzero(self.groups['cup']&blob)<area*.34:
                 continue
             projected=(center-self.eye)@self.rot
             if projected[2]<=0:
                 continue
             fx,fy,cx,cy=self.intr[:4]
             i,j=np.rint((projected[:2]/projected[2]*[fx,fy]+[cx,cy])/2).astype(int)
-            local=desk[max(0,j-12):j+13,max(0,i-12):i+13]
+            if not (0<=i<desk.shape[1] and 0<=j<desk.shape[0]):
+                continue
+            region=np.s_[max(0,j-12):j+13,max(0,i-12):i+13]
+            local=desk[region]
+            if not labeled:
+                local=local&(np.linalg.norm(self.xyz[region]-center,axis=2)<.11)
             if local.sum()<18:
                 continue
             # Keep the foot on the observed local desk patch. Slightly
             # different levels occur on adjacent desks fitted as one plane.
-            dz=signed[max(0,j-12):j+13,max(0,i-12):i+13][local]
+            dz=signed[region][local]
             center+=up*np.median(dz)
-            score=area+2*np.count_nonzero(blue&blob)
+            # Allow a brief gap before switching a confirmed cup to a
+            # different prop. No prediction is published during the gap.
+            nearby=prev is not None and np.linalg.norm(center-prev['center'])<CUP_MATCH
+            if prev and prev['hits']>=3 and self.tick-prev['seen']<=4 and not nearby:
+                continue
+            score=(nearby,shape,rim is not None,labeled,area)
             candidates.append((score,center,blob,float(high),float(rad)))
         if candidates:
             _,base,blob,h,r=max(candidates,key=lambda c:c[0])
             width=np.clip(2*r+.012,.069,.098)
-            self.track('cup',base,right,up,[width,h+.008,width],dilate(blob,3),.79)
+            # Bound the erase mask by the measured footprint. Include the
+            # lower side below the segmentation cut, excluding the tabletop.
+            lower=dilate(blob,21)&zone&(signed>.018)&(signed<=.045)
+            y,x=np.nonzero(blob|lower)
+            delta=self.xyz[y,x]-base
+            lateral=delta-(delta@up)[:,None]*up
+            keep=np.linalg.norm(lateral,axis=1)<width*.65
+            body=np.zeros_like(blob,dtype='B')
+            body[y[keep],x[keep]]=1
+            body=cv2.morphologyEx(body,cv2.MORPH_OPEN,np.ones((3,3),'B'))
+            for part,_ in components(body,12,1):
+                self.track('cup',base,right,up,[width,h+.008,width],dilate(part,3),.79)
 
     def chair_model(self, obj, comp, offset, tone):
         """Fit the mesh laterally, without moving the tracked seat or its fabric."""
