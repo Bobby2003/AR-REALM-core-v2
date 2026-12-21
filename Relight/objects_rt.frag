@@ -7,7 +7,7 @@ uniform ivec4 styles;
 uniform vec2 res;
 uniform vec4 K,cupBox;
 uniform mat3 R,axes;
-uniform vec3 base,eye,dims,paint,lightPoint;
+uniform vec3 base,eye,dims,paint,lightPoint,level;
 uniform float power,armHeight;
 in vec3 world,wn,local;
 in float depthZ;
@@ -49,10 +49,13 @@ bool nearCup(vec2 uv){
   }
   return false;
 }
-// Height of the measured point above the desk plane (desk anchor space).
+// Height above the measured tabletop (desk anchor space). The anchor plane
+// is fitted near its centre, so the per-packet tilt and offset in level
+// keep the far end of the tabletop inside the height band.
+float above(vec3 p){return p.y-dot(level,vec3(p.x,p.z,1.));}
 float riseAt(vec2 q,mat3 M,vec3 origin,out float zq){
   zq=dot(textureLod(dataMap,q,0.).rg,vec2(.255,65.28));
-  return origin.y+zq*(M*vec3((q*res-.5-K.zw)/K.xy,1.)).y;
+  return above(origin+zq*(M*vec3((q*res-.5-K.zw)/K.xy,1.)));
 }
 // Whether the desk layer paints this pixel as tabletop: labelled desk at the
 // plane, or unlabelled with a flat neighbourhood at the plane.
@@ -126,7 +129,7 @@ void main(){
   // Measured height above the desk plane: the labels miss bare tabletop next
   // to clutter, and anything a centimetre or two tall should stay opaque.
   // Structured-light depth error grows with the square of range.
-  float rise=origin.y+z*dir.y,band=.01+.0045*z*z;
+  float rise=above(origin+z*dir),band=.01+.0045*z*z;
   // Only unlabelled pixels: a chair or cup crossing the desk height would
   // otherwise pass along the line where it meets the plane.
   bool onDesk=layer==0&&id==0&&z>.2&&abs(rise)<band&&
@@ -139,20 +142,11 @@ void main(){
   float mean=rise;
   for(int i=0;i<4&&onDesk;i++){
     vec2 o=reach*(i==0?vec2(-1,0):i==1?vec2(1,0):i==2?vec2(0,-1):vec2(0,1));
-    vec2 q=uv+o/res;
-    float zq=dot(textureLod(dataMap,q,0.).rg,vec2(.255,65.28));
-    vec3 dq=M*vec3((q*res-.5-K.zw)/K.xy,1.);
-    float rq=origin.y+zq*dq.y;
+    float zq,rq=riseAt(uv+o/res,M,origin,zq);
     onDesk=zq>.2&&abs(rq)<band;
     mean+=rq;
   }
   onDesk=onDesk&&abs(mean*.2)<.35*band;
-  if(layer==0&&id==0&&styles.x!=0&&!onDesk){
-    if(z<=.2){result=vec4(0,1,0,.7);return;}
-    if(abs(rise)>=band){result=vec4(1,0,0,.7)*(abs(rise)<4.*band?1.:.4);return;}
-    if(!all(lessThan(abs((origin+z*dir).xz),dims.xz*.5+(z<2.2?.8:.02)))){result=vec4(1,1,0,.7);return;}
-    result=vec4(0,0,1,.7);return;
-  }
   if(layer==3){
     // Paint out the replaced object from the nearest surroundings so a
     // blurred or slightly offset original does not show past the new cup.

@@ -95,11 +95,53 @@ export async function createObjects(gl,shader,draw){
   gl.bindVertexArray(null);
   gl.activeTexture(gl.TEXTURE8);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
   for(const t of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,t,gl.NEAREST);
+  let depth=null,level=null;
   const upload=(w,h,data)=>{
     gl.activeTexture(gl.TEXTURE8);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,w>>1,h>>1,0,gl.RED,gl.UNSIGNED_BYTE,data);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
+    // The labels arrive as the tail of the packet; its depth block follows the header.
+    depth=new Uint8Array(data.buffer,4+new DataView(data.buffer).getUint32(0,true),w*h*4);level=null;
   };
+  // The desk anchor plane is fitted near its centre and is often a degree or
+  // two off, which puts the far tabletop outside the height band. Refit the
+  // height as a*x+b*z+c in anchor space to depth samples near the plane.
+  const xs=new Float32Array(19200),ys=new Float32Array(19200),zs=new Float32Array(19200);
+  function refit(f,a){
+    const [fx,fy,cx,cy,w,h]=f.intr,T=f.T,axes=[a.right,a.up,cross(a.right,a.up)];
+    // Camera point to anchor space: A*c+o, with A=axes^T*R and o=axes^T*(eye-center).
+    const A=axes.map(e=>[0,1,2].map(j=>e[0]*T[0][j]+e[1]*T[1][j]+e[2]*T[2][j]));
+    const o=axes.map(e=>[0,1,2].reduce((s,r)=>s+e[r]*(T[r][3]-a.center[r]),0));
+    const ex=a.size[0]*.5+.8,ez=a.size[2]*.5+.8;
+    let m=0;
+    for(let v=2;v<h&&m<xs.length;v+=4){
+      const ry=(v-cy)/fy;
+      for(let u=2;u<w&&m<xs.length;u+=4){
+        const i=4*(v*w+u),z=(depth[i]+256*depth[i+1])/1000;
+        if(z<.4||z>3)continue;
+        const rx=(u-cx)/fx;
+        const y=z*(A[1][0]*rx+A[1][1]*ry+A[1][2])+o[1];
+        if(Math.abs(y)>=.05)continue;
+        const x=z*(A[0][0]*rx+A[0][1]*ry+A[0][2])+o[0],s=z*(A[2][0]*rx+A[2][1]*ry+A[2][2])+o[2];
+        if(Math.abs(x)<ex&&Math.abs(s)<ez){xs[m]=x;ys[m]=y;zs[m]=s;m++}
+      }
+    }
+    let k=[0,0,0];
+    for(const limit of [.05,.025,.015,.01]){
+      let n=0,sxx=0,sxz=0,sx=0,szz=0,sz=0,bx=0,bz=0,b1=0;
+      for(let i=0;i<m;i++){
+        const x=xs[i],y=ys[i],s=zs[i];
+        if(Math.abs(y-k[0]*x-k[1]*s-k[2])>=limit)continue;
+        n++;sxx+=x*x;sxz+=x*s;sx+=x;szz+=s*s;sz+=s;bx+=x*y;bz+=s*y;b1+=y;
+      }
+      if(n<2000)return [0,0,0];
+      const S=[sxx,sxz,sx,sxz,szz,sz,sx,sz,n],B=[bx,bz,b1];
+      const det=q=>q[0]*(q[4]*q[8]-q[5]*q[7])-q[1]*(q[3]*q[8]-q[5]*q[6])+q[2]*(q[3]*q[7]-q[4]*q[6]);
+      const d=det(S);
+      k=[0,1,2].map(j=>det(S.map((e,i)=>i%3===j?B[i/3|0]:e))/d);
+    }
+    return Math.abs(k[0])<.07&&Math.abs(k[1])<.07&&Math.abs(k[2])<.03?k:[0,0,0];
+  }
   const style=k=>Number(controls[k].value);
   function part(name,pos,extent,color,finish=0,yaw=0,tilt=0){
     gl.uniform3fv(loc('shift'),pos);gl.uniform3fv(loc('extent'),extent);
@@ -206,6 +248,8 @@ export async function createObjects(gl,shader,draw){
     const cupBox=active.cup?.box;
     gl.uniform4f(loc('cupBox'),...(cupBox?[cupBox[0]-32,cupBox[1]-32,cupBox[2]+32,cupBox[3]+32]:[0,0,-1,-1]));
     gl.uniform1f(loc('armHeight'),active.chair?.armHeight||0);
+    if(active.desk&&depth&&level?.seq!==f.seq)level={seq:f.seq,k:refit(f,active.desk)};
+    gl.uniform3fv(loc('level'),active.desk&&level?level.k:[0,0,0]);
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     function anchor(a){
       gl.uniform3fv(loc('base'),a.center);gl.uniform3fv(loc('dims'),a.size);
