@@ -8,7 +8,7 @@ uniform vec2 res;
 uniform vec4 K;
 uniform mat3 R,axes;
 uniform vec3 base,eye,dims,paint,lightPoint;
-uniform float power;
+uniform float power,armHeight;
 in vec3 world,wn,local;
 in float depthZ;
 out vec4 result;
@@ -196,8 +196,17 @@ void main(){
     float spec=.068*power*pow(max(dot(axes[1],normalize(L+V)),0.),19.);
     result=vec4((tex*lighting*detail+spec)*exp(-.067*contact)+noise*.02,alpha*.96);
   }else if(layer==1){
-    if(styles.y==0||z<.18)discard;
+    if(styles.y==0)discard;
+    // Only a new, fully observed seat can opt into projecting a labelled
+    // armrest gap. Never change the depth used by the rest of the scene.
+    bool pad=z<.18;
+    if(pad){
+      if(armHeight<=0.||dir.y>=-.2)discard;
+      z=(armHeight-origin.y)/dir.y;
+      if(z<.25||z>4.)discard;
+    }
     vec3 p=origin+dir*z;
+    if(pad&&(abs(p.x)<.13||abs(p.z)>.25))discard;
     // Labels bleed onto the wall or floor seen past the chair outline.
     if(abs(p.x)>dims.x*.5+.12||p.y>dims.y||abs(p.z)>dims.z+.2)discard;
     vec2 st=p.xy+vec2(0.,p.z);
