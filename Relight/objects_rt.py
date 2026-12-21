@@ -1105,14 +1105,19 @@ class ObjectTracker:
                             # A thin ring around a dim window can pick a slightly
                             # different plane tilt per frame, tilting the
                             # projected rectangle. Keep the first well-measured
-                            # orientation and re-anchor only its offset to the
-                            # current measured ring.
-                            right=np.asarray(prev['right'])
-                            up=np.asarray(prev['up'])
-                            normal=unit(np.cross(right,up))
-                            pts=self.xyz[::2,::2][ring[::2,::2]&self.valid[::2,::2]]
-                            if len(pts)>=20:
-                                point=normal*float(np.median(pts@normal))
+                            # orientation only while it still agrees with the
+                            # current world up; moving the camera can relocalize
+                            # gravity and must not leave a stale tilted basis.
+                            keep_right=np.asarray(prev['right'])
+                            keep_up=np.asarray(prev['up'])
+                            if (abs(float(keep_right@self.up))<.2
+                                    and float(keep_up@self.up)>.8):
+                                right=keep_right
+                                up=keep_up
+                                normal=unit(np.cross(right,up))
+                                pts=self.xyz[::2,::2][ring[::2,::2]&self.valid[::2,::2]]
+                                if len(pts)>=20:
+                                    point=normal*float(np.median(pts@normal))
                         rays=sampled_pixels(self.dirs,opening,5)
                         den=rays@normal
                         if percentile_1d(den,90)<=-.28:
