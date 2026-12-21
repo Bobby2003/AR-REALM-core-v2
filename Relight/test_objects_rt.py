@@ -275,6 +275,72 @@ class ObjectTests(unittest.TestCase):
         self.assertGreater(np.count_nonzero((mask==4)&hit),.5*hit.sum())
         self.assertFalse(np.any((mask==4)[:,:165]&strip[:,:165]))
 
+    def test_rim_survives_a_split_in_the_measured_desk_labels(self):
+        hit,_=self.cluttered_cup()
+        self.frame(0)
+        self.frame(1)
+        # The desk label now splits at a keyboard-sized strip. A smaller
+        # patch under the rim still has valid, coplanar desk returns.
+        self.ids[:,158:172]=0
+        info,mask=self.frame(2)
+        self.assertNotIn('cup',info['anchors'])
+        self.assertFalse((mask==4).any())
+        info,mask=self.frame(3)
+        cup=info['anchors']['cup']
+        self.assertEqual((cup['first'],cup['hits']),(1,3))
+        np.testing.assert_allclose(cup['center'],[.11,.5,1.08],atol=.02)
+        self.assertGreater(np.count_nonzero((mask==4)&hit),.5*hit.sum())
+        self.assertFalse(np.any((mask==4)&(self.depth[::2,::2]==0)))
+        self.assertFalse((mask[:,172:]==1).any())
+
+    def test_split_desk_rim_needs_recent_match_current_depth_and_support(self):
+        hit,_=self.cluttered_cup()
+        for i in range(4):
+            info,_=self.frame(i)
+        self.assertIn('cup',info['anchors'])
+        labels=self.ids.copy()
+        self.ids[:,158:]=0
+        info,mask=self.frame(4)
+        self.assertNotIn('cup',info['anchors'])
+        self.assertFalse((mask==4).any())
+        self.ids[:,172:]=labels[:,172:]
+        depth=self.depth.copy()
+        self.depth[::2,::2][hit]=0
+        for i in range(5,8):
+            info,mask=self.frame(i)
+            self.assertNotIn('cup',info['anchors'])
+            self.assertFalse((mask==4).any())
+        self.depth=depth
+        # The short retry window has elapsed. An isolated desk patch
+        # alone may neither resume a stale rim nor seed a new cup.
+        for i in range(8,13):
+            info,mask=self.frame(i,reset=i==9)
+            self.assertNotIn('cup',info['anchors'])
+            self.assertFalse((mask==4).any())
+
+    def test_split_desk_rejects_a_different_or_closed_rim(self):
+        for change in ('shift','taller','closed','no_prior_rim'):
+            with self.subTest(change=change):
+                self.setUp()
+                if change=='no_prior_rim':
+                    self.cylinder(level=.5,height=.11,radius=.047)
+                else:
+                    self.cluttered_cup()
+                for i in range(4):
+                    info,_=self.frame(i)
+                self.assertIn('cup',info['anchors'])
+                if change=='shift':
+                    self.eye[0,3]=.045  # Inside ordinary cup association range.
+                elif change=='closed':
+                    self.cylinder(level=.5,height=.11,radius=.047)
+                else:
+                    self.cluttered_cup(height=.15 if change=='taller' else .11)
+                self.ids[:,158:172]=0
+                info,mask=self.frame(4)
+                self.assertIn('desk',info['anchors'])
+                self.assertNotIn('cup',info['anchors'])
+                self.assertFalse((mask==4).any())
+
     def test_lower_section_recovers_a_sloping_rim(self):
         # The low side of this rim falls below the 7 cm section.
         hit,_=self.cluttered_cup(height=.085,slope=.5)
