@@ -1,4 +1,5 @@
 """Causal structural tracking and synchronized browser packets. No scene assets."""
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
 import sys, json, time, threading, struct, traceback, os
 import numpy as np
@@ -639,6 +640,10 @@ class Structure:
                   coverage=round(float(np.mean(clean>0)),5),filled=int(((z>0)&~valid).sum()))
         extra=b''
         if object_data is not None:
+            # Geometry and tracking read the same immutable capture. Join
+            # before serializing so overlays never lag behind the RGB-D data.
+            if isinstance(object_data, Future):
+                object_data=object_data.result()
             head['objects'],mask=object_data
             extra=mask.tobytes()
             head['objectBytes']=len(extra)
@@ -698,7 +703,9 @@ class Stream(threading.Thread):
 
     def run(self):
         epoch=-1
-        with (self.out/'stream.jsonl').open('w') as log:
+        # The executor starts its one worker only when objects are enabled.
+        with ThreadPoolExecutor(max_workers=1,thread_name_prefix='objects') as tracker, \
+                (self.out/'stream.jsonl').open('w') as log:
             while True:
                 with self.cv:
                     self.cv.wait_for(lambda:self.ready or self.finished)
@@ -709,7 +716,7 @@ class Stream(threading.Thread):
                     if self.objects:
                         labels,ids=labels
                         rgb,depth,T,seq,stamp,replay,good,generation=item
-                        extra=self.objects.update(rgb,depth,T,ids,seq,good,generation!=epoch)
+                        extra=tracker.submit(self.objects.update,rgb,depth,T,ids,seq,good,generation!=epoch)
                     packet,head=self.scene.packet(*item[:-1],item[-1]!=epoch,labels,extra)
                     epoch=item[-1]
                     self.write(self.out/'current.rgbd',packet)
@@ -723,6 +730,10 @@ class Stream(threading.Thread):
                         row.update(objects=head['objects'],intr=head['intr'],T=head['T'])
                     print(json.dumps(row),file=log,flush=True)
                 except Exception:
+                    # A geometry failure can precede the normal join. Drain
+                    # this update before resetting and accepting a new frame.
+                    if extra is not None:
+                        wait([extra])
                     traceback.print_exc()
                     epoch=-1
                     time.sleep(.1)

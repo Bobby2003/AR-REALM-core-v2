@@ -558,6 +558,119 @@ class ObjectTests(unittest.TestCase):
         self.assertTrue(np.all(m[170:190,120:137]==1))
         self.assertFalse(m[170:190,140:151].any())
 
+    def test_sampled_pixels_preserve_raster_order(self):
+        from objects_rt import sampled_pixels
+        rng=np.random.default_rng(23)
+        image=rng.normal(size=(30,44,3)).astype('f')[:,::2]
+        for mask in (np.zeros(image.shape[:2],bool),image[:,:,1]>0):
+            for stride in (1,4,8,12):
+                np.testing.assert_array_equal(sampled_pixels(image,mask,stride),
+                                              image[mask][::stride])
+
+    def test_scalar_geometry_percentiles_match_numpy(self):
+        from objects_rt import percentile_1d
+        rng=np.random.default_rng(37)
+        for dtype in ('f','d'):
+            for n in (1,2,8,51,101,443):
+                values=rng.standard_normal(n).astype(dtype)
+                old=values.copy()
+                for p in (3,86,90,94):
+                    np.testing.assert_allclose(percentile_1d(values,p),np.percentile(values,p),
+                                               rtol=1e-6,atol=1e-7)
+                np.testing.assert_array_equal(values,old)
+
+    def test_stream_overlaps_geometry_and_tracking_without_mixing_frames(self):
+        from stream_room import Stream
+        from test_stream_room import RoomStreamTests
+        scene=RoomStreamTests._scene()
+        labels=np.zeros_like(self.depth,dtype='B')
+        scene.predict=lambda rgb,full:(labels,np.full_like(self.ids,rgb[0,0,0]))
+        started=threading.Event()
+        geometry=threading.Event()
+        release=threading.Event()
+        published=threading.Event()
+        outputs=[]
+        def update(rgb,depth,pose,ids,seq,good,reset):
+            if seq==1:
+                started.set()
+                if not release.wait(5):
+                    raise TimeoutError('tracker never released')
+            return dict(seq=seq,reset=reset),ids
+        original=scene.packet
+        def build(*args):
+            geometry.set()
+            return original(*args)
+        scene.packet=build
+        def write(path,packet):
+            end=4+int.from_bytes(packet[:4],'little')
+            header=json.loads(packet[4:end])
+            outputs.append((header['seq'],header['objects'],packet[-header['objectBytes']:]))
+            if len(outputs)==2:
+                published.set()
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,LS_OBJECTS='1',LS_EVIDENCE=''), \
+                patch('stream_room.Structure',return_value=scene), patch.object(ObjectTracker,'update',staticmethod(update)):
+            stream=Stream(Path(tmp),scene.intr,write)
+            try:
+                self.rgb.fill(1)
+                stream.push(self.rgb,self.depth,self.eye,1,0,True,True,False)
+                self.assertTrue(started.wait(3))
+                self.assertTrue(geometry.wait(3))
+                # The one-slot mailbox drops frame 2 while frame 1 is busy.
+                # Its reset must still reach the next processed frame.
+                for i in (2,3):
+                    self.rgb.fill(i)
+                    stream.push(self.rgb,self.depth,self.eye,i,i,True,True,i==2)
+                    with stream.cv:
+                        self.assertTrue(stream.cv.wait_for(
+                            lambda:stream.ready is not None and stream.ready[0][3]==i,3))
+                self.assertFalse(outputs)
+                release.set()
+                self.assertTrue(published.wait(4))
+            finally:
+                release.set()
+                stream.close()
+        self.assertFalse(stream.is_alive())
+        self.assertEqual(outputs,[(i,dict(seq=i,reset=True),bytes([i])*self.ids.size) for i in (1,3)])
+
+    def test_stream_resets_after_tracker_or_geometry_failure(self):
+        from stream_room import Stream
+        from test_stream_room import RoomStreamTests
+        scene=RoomStreamTests._scene()
+        scene.predict=lambda rgb,full:(np.zeros_like(self.depth,dtype='B'),self.ids)
+        failed=threading.Event()
+        published=threading.Event()
+        resets=[]
+        sequences=[]
+        original=scene.packet
+        def build(*args):
+            if args[3]==4:
+                raise ValueError('geometry failed before joining the tracker')
+            return original(*args)
+        scene.packet=build
+        def update(rgb,depth,pose,ids,seq,good,reset):
+            resets.append(reset)
+            if seq==2:
+                raise ValueError('bad track')
+            return dict(anchors={}),ids
+        def write(path,packet):
+            end=4+int.from_bytes(packet[:4],'little')
+            sequences.append(json.loads(packet[4:end])['seq'])
+            published.set()
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,LS_OBJECTS='1',LS_EVIDENCE=''), \
+                patch('stream_room.Structure',return_value=scene), patch.object(ObjectTracker,'update',staticmethod(update)), \
+                patch('stream_room.traceback.print_exc',side_effect=failed.set):
+            stream=Stream(Path(tmp),scene.intr,write)
+            try:
+                for i in range(1,6):
+                    published.clear()
+                    failed.clear()
+                    stream.push(self.rgb,self.depth,self.eye,i,0,True,True,False)
+                    self.assertTrue((failed if i in (2,4) else published).wait(4))
+            finally:
+                stream.close()
+        self.assertEqual(sequences,[1,3,5])
+        self.assertEqual(resets,[True,False,True,False,True])
+
     def test_stream_packet_uses_current_frame(self):
         from stream_room import Stream
         from test_stream_room import RoomStreamTests
