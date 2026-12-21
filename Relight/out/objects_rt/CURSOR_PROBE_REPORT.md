@@ -66,6 +66,30 @@
 - **整椅模型**：坐垫/靠背原为椭球（厚约 15 cm，像气球），改为圆角盒（超二次曲面，法线用对偶指数），坐垫厚 10 cm、靠背厚 9 cm，下加底壳和靠背连接件。对照 `chair25-model-{before,after}.jpg`、`chair21-model2-after.jpg`（赤陶）。
 - **已目视、未改**：软包 `chair25-fabric.jpg`、百叶 `1203-blind.jpg`、亚麻 `1203-linen.jpg`、杯子（三维杯身+把手）。整桌模型的抽柜位于模型左端，可能与真实桌腿交叠（`chair25-model-after.jpg` 右侧），仍是程序化叠加、未擦除原物。
 
+## v1.5 渲染审计（在 `42032fb` 之上，未提交：`objects_rt.frag`、`objects_rt.js`）
+
+按 Codex `audit_object_styles.js` 口径（RGB 差 > 30 计为变化）重跑七类×两款。20 帧（520 540 544 548 652 659 665 666 670 681 696 1190 1193 1196 1199 1200 1204 1208 1210 1227）来自 `cursor_full/` 全回放包，`audit_run.cjs` 用 CDP 拦截 `scan/sample*` 喂 `?audit=1` 页面，不写共享 `scan/`。v14 = `42032fb`，v26 = 本轮。全部帧关闭后均 `restored`；`test_objects_rt_probe test_objects_rt test_stream_room test_scan_or_replay test_verify_objects_rt` 51 OK。对照图与两份 `audit.json` 在 `cursor_audit_v15/`（左 v14，右 v26）。
+
+| 帧/开关 | v14 变化像素 | v26 | 说明 |
+|---|---|---|---|
+| 1227 桌面 | 64183 | 74217 | 近处 L 形桌延伸段补齐，杂物（书、电话、手柄、鼠标）保持原图 |
+| 1208 桌面 | 5570 | 11616 | 1.4 m 内台面补齐；更远桌只画标注像素 |
+| 652 桌面 | 56293 | 55420 | 与 v14 基本一致，键鼠仍不透明 |
+| 666 / 696 杯 | 1991 / 1974 | 4085 / 3884 | 增量为擦除杯底旧物（蓝色罐）后的周边填充 |
+| 1196 帘 | 48576 | 52923 | 帘向窗框下沿延伸 2.5 cm，窗台亮线消失 |
+| 1227 整桌（只开整桌−只开桌面） | 4794 | 4794 | 整桌结构像素不变；Codex 记录中此处为 0，本机复测不为 0 |
+
+改动：
+
+- **桌面贴纸穿色/桌沿缺块**：深度噪声按距离平方增长，台面容差改为 1 cm + 0.45 cm·z²；中心像素与四邻（3 px）都需在容差内，且五点平均高度 < 0.35×容差（平均后噪声约 2 mm，可排除高 ≤1 cm 的键盘前沿）。1.4 m 内允许在锚点台面外 0.8 m 内补 L 形延伸，更远只扩 2 cm。见 `1227-top1.jpg`、`1208-top1.jpg`、`652-top1.jpg`。
+- **键鼠透色**：高出台面超过容差的标注像素保留原图，652/1227 键盘、鼠标、手柄均不透明。1208（约 1.7 m）键盘右缘仍有零星木纹点。
+- **杯底旧物**：新增 `erase` 层（选杯款时开启），在杯掩码外扩 5/9/14 px 的环内，用八方向第一个非杯像素的稳健均值填充，再画三维杯身。666/696 原蓝色罐消失（`666-mug1.jpg`、`696-mug2.jpg`）；665 杯底仍残留小尖角，填充略斑驳。
+- **百叶/亚麻**：两款都向窗框下沿内侧延伸 2.5 cm，消除窗台亮线；亚麻改为六道横向鼓起+折痕+粗纱结（`1196-blind{1,2}.jpg`）。
+- **软包外溢**：软包像素超出座椅锚点盒（x ±12 cm、z +20 cm、高于椅高）即丢弃，544/548 外溢减少约 30 px，作用小。
+- **整椅错位（未解决，跟踪侧）**：544/548 真椅被画面右缘截断，锚点中心落在可见部分，模型左移。试过按靠背剪影在渲染端配准（未覆盖率 544 1.8→1.4%、548 3.7→5.2%），时好时坏且残留在掩码外，已撤回。需 `objects_rt.py` 在截断时冻结尺寸/外推中心，留给 Codex。
+
+仍未解决：整椅截断错位；665 杯底小残留与填充斑驳；>1.4 m 远桌补洞；整桌抽柜与真实桌腿交叠（程序化叠加未擦原物）；帧率未测（避免与其他重跑并行）。
+
 ## 复现
 
 ```
@@ -75,5 +99,7 @@ python objects_rt_probe.py --start 400 --out out/objects_rt/cursor_probe_start40
 python objects_rt_probe.py --seed 3 --out out/objects_rt/cursor_probe_rigid
 python ../temp/cursor_debug/probe_stability.py          # 四片段鲁棒性
 python ../temp/cursor_debug/stability_table.py          # 与 validation9 对照
-python -W error -m unittest test_objects_rt_probe test_objects_rt test_stream_room test_scan_or_replay test_verify_objects_rt   # 45 OK
+python -W error -m unittest test_objects_rt_probe test_objects_rt test_stream_room test_scan_or_replay test_verify_objects_rt   # 51 OK
+node ../temp/cursor_debug/audit_run.cjs v26 520 540 544 548 652 659 665 666 670 681 696 1190 1193 1196 1199 1200 1204 1208 1210 1227
+python ../temp/cursor_debug/montage.py v14 v26 out/objects_rt/cursor_audit_v15
 ```
