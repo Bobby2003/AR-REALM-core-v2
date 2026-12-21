@@ -5,6 +5,7 @@ import cv2
 import numpy as np
 
 PLANE_TOL = .027
+MAX_TRACK_AGE = 9
 KINDS = ('desk', 'chair', 'window', 'cup')
 CLASSES = {'desk': [33, 15], 'chair': [19, 30, 75, 31],
            'window': [8, 63, 18], 'cup': [98, 147, 135]}
@@ -86,7 +87,11 @@ class ObjectTracker:
 
     def clear(self):
         self.generation += 1
-        self.rng = np.random.default_rng(37)
+        # A rejected fit in one family must not consume another family's samples.
+        names = ('floor', 'ceiling', 'desk', 'edge', 'chair', 'window')
+        seeds = np.random.SeedSequence(37).spawn(len(names))
+        self.samplers = {name: np.random.default_rng(seed)
+                         for name, seed in zip(names, seeds, strict=True)}
         self.up = self.floor = self.prev = self.seq = None
         self.last_depth = self.last_gray = self.table = None
         self.normals = []
@@ -113,19 +118,20 @@ class ObjectTracker:
         self.gravity_samples += 1
         return True
 
-    def surface(self, mask, horizontal, tol=PLANE_TOL, *, floor=False):
+    def surface(self, mask, kind, tol=PLANE_TOL):
         # Throttle SVD/RANSAC input independently of camera resolution.
         sub = mask[::2,::2] & self.valid[::2,::2]
         points = self.xyz[::2,::2][sub]
-        cold = floor and not self.gravity_samples and len(points) >= .2 * sub.size
-        return fit(points, self.up, horizontal, self.rng, tol, cold_floor=cold)
+        horizontal = kind in ('floor', 'ceiling', 'desk')
+        cold = kind == 'floor' and not self.gravity_samples and len(points) >= .2 * sub.size
+        return fit(points, self.up, horizontal, self.samplers[kind], tol, cold_floor=cold)
 
     def track(self, kind, center, right, up, dims, mask, confidence):
         if not np.isfinite(center).all() or min(dims) <= 0 or mask.sum()<8:
             return
         prev = self.tracks.get(kind)
         dist = dict(desk=.58, window=.75, chair=.38, cup=.055)[kind]
-        matched = (prev and self.tick-prev['seen'] <= 9
+        matched = (prev and self.tick-prev['seen'] <= MAX_TRACK_AGE
                    and np.linalg.norm(center-prev['center']) < dist
                    and abs(up@prev['up']) > .90)
         dims = np.asarray(dims,dtype='f')
@@ -157,13 +163,18 @@ class ObjectTracker:
         self.tracks[kind]=entry
         if hits < (3 if kind=='cup' else 2):
             return
+        self.publish(kind,entry,mask,confidence)
+        return entry
+
+    def publish(self,kind,entry,mask,confidence):
+        # Visibility is per-frame. Only a full fit advances the track.
+        hits=entry['hits']
         y,x = np.nonzero(mask)
         box = [2*int(x.min()),2*int(y.min()),2*int(x.max()+1),2*int(y.max()+1)]
         self.active[kind] = {k:entry[k].round(6).tolist() for k in ('center','right','up','size')}
         self.active[kind].update(first=entry['first'],hits=hits,box=box,
                                  confidence=round(float(min(.99,confidence*min(1.,.6+.1*hits))),3))
         self.mask[mask] = KINDS.index(kind)+1
-        return entry
 
     def desk(self):
         # Support counts were tuned on 320-column semantic grids. Scale
@@ -172,7 +183,7 @@ class ObjectTracker:
         area = min(1., (candidate.shape[1]/320)**2)
         if candidate.sum()<650*area:
             return
-        plane = self.surface(candidate,True,.023)
+        plane = self.surface(candidate,'desk',.023)
         if plane is None:
             return
         up, point = plane
@@ -263,7 +274,7 @@ class ObjectTracker:
             pts=pts[::len(pts)//600+1]
         found=None
         if len(pts)>35:
-            a,b=pts[self.rng.integers(len(pts),size=(2,65))]
+            a,b=pts[self.samplers['edge'].integers(len(pts),size=(2,65))]
             ns=np.cross(b-a,up)
             ns/=np.maximum(np.linalg.norm(ns,axis=1,keepdims=True),1e-6)
             ns[(ns*(self.eye-a)).sum(1)<0]*=-1
@@ -367,10 +378,85 @@ class ObjectTracker:
             width=np.clip(2*r+.012,.069,.098)
             self.track('cup',base,right,up,[width,h+.008,width],dilate(blob,3),.79)
 
+    def chair_model(self, obj, comp, offset, tone):
+        """Fit the mesh laterally, without moving the tracked seat or its fabric."""
+        if not (comp[:,0].any() or comp[:,-1].any()):
+            return {}
+        center,right,up = obj['center'],obj['right'],obj['up']
+        width,height,_ = obj['size']
+        front = np.cross(right,up)
+        # Project the visible middle of the back onto the model's tilted
+        # front face (objects_rt.js). The sensor often loses depth near a
+        # side edge before the colour contour leaves the image.
+        rise = np.clip(height-obj['seatHeight'],.37,.66)
+        normal = front*np.cos(.12)+up*np.sin(.12)
+        face = center+up*(.5*rise+.03)-front*.225+normal*.045
+        same = abs(self.gray.astype('f')-tone) < max(36,tone*.45)
+        v,u = np.nonzero(comp & same & ((abs(offset)<.075) | ~self.valid))
+        rays = self.dirs[v,u]
+        den = rays@normal
+        ok = den < -.25
+        hits = self.eye+rays[ok]*(((face-self.eye)@normal)/den[ok])[:,None]-face
+        x = hits@right
+        mid = (abs(hits@up) < .32*rise) & (abs(x) < .85*width)
+        if mid.sum()<100:
+            return
+        lo,hi = np.percentile(x[mid],[3,97])
+        if hi-lo < .55*width:
+            return
+        # Never infer a smaller chair from a censored silhouette.
+        full = .96*min(.66,width+.045)
+        c0,c1 = np.percentile(u[ok][mid],[2,98])
+        left,right_edge = c0<3, c1>=comp.shape[1]-3
+        dx = (lo+hi)*.5
+        if left and right_edge:
+            return
+        if left != right_edge and hi-lo<full:
+            # Only one lateral boundary is visible. Keep the tracked width
+            # and limit any correction towards the unmeasured side.
+            shift = hi-full*.5 if left else lo+full*.5
+            dx = np.clip(shift,-.05*width,.05*width)
+        if abs(dx) > .28*width:
+            return
+        size = obj['size'].copy()
+        size[0] = min(.615,max(width,(hi-lo+.04)/.96-.045))
+        return {'center': (center+right*dx).tolist(), 'size': size.tolist()}
+
+    def visible_back(self, previous, normal, point, support, area):
+        """Current measured backrest pixels when the known seat is below the image."""
+        if (previous is None or previous['hits'] < 3 or 'back' not in previous
+                or self.tick-previous['seen'] > MAX_TRACK_AGE):
+            return
+        seat = previous['center']
+        cam = (seat-self.eye) @ self.rot
+        _,fy,_,cy,_,h = self.intr
+        if cam[2] <= .2 or fy*cam[1] < (h-cy)*cam[2]:
+            return
+        old_normal,old_point,tone = previous['back']
+        if normal @ old_normal < .96 or abs((old_point-point) @ normal) > .07:
+            return
+        # Intersect current semantic and measured plane support with the
+        # last observed back. Never extrapolate into a depth hole or occluder.
+        v,u = np.nonzero(support)
+        p = self.xyz[v,u]
+        x = (p-seat) @ previous['right']
+        y = (p-seat) @ previous['up']
+        width,height,_ = previous['size']
+        keep = ((abs(x) < .58*width) & (y > .06) & (y < height-previous['seatHeight']+.045)
+                & (abs((p-old_point) @ old_normal) < .065)
+                & (abs(self.gray[v,u].astype('f')-tone) < max(44,tone*.58)))
+        if keep.sum() < max(500,.25*area) or np.ptp(x[keep]) < .16 or np.ptp(y[keep]) < .12:
+            return
+        mask = np.zeros_like(support)
+        mask[v[keep],u[keep]] = True
+        return mask
+
     def chair(self):
         chair=self.groups['chair']
         if chair.sum()<850:
             return
+        previous=self.tracks.get('chair')
+        partial=None
         human=self.ids==12
         for comp,(x,y,w,h,area) in components(chair,830,3):
             if h<30 or w<27:
@@ -381,7 +467,7 @@ class ObjectTracker:
             if np.count_nonzero(overlap)>.06*area:
                 continue
             # Vertical back plane separates the seat from the wall and floor.
-            plane=self.surface(comp,False,.045)
+            plane=self.surface(comp,'chair',.045)
             if plane is None:
                 continue
             normal,point=plane
@@ -394,6 +480,8 @@ class ObjectTracker:
             support=comp&self.valid&(abs(offset)<.065)
             if support.sum()<area*.17:
                 continue
+            if partial is None and y+h==chair.shape[0]:
+                partial=self.visible_back(previous,normal,point,support,area)
             pts=self.xyz[support][::3]-point
             lo,hi=np.percentile(pts@np.stack((right,up),1),[2,98],axis=0)
             width,back=hi-lo
@@ -424,7 +512,9 @@ class ObjectTracker:
             pts=self.xyz-seat
             seat_patch=(abs(cv2.transform(pts,up[None]))<.105)&(offset>.075)&(offset<.64)
             seat_pixels=np.count_nonzero(seat_patch&comp&self.valid)
-            if seat_pixels<115 and (self.floor is None or (comp&(self.ids==75)).sum()<400):
+            # Floor height plus a swivel-chair label also fits monitor stands.
+            # A new or refreshed track needs a currently measured seat.
+            if seat_pixels<115:
                 continue
             inside=comp&self.valid&(abs(offset)<.075)
             tone=np.median(self.gray[inside][::6])
@@ -436,8 +526,16 @@ class ObjectTracker:
             obj=self.track('chair',seat,right,up,[max(.41,width),height,.46],cushion,.87)
             if obj is not None:
                 foot=(obj['center']-self.floor)@obj['up'] if self.floor is not None else .46
-                self.active['chair']['seatHeight']=float(np.clip(foot,.32,.61))
+                obj['seatHeight']=float(np.clip(foot,.32,.61))
+                self.active['chair']['seatHeight']=obj['seatHeight']
+                obj['back']=(normal,point,tone)
+                obj['model']=self.chair_model(obj,comp,offset,tone)
+                self.active['chair']['model']=obj['model']
             return
+        if partial is not None and previous is not None:
+            self.publish('chair',previous,partial,.6)
+            self.active['chair'].update(seatHeight=previous['seatHeight'],partial='back',
+                                        model=previous['model'])
 
     def window(self):
         win=self.groups['window']
@@ -461,7 +559,7 @@ class ObjectTracker:
             if np.mean(self.gray[opening]>191)<.21:
                 continue
             ring=dilate(opening,19)&~opening
-            plane=self.surface(ring,False,.045)
+            plane=self.surface(ring,'window',.045)
             if plane is None:
                 continue
             normal,point=plane
@@ -547,7 +645,7 @@ class ObjectTracker:
             self.xyz=self.eye+self.dirs*z.astype('f')[:,:,None]
             for label in (3,5):
                 if np.count_nonzero(ids==label)>700:
-                    plane=self.surface(ids==label,True,floor=label==3)
+                    plane=self.surface(ids==label,'floor' if label==3 else 'ceiling')
                     if plane is not None:
                         normal,p=plane
                         # A marginal first floor can veto every later desk.
@@ -560,7 +658,7 @@ class ObjectTracker:
             self.desk()
             self.chair()
             self.window()
-            self.tracks={k:v for k,v in self.tracks.items() if self.tick-v['seen']<=9}
+            self.tracks={k:v for k,v in self.tracks.items() if self.tick-v['seen']<=MAX_TRACK_AGE}
         info=dict(generation=self.generation,anchors=self.active,
                   up=self.up.tolist() if self.up is not None else None,
                   floor=self.floor.tolist() if self.floor is not None else None)
