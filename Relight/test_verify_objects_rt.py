@@ -1,0 +1,152 @@
+"""Independent verifier checks. No weights, scene download or CUDA needed."""
+
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+from verify_objects_rt import (
+    camera_centers,
+    centroid_control,
+    compare,
+    evaluate,
+    failures,
+    load_clip,
+    perturb,
+    resized_intrinsics,
+    schedules,
+    semantic_summary,
+    world_change,
+)
+
+
+def sample(n=9):
+    rgb = np.zeros((n, 32, 48, 3), "B")
+    rgb[:, :, :, 0] = np.arange(n)[:, None, None]
+    depth = np.full(rgb.shape[:3], 1200, "H")
+    poses = np.tile(np.eye(4), (n, 1, 1))
+    poses[:, 0, 3] = np.arange(n) * 0.04
+    k = np.array([42, 44, 23.5, 15.5])
+    return rgb, depth, poses, k, None
+
+
+class VerificationTests(unittest.TestCase):
+    def test_clip_formats_and_alignment(self):
+        rgb, depth, poses, k, _ = sample()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "scene.npz"
+            for name in ("depth", "depth_mm"):
+                np.savez(path, rgb=rgb, poses=poses, K=k, **{name: depth})
+                np.testing.assert_array_equal(load_clip(path)[1], depth)
+            np.savez(path, rgb=rgb, poses=poses, K=k, depth=depth[:-1])
+            with self.assertRaisesRegex(ValueError, "aligned"):
+                load_clip(path)
+
+    def test_cold_starts_and_held_out_views(self):
+        split = np.array(["heldout", "unused", "test", "train", "train", "test"])
+        plan = dict(schedules(6, split))
+        np.testing.assert_array_equal(plan["start_2"], [2, 3, 4, 5])
+        np.testing.assert_array_equal(plan["start_4"], [4, 5])
+        np.testing.assert_array_equal(plan["stride3"], [0, 3])
+        np.testing.assert_array_equal(plan["reverse"], [5, 4, 3, 2, 1, 0])
+        np.testing.assert_array_equal(plan["heldout"], [0, 2, 5])
+        self.assertNotIn("heldout", dict(schedules(2, None)))
+
+    def test_intrinsics_and_depth_units(self):
+        k = [517.3, 516.5, 318.6, 255.3]
+        fx, fy, cx, cy, w, h = resized_intrinsics(k, 640, 480)
+        self.assertEqual((w, h), (480, 360))
+        self.assertAlmostEqual((cx + 0.5) / fx, (k[2] + 0.5) / k[0])
+        self.assertAlmostEqual((cy + 0.5) / fy, (k[3] + 0.5) / k[1])
+        depth = np.full((100, 100), 1000, "H")
+        depth[0] = 0
+        noisy = perturb(depth, 7)
+        np.testing.assert_array_equal(noisy, perturb(depth, 7))
+        self.assertFalse(noisy[0].any())
+        self.assertGreater((noisy[1:] == 0).sum(), 100)
+        self.assertAlmostEqual(noisy[noisy > 0].std(), 5, delta=0.3)
+        self.assertTrue((depth[1:] == 1000).all())
+
+    def test_world_change_includes_rotation_and_translation(self):
+        transform = world_change()
+        point = np.array([0.4, 0.5, 1.8])
+        world = transform[:3, :3] @ point + transform[:3, 3]
+        np.testing.assert_allclose(camera_centers({"desk": world}, transform)["desk"], point)
+        with self.assertRaisesRegex(ValueError, "anchor"):
+            camera_centers({"desk": [0, 0, np.nan]}, transform)
+
+    def test_errors_cannot_hide_missing_or_spurious_anchors(self):
+        a = np.array([1.0, 2.0, 3.0])
+        baseline = {0: {"desk": a}, 1: {"desk": a}, 2: {}, 3: {"chair": a}}
+        trial = {1: {"desk": a + [0, 0, 0.014]}, 2: {"desk": a}, 3: {}}
+        rows = compare(baseline, trial)
+        self.assertEqual(rows["desk"]["both"], 1)
+        self.assertEqual(rows["desk"]["added"], 1)
+        self.assertEqual(rows["desk"]["center_p95_mm"], 14)
+        self.assertEqual(rows["chair"]["missed"], 1)
+        self.assertIsNone(rows["chair"]["center_p95_mm"])
+        self.assertIsNone(rows["window"]["center_p95_mm"])
+
+    def test_depth_control_excludes_holes_and_checks_camera_alignment(self):
+        clip = sample()
+        labels = np.full((9, 16, 24), 33, "B")
+        report = evaluate(clip, labels, centroid_control)
+        self.assertEqual(failures(report, ["desk"]), [])
+        self.assertEqual(report["rigid"]["objects"]["desk"]["both"], 9)
+        self.assertEqual(report["rigid"]["objects"]["desk"]["center_max_mm"], 0)
+        self.assertTrue(report["base"]["blank_after_present"])
+        clip[1].fill(0)
+        report = evaluate(clip, labels, centroid_control)
+        self.assertEqual(report["base"]["objects"]["desk"]["present"], 0)
+        self.assertTrue(failures(report, ["desk"]))
+
+    def test_no_pass_for_empty_clip_and_leaking_tracker(self):
+        clip = sample()
+        labels = np.zeros((9, 16, 24), "B")
+        empty = evaluate(clip, labels, lambda intr: lambda *args: {})
+        self.assertTrue(failures(empty, []))
+        leaking = evaluate(clip, labels, lambda intr: lambda *args: {"desk": np.ones(3)})
+        warnings = failures(leaking, ["window"])
+        self.assertIn("window: no baseline detections", warnings)
+        self.assertIn("base: visible object after empty input", warnings)
+        self.assertIn("desk: changed under rigid transform", warnings)
+
+    def test_class_groups_exclude_sidewalk_and_booth(self):
+        labels = np.array([[[11, 88, 33, 15], [75, 30, 8, 63]]], "B")
+        counts = semantic_summary(labels)
+        self.assertEqual(counts["desk"]["max_px"], 2)
+        self.assertEqual(counts["bottle_glass_vase"]["max_px"], 0)
+        self.assertEqual(counts["chair"]["max_px"], 2)
+        self.assertEqual(counts["window"]["max_px"], 2)
+
+    def test_replay_uses_fresh_trackers_aligned_frames_and_gravity(self):
+        clip = sample()
+        labels = np.zeros((9, 16, 24), "B")
+        labels[:] = np.arange(9)[:, None, None]
+        runs = []
+
+        def factory(intr):
+            seen: list[int] = []
+            runs.append(seen)
+
+            def track(image, depth, pose, ade, down, seq):
+                seen.append(seq)
+                self.assertEqual(image.shape[:2], (intr[5], intr[4]))
+                self.assertEqual(depth.shape, image.shape[:2])
+                self.assertEqual(ade.shape, (intr[5] // 2, intr[4] // 2))
+                if not depth.any():
+                    return {}
+                self.assertEqual(ade[0, 0], image[0, 0, 0])
+                return {"chair": pose[:3, 3] + 0.3 * down + pose[:3, 2]}
+
+            return track
+
+        report = evaluate(clip, labels, factory)
+        self.assertTrue(all(run[0] == 1 for run in runs))
+        self.assertIn([1, 4, 7, 8, 9, 19], runs)
+        for row in report.values():
+            self.assertEqual(row["objects"]["chair"]["center_max_mm"], 0)
+            self.assertEqual(row["objects"]["chair"]["both"], row["frames"])
+        with self.assertRaisesRegex(ValueError, "ADE"):
+            evaluate(clip, labels[:-1], factory)
