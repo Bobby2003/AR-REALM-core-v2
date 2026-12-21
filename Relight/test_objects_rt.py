@@ -21,10 +21,10 @@ class ObjectTests(unittest.TestCase):
         self.eye=np.eye(4,dtype='f')
         self.s=ObjectTracker(self.K)
 
-    def desk(self):
+    def desk(self, level=.31):
         h,w=self.depth.shape
         y,x=np.indices((h,w))
-        z=.31*self.K[1]/np.maximum(y-self.K[3],1)
+        z=level*self.K[1]/np.maximum(y-self.K[3],1)
         inside=(z<1.85)&(z>.78)&(abs((x-self.K[2])*z/self.K[0])<.56)
         self.depth[inside]=(1000*z[inside]).astype('H')
         self.ids[inside[::2,::2]]=33
@@ -156,6 +156,101 @@ class ObjectTests(unittest.TestCase):
                 result+=trans[:3,3]
             np.testing.assert_allclose(result,b[key],atol=.015)
         np.testing.assert_allclose(a['size'],b['size'],atol=.015)
+
+    def cylinder(self, radius=.036, height=.115, gap=0., level=.31, opening=0.):
+        """Ray-cast an unlabelled white cylinder and its top on the desk."""
+        self.desk(level)
+        y,x=np.indices(self.depth.shape)
+        u=(x-self.K[2])/self.K[0]
+        v=(y-self.K[3])/self.K[1]
+        # Horizontal cross-section around (x,z)=(.11,1.08).
+        a=1+u*u
+        b=.11*u+1.08
+        d=b*b-a*(.11**2+1.08**2-radius**2)
+        side=(b-np.sqrt(np.maximum(d,0)))/a
+        top=(level-height-gap)/np.maximum(v,1e-6)
+        cap=((top*u-.11)**2+(top-1.08)**2<=radius**2)&(v>0)
+        hit=cap|((d>=0)&(side*v<=level-gap)&(side*v>=level-height-gap))
+        self.depth[hit]=np.rint(1000*np.where(cap,top,side)[hit]).astype('H')
+        if opening:
+            # No registered depth inside the rim.
+            self.depth[cap&((top*u-.11)**2+(top-1.08)**2<opening**2)]=0
+        self.rgb[hit]=235
+        self.ids[hit[::2,::2]]=0
+        return hit[::2,::2]
+
+    def test_white_cup_from_depth_only(self):
+        hit=self.cylinder()
+        for i in range(3):
+            self.assertNotIn('cup',self.frame(i)[0]['anchors'])
+        info,mask=self.frame(3)
+        cup=info['anchors']['cup']
+        np.testing.assert_allclose(cup['center'],[.11,.31,1.08],atol=.02)
+        self.assertAlmostEqual(cup['size'][1],.115,delta=.015)
+        self.assertGreater(np.count_nonzero((mask==4)&hit),.4*hit.sum())
+        # Confirmation does not authorize publishing a stale silhouette.
+        self.depth[::2,::2][hit]=0
+        info,mask=self.frame(4)
+        self.assertNotIn('cup',info['anchors'])
+        self.assertFalse((mask==4).any())
+
+    def test_rim_separates_white_cup_from_connected_clutter(self):
+        hit=self.cylinder(radius=.047,height=.11,level=.5,opening=.035)
+        # One connected silhouette at the lower cut, much too wide for a cup.
+        y,x=np.indices(self.ids.shape)
+        strip=(x>=112)&(x<=181)&(y>=200)&(y<=206)&~hit
+        self.depth[::2,::2][strip]=1060
+        self.ids[strip]=0
+        trans=self.eye.copy()
+        trans[:3,:3]=cv2.Rodrigues(np.array([.52,-.76,.28],'f'))[0]
+        trans[:3,3]=[1.6,-.45,2.]
+        other=ObjectTracker(self.K)
+        for i in range(5):
+            info,mask=self.frame(i)
+            shifted,_=other.update(self.rgb,self.depth,trans,self.ids,i)
+        center=info['anchors']['cup']['center']
+        np.testing.assert_allclose(center,[.11,.5,1.08],atol=.02)
+        expected=trans[:3,:3]@center+trans[:3,3]
+        np.testing.assert_allclose(shifted['anchors']['cup']['center'],expected,atol=.0001)
+        self.assertGreater(np.count_nonzero((mask==4)&hit),.5*hit.sum())
+        self.assertFalse(np.any((mask==4)&strip&(x<165)))
+
+    def test_unlabelled_cup_needs_local_desk_depth(self):
+        self.cylinder()
+        _,x=np.indices(self.ids.shape)
+        z=self.depth[::2,::2]*.001
+        near=(abs((x*2-self.K[2])*z/self.K[0]-.11)<.14)&(abs(z-1.08)<.14)
+        self.ids[near]=0
+        for i in range(5):
+            info,mask=self.frame(i)
+            self.assertNotIn('cup',info['anchors'])
+            self.assertFalse((mask==4).any())
+        self.assertIn('desk',info['anchors'])
+
+    def test_confirmed_cup_does_not_jump_across_a_short_gap(self):
+        self.cylinder()
+        for i in range(4):
+            info,_=self.frame(i)
+        self.assertIn('cup',info['anchors'])
+        # A different cup on the opposite side needs fresh confirmation.
+        self.depth=self.depth[:,::-1].copy()
+        self.rgb=self.rgb[:,::-1].copy()
+        self.ids=self.ids[:,::-1].copy()
+        for i in range(4,10):
+            info,mask=self.frame(i)
+            self.assertNotIn('cup',info['anchors'])
+            self.assertFalse((mask==4).any())
+        info,_=self.frame(10)
+        self.assertLess(info['anchors']['cup']['center'][0],-.08)
+
+    def test_depth_only_cup_rejects_other_shapes(self):
+        for radius,height,gap in ((.12,.11,0.),(.037,.043,0.),(.035,.26,0.),(.04,.09,.085)):
+            with self.subTest(radius=radius,height=height,gap=gap):
+                self.s.clear()
+                self.depth.fill(0)
+                self.cylinder(radius,height,gap)
+                for i in range(5):
+                    self.assertNotIn('cup',self.frame(i)[0]['anchors'])
 
     def test_asymmetric_cup_is_invariant_to_world_axes(self):
         self.desk()
