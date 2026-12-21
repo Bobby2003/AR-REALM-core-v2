@@ -1,0 +1,102 @@
+[
+ {
+  "seq": 22,
+  "restored": true,
+  "styles": {
+   "fabric": {
+    "vsOff": [
+     56340,
+     60270
+    ],
+    "between": 60271
+   },
+   "seat": {
+    "vsOff": [
+     97321,
+     97516
+    ],
+    "between": 89484
+   }
+  }
+ },
+ {
+  "seq": 25,
+  "restored": true,
+  "styles": {
+   "fabric": {
+    "vsOff": [
+     59273,
+     62763
+    ],
+    "between": 62765
+   },
+   "seat": {
+    "vsOff": [
+     90175,
+     90316
+    ],
+    "between": 81009
+   }
+  }
+ },
+ {
+  "seq": 31,
+  "restored": true,
+  "styles": {
+   "fabric": {
+    "vsOff": [
+     26415,
+     30311
+    ],
+    "between": 30311
+   },
+   "seat": {
+    "vsOff": [
+     57697,
+     57662
+    ],
+    "between": 51115
+   }
+  }
+ },
+ {
+  "seq": 35,
+  "restored": true,
+  "styles": {
+   "fabric": {
+    "vsOff": [
+     24790,
+     25672
+    ],
+    "between": 25672
+   },
+   "seat": {
+    "vsOff": [
+     37710,
+     37704
+    ],
+    "between": 36829
+   }
+  }
+ },
+ {
+  "seq": 39,
+  "restored": true,
+  "styles": {
+   "fabric": {
+    "vsOff": [
+     12724,
+     12792
+    ],
+    "between": 12792
+   },
+   "seat": {
+    "vsOff": [
+     21542,
+     21538
+    ],
+    "between": 21543
+   }
+  }
+ }
+]

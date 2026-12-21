@@ -120,7 +120,7 @@ export async function createObjects(gl,shader,draw){
     part('tube',[0,-seatHeight*.5,0],[.038,seatHeight*.5-.065,.038],metal,3);
     for(const sign of [-1,1]){
       part('box',[sign*w*.53,.068,0],[.014,.13,.02],shell);
-      part('round',[sign*w*.53,.197,.025],[.044,.028,.158],shell);
+      part('round',[sign*w*.53,.19,.02],[.036,.019,.125],shell);
     }
     for(let i=0;i<5;i++){
       const a=2*Math.PI*i/5,c=Math.cos(a),s=Math.sin(a);

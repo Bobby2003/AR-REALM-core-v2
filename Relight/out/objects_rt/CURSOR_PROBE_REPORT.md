@@ -108,6 +108,17 @@
 - 主要耗时在桌面层的四邻平整检测：数据相关循环里用 `texture()`，ANGLE 的 D3D11 后端为求导数把循环展平。改为 `textureLod(…,0.)`（标签、深度邻域、接触阴影、杯擦除），并把 `transpose(axes)*R` 提到循环外。叠加层全开现为 0–2 ms，20 帧审计与 v30 相比各计数差 ≤50 px、全部 `restored`，单测 57 OK。
 - **给 lead 的建议（未改主文件）**：`stream.frag` 有十余处循环内 `texture()`，同样问题。仅在测试中用 CDP 换入 `#version` 后加一行 `#define texture(s,p) textureLod(s,p,0.)` 的副本：实时换装底图 652 / 666 / 1227 由 17.6 / 19.8 / 14.5 ms 降到 9.7 / 9.4 / 6.7 ms；652、1196、1227 共 15 个开关状态的 PNG 逐像素相同（最大差 0）。只验证了 remat 视图；`stream.frag` 若有采样器启用 mipmap，需逐处改。数据见 `cursor_audit_v15/bench*.json`。
 
+注：以上均为单帧耗时（ms），不是 fps；如 20 ms ≈ 50 fps。仅为本机核显、页面绘制部分，不含解码、网络与 Python 端；最终整轮端到端口径另测。
+
+## PR #21 整椅校正的渲染核对（`4b3eea0` 跟踪器 + 本地 v1.7 着色器）
+
+两段短片用当前 `objects_rt.py` 重新回放（`live_scan.py --replay`，`LS_REPLAY_SLEEP=.15`），包存到 `cursor_chair540_v17/`（`chair_clip_520_570.npz`，包号 k = 原帧 519+k）和 `cursor_chair666_v17/`（`chair_clip_640_700.npz`，原帧 639+k）。回放有丢帧：前一段 545–549 与 551–552 无包，后一段 641–647 与 665–671 无包，所以 548、665 无法核对。
+
+- 椅锚点：541–544 完整 + `model`；550、553–559 `partial="back"` + `model`（靠背延续）；655–658 `model=null`（整椅停用、软包保留）；659–664 完整；672、674–678 靠背延续。
+- 审计 12 帧全部 `restored`，软包、整椅两款均有变化。
+- `chair_pr21_seat.jpg`：544 新版整椅右移贴合真椅，右缘旧深蓝只剩细条（旧版露出一整条）；554、674 仅靠背可见时模型仍贴在靠背上；663 新旧基本相同。整椅扶手垫在近距离俯视下呈深色椭圆；已由 8.8×31.6 cm 缩为 7.2×25 cm（常见办公椅尺寸），544 近处扶手仍明显，因其离相机很近。
+- 审计结果：`cursor_audit_v15/audit_c540_v17.json`、`audit_c666_v17.json`、`audit_c666_old.json`；锚点清单脚本 `chair_anchors.py`。
+
 ## 复现
 
 ```
