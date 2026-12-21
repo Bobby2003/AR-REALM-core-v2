@@ -208,7 +208,7 @@ class Structure:
         self.planes=self.planes[-24:]
         return eq,eq
 
-    def packet(self,rgb,depth,T,seq,stamp,replay,good,reset,lab,object_data=None):
+    def packet(self,rgb,depth,T,seq,stamp,replay,good,reset,lab,object_data=None,timing=None):
         if reset: self.reset()
         # Plane candidates use the segmentation grid. Restore sensor resolution
         # before foreground tests, thin silhouettes, lighting and publication.
@@ -638,12 +638,17 @@ class Structure:
                   planes=planes,basis=basis,reflectance=reflectance,down=self.down.tolist(),env=self.env.tolist(),motion=motion,
                   light=self.window.tolist() if self.window is not None else [-2,-1,3],
                   coverage=round(float(np.mean(clean>0)),5),filled=int(((z>0)&~valid).sum()))
+        # The timing record belongs to the writer, never to the RGB-D header.
+        if timing is not None:
+            timing['geometry_ns']=time.perf_counter_ns()
         extra=b''
         if object_data is not None:
             # Geometry and tracking read the same immutable capture. Join
             # before serializing so overlays never lag behind the RGB-D data.
             if isinstance(object_data, Future):
                 object_data=object_data.result()
+                if timing is not None:
+                    timing['joined_ns']=time.perf_counter_ns()
             head['objects'],mask=object_data
             extra=mask.tobytes()
             head['objectBytes']=len(extra)
@@ -666,6 +671,10 @@ class Stream(threading.Thread):
         self.epoch=0
         self.ready=None
         self.finished=False
+        # Update and snapshot both one-slot mailbox counters under self.cv.
+        self.counts=None
+        if os.getenv('LS_STREAM_TIMING')=='1':
+            self.counts=dict(pushed=0,predicted=0,pending_overwrites=0,ready_overwrites=0)
         self.predictor=threading.Thread(target=self.infer,daemon=True)
         self.predictor.start()
         self.start()
@@ -673,6 +682,9 @@ class Stream(threading.Thread):
     def push(self,rgb,depth,T,seq,stamp,replay,good,reset):
         with self.cv:
             self.epoch+=int(reset)
+            if self.counts is not None:
+                self.counts['pushed']+=1
+                self.counts['pending_overwrites']+=int(self.pending is not None)
             self.pending=(rgb.copy(),depth.copy(),T.astype('f'),seq,stamp,replay,good,self.epoch)
             self.cv.notify_all()
 
@@ -694,6 +706,9 @@ class Stream(threading.Thread):
                     item,self.pending=self.pending,None
                 labels=self.scene.predict(item[0],full=True) if self.objects else self.scene.predict(item[0])
                 with self.cv:
+                    if self.counts is not None:
+                        self.counts['predicted']+=1
+                        self.counts['ready_overwrites']+=int(self.ready is not None)
                     self.ready=(item,labels)
                     self.cv.notify_all()
         finally:
@@ -711,21 +726,34 @@ class Stream(threading.Thread):
                     self.cv.wait_for(lambda:self.ready or self.finished)
                     if not self.ready:return
                     (item,labels),self.ready=self.ready,None
+                    timing=self.counts.copy() if self.counts is not None else None
                 try:
                     extra=None
+                    if timing is not None:
+                        start=time.perf_counter_ns()
                     if self.objects:
                         labels,ids=labels
                         rgb,depth,T,seq,stamp,replay,good,generation=item
                         extra=tracker.submit(self.objects.update,rgb,depth,T,ids,seq,good,generation!=epoch)
-                    packet,head=self.scene.packet(*item[:-1],item[-1]!=epoch,labels,extra)
+                    packet,head=self.scene.packet(*item[:-1],item[-1]!=epoch,labels,extra,timing)
                     epoch=item[-1]
                     self.write(self.out/'current.rgbd',packet)
+                    if timing is not None:
+                        end=time.perf_counter_ns()
                     head['ms']=round(time.time()*1000-head['stamp'],2)
                     if os.getenv('LS_EVIDENCE') and (item[3]//100 != getattr(self,'last',-1) or item[3]%100 in (1,2,3)):
                         self.last=item[3]//100
                         self.write(self.out/('sample%d.rgbd'%item[3]),packet)
                         print('stream capture',item[3],flush=True)
                     row={k:head[k] for k in ('seq','stamp','coverage','filled','ms','good')}
+                    if timing is not None:
+                        geometry=timing.pop('geometry_ns')
+                        joined=timing.pop('joined_ns',geometry)
+                        row['timing']=dict(
+                            timing,geometry_ms=round((geometry-start)/1e6,3),
+                            wait_tracking_ms=round((joined-geometry)/1e6,3),
+                            pack_write_ms=round((end-joined)/1e6,3),
+                            writer_ms=round((end-start)/1e6,3))
                     if self.objects:
                         row.update(objects=head['objects'],intr=head['intr'],T=head['T'])
                     print(json.dumps(row),file=log,flush=True)

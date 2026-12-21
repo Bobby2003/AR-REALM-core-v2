@@ -706,7 +706,7 @@ class ObjectTests(unittest.TestCase):
             outputs.append((header['seq'],header['objects'],packet[-header['objectBytes']:]))
             if len(outputs)==2:
                 published.set()
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,LS_OBJECTS='1',LS_EVIDENCE=''), \
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,LS_OBJECTS='1',LS_EVIDENCE='',LS_STREAM_TIMING='1'), \
                 patch('stream_room.Structure',return_value=scene), patch.object(ObjectTracker,'update',staticmethod(update)):
             stream=Stream(Path(tmp),scene.intr,write)
             try:
@@ -728,7 +728,11 @@ class ObjectTests(unittest.TestCase):
             finally:
                 release.set()
                 stream.close()
+            rows=[json.loads(line) for line in (Path(tmp)/'stream.jsonl').read_text().splitlines()]
         self.assertFalse(stream.is_alive())
+        self.assertEqual([r['timing']['ready_overwrites'] for r in rows],[0,1])
+        self.assertEqual([r['timing']['predicted'] for r in rows],[1,3])
+        self.assertEqual([r['timing']['pending_overwrites'] for r in rows],[0,0])
         self.assertEqual(outputs,[(i,dict(seq=i,reset=True),bytes([i])*self.ids.size) for i in (1,3)])
 
     def test_stream_resets_after_tracker_or_geometry_failure(self):
