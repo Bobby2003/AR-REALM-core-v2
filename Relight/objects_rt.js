@@ -11,7 +11,16 @@ const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
 function geometry(shape){
   const vertices=[];
   function quad(a,b,c,d){vertices.push(...a,...b,...c,...a,...c,...d)}
-  if(shape==='box'){
+  if(shape==='cushion'){
+    // Superquadric: a box with rounded edges, normals from the dual exponent.
+    const f=(w,e)=>Math.sign(w)*Math.abs(w)**e,e=.28;
+    const point=(i,j)=>{
+      const u=(j/12-.5)*Math.PI,v=i*Math.PI/12,cu=Math.cos(u),su=Math.sin(u),cv=Math.cos(v),sv=Math.sin(v);
+      const n=[f(cu,2-e)*f(cv,2-e),f(su,2-e),f(cu,2-e)*f(sv,2-e)],l=Math.hypot(...n)||1;
+      return [f(cu,e)*f(cv,e),f(su,e),f(cu,e)*f(sv,e),...n.map(x=>x/l)];
+    };
+    for(let i=0;i<24;i++)for(let j=0;j<12;j++)quad(point(i,j),point(i,j+1),point(i+1,j+1),point(i+1,j));
+  }else if(shape==='box'){
     for(let axis=0;axis<3;axis++)for(const side of [-1,1]){
       const point=(x,y)=>{
         const p=[0,0,0],n=[0,0,0];
@@ -74,7 +83,7 @@ export async function createObjects(gl,shader,draw){
     return slots.get(name);
   }
   const shapes={};
-  for(const name of ['box','tube','mug','round','handle']){
+  for(const name of ['box','tube','mug','round','handle','cushion']){
     const data=geometry(name),vao=gl.createVertexArray();
     gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
@@ -104,8 +113,10 @@ export async function createObjects(gl,shader,draw){
     const fabric=style('seat')===1?[.12,.34,.41]:[.70,.39,.19];
     const shell=[.13,.16,.17],metal=[.42,.46,.48];
     const rise=Math.min(.66,Math.max(.37,h-seatHeight));
-    part('round',[0,0,0],[w*.57,.076,d*.64],fabric,2);
-    part('round',[0,rise*.49,-.235],[w*.58,rise*.58,.081],fabric,2,0,-.12);
+    part('cushion',[0,.005,0],[w*.5,.05,d*.56],fabric,2);
+    part('box',[0,-.06,0],[w*.42,.012,d*.46],shell);
+    part('cushion',[0,rise*.5+.03,-.225],[w*.48,rise*.5,.045],fabric,2,0,-.12);
+    part('box',[0,.04,-.23],[.03,.07,.012],shell,0,0,-.12);
     part('tube',[0,-seatHeight*.5,0],[.038,seatHeight*.5-.065,.038],metal,3);
     for(const sign of [-1,1]){
       part('box',[sign*w*.53,.068,0],[.014,.13,.02],shell);

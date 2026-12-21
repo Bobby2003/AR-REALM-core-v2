@@ -83,18 +83,32 @@ void main(){
     result=vec4(col*soft+reflection*shine*power+noise*.024,1.);
     return;
   }
-  if(id!=layer+1||layer==3)discard;
   vec3 dir=transpose(axes)*R*vec3((uv*res-.5-K.zw)/K.xy,1.);
   vec3 origin=transpose(axes)*(eye-base);
+  // Measured height above the desk plane: the labels miss bare tabletop next
+  // to clutter, and anything a centimetre or two tall should stay opaque.
+  float rise=origin.y+z*dir.y,band=.011+.004*z;
+  bool onDesk=layer==0&&id!=1&&z>.2&&abs(rise)<.6*band&&
+    all(lessThan(abs((origin+z*dir).xz),dims.xz*.5+.02));
+  // Unlabelled pixels also need a flat neighbourhood, which rejects the rims
+  // and tops of low objects such as a closed laptop.
+  for(int i=0;i<4&&onDesk;i++){
+    vec2 o=3.*(i==0?vec2(-1,0):i==1?vec2(1,0):i==2?vec2(0,-1):vec2(0,1));
+    vec2 q=uv+o/res;
+    float zq=dot(texture(dataMap,q).rg,vec2(.255,65.28));
+    vec3 dq=transpose(axes)*R*vec3((q*res-.5-K.zw)/K.xy,1.);
+    onDesk=zq>.2&&abs(origin.y+zq*dq.y)<.6*band;
+  }
+  if((id!=layer+1&&!onDesk)||layer==3)discard;
   float alpha=1.;
   for(int i=0;i<4;i++){
     vec2 d=i==0?vec2(-1,0):i==1?vec2(1,0):i==2?vec2(0,-1):vec2(0,1);
-    if(tag(uv+d/res)!=id)alpha-=.22;
+    if(tag(uv+d/res)!=id&&!onDesk)alpha-=.22;
   }
   if(layer==0){
     if(styles.x==0||abs(dir.y)<.08)discard;
     float t=-origin.y/dir.y;
-    if(t<.2||(z>.2&&z<t-.05))discard;
+    if(t<.2||(z>.2&&rise>band))discard;
     vec3 p=origin+t*dir;
     vec3 tex=styles.x==1?oak(p.xz):stone(p.xz);
     float lighting=.59+.4*data.a+.14*power;
