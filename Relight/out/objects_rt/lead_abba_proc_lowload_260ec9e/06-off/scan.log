@@ -1,0 +1,91 @@
+backend: cuda voxel 0.03125
+REPLAY dataset ../temp/tum/fr1_room_52full.npz: 1362 frames 640x480 fx=517.30 fy=516.50 cx=318.60 cy=255.30 loops=1 gt_poses=True
+grid 384x160x448 voxel 0.0312 origin (-6.0, -2.5, -7.0)
+GPU MC ready (numba.cuda)
+Stream semantics ['CUDAExecutionProvider', 'CPUExecutionProvider']
+f=1 fps=2.3 | track=6.9 ms fuse=382.0 ms cam=37.1 ms loop=426.5 ms
+C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\site-packages\numba\cuda\dispatcher.py:536: NumbaPerformanceWarning: [1mGrid size 62 will likely result in GPU under-utilization due to low occupancy.[0m
+  warn(NumbaPerformanceWarning(msg))
+C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\site-packages\numba\cuda\dispatcher.py:536: NumbaPerformanceWarning: [1mGrid size 86 will likely result in GPU under-utilization due to low occupancy.[0m
+  warn(NumbaPerformanceWarning(msg))
+C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\site-packages\numba\cuda\dispatcher.py:536: NumbaPerformanceWarning: [1mGrid size 94 will likely result in GPU under-utilization due to low occupancy.[0m
+  warn(NumbaPerformanceWarning(msg))
+f=73 fps=29.8 | track=1.2 ms fuse=4.7 ms mesh=7.5 ms tex=4.2 ms cam=18.6 ms loop=22.4 ms jpg=3.0 ms mc=2.3 ms col=1.3 ms lat=19.4 ms put=0.0 ms
+C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\site-packages\numba\cuda\dispatcher.py:536: NumbaPerformanceWarning: [1mGrid size 102 will likely result in GPU under-utilization due to low occupancy.[0m
+  warn(NumbaPerformanceWarning(msg))
+C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\site-packages\numba\cuda\dispatcher.py:536: NumbaPerformanceWarning: [1mGrid size 127 will likely result in GPU under-utilization due to low occupancy.[0m
+  warn(NumbaPerformanceWarning(msg))
+f=134 fps=29.9 | track=1.0 ms fuse=3.9 ms mesh=7.4 ms tex=3.3 ms cam=26.7 ms loop=36.4 ms jpg=3.0 ms mc=2.2 ms col=1.3 ms lat=19.4 ms put=0.0 ms
+pub verts=15100 tris=30292 nplanes=0 fb=0 track=1.0 fuse=4.9 tex=3.5 cam=0.1 loop=9.4 jpg=2.5 mc=921.2 flt=6.9 cls=1737.8 exp=0.5 ao=99.4 extra=0.0 win=1.9
+pub verts=21768 tris=43488 nplanes=0 fb=0 track=1.4 fuse=6.0 mesh=773.7 tex=4.0 cam=0.2 loop=13.0 jpg=3.1 mc=10.2 col=199.5 lat=783.1 put=0.9 cls=10.9 exp=1.6 extra=2.6
+pub verts=37390 tris=74540 nplanes=0 fb=0 track=1.1 fuse=3.8 mesh=7.4 tex=3.3 cam=25.9 loop=36.8 jpg=3.0 mc=10.0 col=1.3 lat=19.4 put=0.0 cls=14.0 exp=3.5 extra=2.5
+pub verts=49530 tris=98644 nplanes=0 fb=0 track=1.2 fuse=4.1 mesh=7.4 tex=3.2 cam=25.2 loop=36.6 jpg=3.1 mc=13.0 col=1.2 lat=19.5 put=0.0 cls=26.5 exp=5.4 extra=2.1
+f=194 fps=29.9 | track=1.1 ms fuse=4.1 ms mesh=7.4 ms tex=3.4 ms cam=25.4 ms loop=36.1 ms jpg=3.7 ms mc=2.2 ms col=0.8 ms lat=19.1 ms put=0.0 ms
+pub verts=80812 tris=161124 nplanes=0 fb=0 track=1.1 fuse=4.1 mesh=7.4 tex=3.3 cam=25.4 loop=36.1 jpg=3.5 mc=26.5 col=1.0 lat=19.4 put=0.0 cls=41.6 exp=4.7 extra=2.3
+pub verts=94040 tris=187496 nplanes=4 fb=0 track=1.1 fuse=3.9 mesh=7.4 tex=3.2 cam=26.1 loop=36.6 jpg=3.1 mc=29.5 col=0.8 lat=19.1 put=0.0 cls=43.8 exp=116.8 extra=1.8
+pub verts=99226 tris=197760 nplanes=4 fb=0 track=1.2 fuse=4.1 mesh=7.4 tex=3.5 cam=26.5 loop=36.8 jpg=3.0 mc=34.3 col=0.7 lat=18.7 put=0.0 cls=54.5 exp=5.9 extra=2.0
+f=255 fps=30.0 | track=1.2 ms fuse=4.4 ms mesh=7.4 ms tex=3.6 ms cam=26.3 ms loop=37.0 ms jpg=3.0 ms mc=2.3 ms col=0.7 ms lat=19.1 ms put=0.0 ms
+pub verts=103742 tris=206780 nplanes=4 fb=0 track=1.2 fuse=4.8 mesh=7.4 tex=3.6 cam=26.1 loop=36.6 jpg=3.0 mc=34.2 col=0.7 lat=19.1 put=0.0 cls=56.4 exp=11.3 ao=559.4 extra=1.9
+pub verts=120482 tris=239792 nplanes=4 fb=0 track=1.2 fuse=4.7 mesh=7.4 tex=3.9 cam=25.8 loop=36.6 jpg=3.1 mc=43.2 col=0.6 lat=18.7 put=0.0 cls=77.8 exp=11.0 extra=2.1
+f=316 fps=29.9 | track=1.3 ms fuse=4.9 ms mesh=7.5 ms tex=4.0 ms cam=25.1 ms loop=37.5 ms jpg=3.5 ms mc=2.6 ms col=0.5 ms lat=18.9 ms put=0.0 ms
+pub verts=126074 tris=250900 nplanes=4 fb=0 track=1.3 fuse=4.6 mesh=7.5 tex=4.0 cam=25.1 loop=37.5 jpg=3.3 mc=48.3 col=0.5 lat=19.1 put=0.0 cls=64.5 exp=6.5 extra=1.7 win=311.3
+pub verts=130106 tris=259032 nplanes=4 fb=0 track=1.3 fuse=4.7 mesh=7.5 tex=4.0 cam=24.2 loop=36.2 jpg=3.6 mc=51.2 col=0.5 lat=18.9 put=0.0 cls=78.1 exp=77.7 extra=3.2
+pub verts=138868 tris=276336 nplanes=4 fb=0 track=1.3 fuse=5.2 mesh=7.6 tex=3.9 cam=24.7 loop=36.2 jpg=3.5 mc=51.0 col=0.6 lat=19.1 put=0.0 cls=81.1 exp=13.5 extra=2.5
+f=377 fps=30.0 | track=1.3 ms fuse=4.9 ms mesh=7.8 ms tex=4.1 ms cam=24.9 ms loop=36.2 ms jpg=4.0 ms mc=2.7 ms col=0.6 ms lat=19.4 ms put=0.0 ms
+pub verts=140442 tris=282352 nplanes=4 fb=0 track=1.3 fuse=4.9 mesh=7.8 tex=4.0 cam=24.8 loop=36.7 jpg=3.7 mc=54.0 col=0.6 lat=19.4 put=0.0 flt=75.5 cls=76.1 exp=20.8 ao=748.7 extra=2.1
+pub verts=150612 tris=299716 nplanes=4 fb=0 track=1.3 fuse=5.3 mesh=8.0 tex=4.0 cam=24.6 loop=36.3 jpg=3.7 mc=65.1 col=0.6 lat=19.5 put=0.0 cls=99.8 exp=13.8 extra=2.3
+f=437 fps=30.0 | track=1.5 ms fuse=5.5 ms mesh=8.6 ms tex=4.3 ms cam=24.6 ms loop=36.5 ms jpg=3.8 ms mc=3.7 ms col=0.6 ms lat=19.9 ms put=0.0 ms
+pub verts=152108 tris=302664 nplanes=4 fb=0 track=1.3 fuse=5.2 mesh=8.2 tex=4.2 cam=24.6 loop=36.2 jpg=3.7 mc=61.8 col=0.6 lat=19.6 put=0.0 cls=107.6 exp=1.0 extra=2.4
+pub verts=155478 tris=309324 nplanes=4 fb=0 track=1.4 fuse=5.2 mesh=8.6 tex=4.2 cam=24.3 loop=37.0 jpg=3.6 mc=60.0 col=0.6 lat=19.9 put=0.0 cls=111.9 exp=34.5 extra=2.7
+pub verts=161994 tris=322376 nplanes=4 fb=0 track=1.4 fuse=4.8 mesh=8.9 tex=4.2 cam=24.4 loop=35.7 jpg=3.7 mc=58.1 col=0.6 lat=20.1 put=0.0 cls=110.4 exp=6.9 extra=2.0
+f=498 fps=30.0 | track=1.3 ms fuse=5.4 ms mesh=9.2 ms tex=4.1 ms cam=24.1 ms loop=35.9 ms jpg=3.5 ms mc=4.0 ms col=0.7 ms lat=20.2 ms put=0.0 ms
+pub verts=173278 tris=345006 nplanes=4 fb=0 track=1.2 fuse=5.4 mesh=9.2 tex=3.9 cam=24.2 loop=35.8 jpg=3.5 mc=63.3 col=0.7 lat=20.2 put=0.0 cls=104.5 exp=9.8 extra=2.3 win=250.0
+f=558 fps=30.0 | track=1.2 ms fuse=5.1 ms mesh=11.3 ms tex=4.1 ms cam=23.9 ms loop=35.8 ms jpg=3.6 ms mc=4.3 ms col=0.6 ms lat=23.8 ms put=0.0 ms
+pub verts=176368 tris=351160 nplanes=4 fb=0 track=1.4 fuse=4.8 mesh=9.4 tex=3.9 cam=24.1 loop=35.2 jpg=3.6 mc=65.7 col=0.7 lat=20.2 put=0.0 cls=109.7 exp=8.3 ao=913.6 extra=2.8
+pub verts=188858 tris=375996 nplanes=4 fb=0 track=1.3 fuse=5.1 mesh=10.3 tex=4.0 cam=23.9 loop=36.4 jpg=3.6 mc=69.2 col=0.7 lat=22.0 put=0.0 cls=109.6 exp=8.1 extra=6.9
+pub verts=213190 tris=424588 nplanes=4 fb=0 track=1.3 fuse=4.8 mesh=11.3 tex=4.1 cam=24.7 loop=35.8 jpg=3.4 mc=79.5 col=0.6 lat=23.8 put=0.0 cls=121.2 exp=88.3 extra=1.8
+pub verts=225490 tris=448788 nplanes=4 fb=0 track=1.2 fuse=4.8 mesh=12.2 tex=4.2 cam=24.4 loop=36.5 jpg=3.2 mc=72.2 col=0.7 lat=23.9 put=0.0 cls=125.8 exp=13.3 extra=2.4
+f=619 fps=30.0 | track=1.2 ms fuse=5.5 ms mesh=13.0 ms tex=4.7 ms cam=24.8 ms loop=37.4 ms jpg=4.0 ms mc=5.6 ms col=0.7 ms lat=23.9 ms put=0.0 ms
+pub verts=233800 tris=465400 nplanes=4 fb=0 track=1.3 fuse=5.5 mesh=13.0 tex=4.7 cam=24.2 loop=37.4 jpg=4.1 mc=106.4 col=0.7 lat=23.9 put=0.0 cls=137.1 exp=14.3 extra=2.5
+f=680 fps=30.0 | track=1.2 ms fuse=5.0 ms mesh=13.4 ms tex=4.5 ms cam=23.5 ms loop=36.7 ms jpg=3.6 ms mc=5.7 ms col=0.6 ms lat=25.7 ms put=0.0 ms
+pub verts=235234 tris=468240 nplanes=4 fb=0 track=1.2 fuse=4.9 mesh=13.1 tex=4.4 cam=23.9 loop=36.6 jpg=3.5 mc=94.2 col=0.7 lat=24.2 put=0.0 cls=157.0 exp=16.9 ao=1182.4 extra=2.1 win=195.5
+pub verts=226168 tris=454672 nplanes=4 fb=0 track=1.2 fuse=5.0 mesh=13.2 tex=4.4 cam=23.2 loop=36.3 jpg=3.7 mc=76.7 col=0.6 lat=24.6 put=0.0 flt=116.2 cls=95.8 exp=4.7 extra=2.0
+pub verts=239620 tris=476776 nplanes=5 fb=0 track=1.4 fuse=5.4 mesh=13.5 tex=4.1 cam=23.5 loop=36.1 jpg=3.7 mc=96.7 col=0.6 lat=26.9 put=0.0 cls=135.9 exp=53.3 extra=2.3
+f=740 fps=30.0 | track=1.2 ms fuse=5.0 ms mesh=14.3 ms tex=4.1 ms cam=24.9 ms loop=36.4 ms jpg=4.1 ms mc=5.9 ms col=0.6 ms lat=27.5 ms put=0.0 ms
+pub verts=251538 tris=500532 nplanes=5 fb=0 track=1.2 fuse=4.9 mesh=14.3 tex=3.8 cam=24.9 loop=36.4 jpg=4.1 mc=82.7 col=0.6 lat=27.5 put=0.0 cls=138.4 exp=11.9 extra=1.7
+f=801 fps=30.0 | track=1.3 ms fuse=4.3 ms mesh=15.8 ms tex=3.6 ms cam=23.2 ms loop=31.2 ms jpg=3.6 ms mc=6.3 ms col=0.5 ms lat=28.2 ms put=0.0 ms
+pub verts=284696 tris=566344 nplanes=5 fb=0 track=1.1 fuse=4.4 mesh=14.3 tex=3.6 cam=25.4 loop=36.9 jpg=3.7 mc=113.2 col=0.6 lat=27.5 put=0.0 cls=152.5 exp=16.3 ao=1441.4 extra=1.6
+pub verts=295016 tris=586700 nplanes=5 fb=0 track=1.2 fuse=4.4 mesh=15.3 tex=3.6 cam=23.0 loop=31.0 jpg=3.6 mc=96.9 col=0.6 lat=28.1 put=0.0 cls=154.3 exp=21.8 extra=2.3
+pub verts=303956 tris=604400 nplanes=5 fb=0 track=1.3 fuse=5.0 mesh=16.3 tex=4.2 cam=20.0 loop=28.3 jpg=3.5 mc=119.1 col=0.5 lat=29.0 put=0.0 cls=183.4 exp=9.4 extra=2.0
+f=861 fps=30.0 | track=1.3 ms fuse=4.6 ms mesh=16.8 ms tex=4.3 ms cam=24.2 ms loop=35.0 ms jpg=3.6 ms mc=6.7 ms col=0.5 ms lat=29.8 ms put=0.0 ms
+pub verts=310008 tris=616548 nplanes=5 fb=0 track=1.3 fuse=4.5 mesh=16.8 tex=4.3 cam=24.5 loop=34.3 jpg=3.6 mc=126.6 col=0.5 lat=29.8 put=0.0 cls=183.0 exp=107.0 extra=3.4 win=194.6
+f=922 fps=30.0 | track=1.2 ms fuse=5.2 ms mesh=17.9 ms tex=4.7 ms cam=23.0 ms loop=31.1 ms jpg=3.6 ms mc=8.2 ms col=0.5 ms lat=30.9 ms put=0.0 ms
+pub verts=314966 tris=626552 nplanes=5 fb=0 track=1.3 fuse=4.7 mesh=17.1 tex=4.7 cam=24.5 loop=36.1 jpg=3.7 mc=115.1 col=0.5 lat=30.0 put=0.0 cls=167.4 exp=9.6 ao=1614.7 extra=2.3
+pub verts=318810 tris=634316 nplanes=5 fb=0 track=1.2 fuse=4.7 mesh=17.5 tex=4.6 cam=24.9 loop=37.7 jpg=3.5 mc=127.3 col=0.5 lat=30.3 put=0.0 cls=192.7 exp=14.4 extra=2.1
+pub verts=321384 tris=639352 nplanes=5 fb=0 track=1.4 fuse=4.3 mesh=18.3 tex=4.0 cam=24.6 loop=35.5 jpg=3.5 mc=113.1 col=0.6 lat=31.3 put=0.0 cls=191.0 exp=27.0 extra=2.0
+f=982 fps=30.0 | track=1.4 ms fuse=5.5 ms mesh=19.4 ms tex=4.2 ms cam=22.1 ms loop=29.8 ms jpg=3.8 ms mc=8.3 ms col=0.6 ms lat=31.6 ms put=0.0 ms
+pub verts=321562 tris=639676 nplanes=5 fb=0 track=1.4 fuse=5.5 mesh=19.4 tex=4.5 cam=21.6 loop=29.8 jpg=3.8 mc=245.8 col=0.6 lat=31.6 put=0.0 cls=187.9 exp=16.8 extra=2.0
+   loop 0<->49 rejected (inl 53/75, resid 0.279->0.023, edge 0.001) bad=1
+   loop 1<->49 rejected (inl 84/114, resid 0.259->0.021, edge 0.001) bad=1
+f=1043 fps=30.0 | track=1.2 ms fuse=4.9 ms mesh=20.8 ms tex=4.4 ms cam=23.5 ms loop=34.8 ms jpg=3.8 ms mc=9.1 ms col=0.6 ms lat=32.1 ms put=0.0 ms
+pub verts=321778 tris=640116 nplanes=5 fb=0 track=1.4 fuse=5.4 mesh=20.3 tex=5.0 cam=23.4 loop=37.6 jpg=4.1 mc=116.7 col=0.6 lat=32.1 put=0.0 cls=188.9 exp=103.0 ao=1820.5 extra=3.0 win=213.8
+pub verts=307928 tris=619188 nplanes=5 fb=0 track=1.3 fuse=4.8 mesh=20.5 tex=4.5 cam=23.8 loop=37.0 jpg=4.0 mc=119.7 col=0.6 lat=32.1 put=0.0 flt=160.7 cls=143.7 exp=23.2 extra=1.9
+   loop 4<->50 rejected (inl 58/89, resid 0.286->0.022, edge 0.001) bad=1
+f=1104 fps=30.0 | track=1.2 ms fuse=4.3 ms mesh=21.3 ms tex=4.3 ms cam=25.1 ms loop=35.9 ms jpg=3.8 ms mc=10.1 ms col=0.6 ms lat=34.2 ms put=0.0 ms
+   GN 56 ms  edge_res 0.001
+LOOP kf 0 <-> 50 inliers 138/177  resid 0.1261 -> 0.0106  kfs 51
+pub verts=330494 tris=657132 nplanes=5 fb=0 track=1.2 fuse=4.3 mesh=21.2 tex=4.3 cam=25.1 loop=35.9 jpg=3.8 mc=114.4 col=0.6 lat=34.1 put=0.0 cls=170.7 exp=11.6 extra=2.0
+pub verts=330600 tris=657320 nplanes=5 fb=0 track=1.3 fuse=4.5 mesh=21.3 tex=4.3 cam=23.4 loop=35.9 jpg=3.6 mc=132.0 col=0.6 lat=34.2 put=0.0 cls=192.2 exp=8.5 extra=1.8
+f=1165 fps=30.0 | track=1.4 ms fuse=4.5 ms mesh=21.3 ms tex=4.4 ms cam=23.7 ms loop=35.2 ms jpg=4.0 ms mc=10.3 ms col=0.6 ms lat=34.5 ms put=0.0 ms
+pub verts=330798 tris=657680 nplanes=5 fb=0 track=1.4 fuse=4.5 mesh=21.3 tex=3.8 cam=24.6 loop=35.7 jpg=3.8 mc=131.1 col=0.6 lat=34.5 put=0.0 cls=206.6 exp=23.8 ao=1689.7 extra=1.4
+f=1225 fps=30.0 | track=1.2 ms fuse=4.1 ms mesh=22.9 ms tex=3.8 ms cam=25.3 ms loop=36.7 ms jpg=3.6 ms mc=11.2 ms col=0.6 ms lat=35.4 ms put=0.0 ms
+pub verts=331390 tris=658884 nplanes=5 fb=0 track=1.4 fuse=4.4 mesh=21.3 tex=4.3 cam=23.9 loop=35.6 jpg=3.8 mc=114.0 col=0.6 lat=34.5 put=0.0 cls=177.2 exp=59.0 extra=1.7
+pub verts=334588 tris=665144 nplanes=5 fb=0 track=1.2 fuse=4.2 mesh=22.6 tex=3.8 cam=25.3 loop=36.7 jpg=3.6 mc=114.9 col=0.6 lat=35.0 put=0.0 cls=179.0 exp=19.2 extra=2.0
+pub verts=336298 tris=668592 nplanes=5 fb=0 track=1.4 fuse=4.8 mesh=22.9 tex=4.1 cam=23.7 loop=31.4 jpg=3.9 mc=112.5 col=0.6 lat=35.4 put=0.0 cls=195.5 exp=20.0 extra=2.1 win=217.8
+   loop 12<->62 rejected (inl 55/102, resid 0.311->0.028, edge 0.001) bad=1
+f=1286 fps=30.0 | track=1.3 ms fuse=5.0 ms mesh=23.5 ms tex=4.6 ms cam=24.5 ms loop=36.6 ms jpg=4.0 ms mc=11.4 ms col=0.6 ms lat=35.8 ms put=0.0 ms
+f=1346 fps=30.0 | track=1.5 ms fuse=5.6 ms mesh=23.5 ms tex=4.4 ms cam=20.8 ms loop=31.0 ms jpg=3.7 ms mc=11.8 ms col=0.5 ms lat=37.0 ms put=0.0 ms
+pub verts=336602 tris=669232 nplanes=5 fb=0 track=1.3 fuse=4.6 mesh=23.3 tex=4.7 cam=22.6 loop=30.2 jpg=4.0 mc=134.0 col=0.6 lat=35.5 put=0.0 cls=193.4 exp=23.0 ao=2071.3 extra=2.7
+pub verts=335888 tris=667796 nplanes=5 fb=0 track=1.3 fuse=4.8 mesh=23.5 tex=4.3 cam=25.5 loop=36.6 jpg=3.8 mc=132.4 col=0.6 lat=35.8 put=0.0 cls=217.5 exp=16.6 extra=2.0
+pub verts=320550 tris=644520 nplanes=5 fb=0 track=1.6 fuse=5.4 mesh=23.5 tex=4.4 cam=23.8 loop=37.5 jpg=4.0 mc=115.9 col=0.5 lat=37.0 put=0.0 flt=152.4 cls=155.1 exp=91.1 extra=1.3
+done frames 1362 lost 0 elapsed 46.8s
