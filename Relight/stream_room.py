@@ -771,6 +771,7 @@ class Stream(threading.Thread):
         finally:
             if self.worker is not None:
                 self.worker.close()
+                self.worker=None  # Release the shared input slot even if the stream is retained.
 
     def write_frames(self):
         epoch=-1
@@ -804,6 +805,10 @@ class Stream(threading.Thread):
                         job=submit_tracking if self.after_planes else submit_tracking()
                     packet,head=self.scene.packet(*item[:-1],item[-1]!=epoch,labels,job,timing)
                     epoch=item[-1]
+                    if self.worker is not None and self.objects is not None:
+                        # A local fallback must start a newer generation.
+                        # Copy the counter only, never the remote anchors.
+                        self.objects.generation=head['objects']['generation']
                     self.write(self.out/'current.rgbd',packet)
                     if timing is not None:
                         end=time.perf_counter_ns()
@@ -841,9 +846,12 @@ class Stream(threading.Thread):
                     # this update before resetting and accepting a new frame.
                     if extra is not None:
                         wait([extra])
-                        if self.worker is not None and extra.exception() is not None:
-                            # Never reuse the slot or the old tracker after a
-                            # broken exchange. Restart locally on the next frame.
+                        if self.worker is not None and (error:=extra.exception()) is not None:
+                            # The failed future can retain the shared slot and
+                            # pipe buffers via the worker's traceback.
+                            if error.__traceback__ is not None:
+                                traceback.clear_frames(error.__traceback__)
+                            del error
                             self.worker.close()
                             self.worker=None
                             print('Object tracker process failed, using thread',flush=True)
