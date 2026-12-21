@@ -489,6 +489,33 @@ class ObjectTests(unittest.TestCase):
             self.assertFalse((mask==4).any())
         self.assertIn('desk',info['anchors'])
 
+    def test_short_block_on_a_raised_strip_needs_height_above_the_strip(self):
+        # Same bare footprint, with and without a low platform. The
+        # platform must not count towards the height of the object.
+        for height,step,expected in ((.09,.031,False),(.09,0.,True),(.115,.031,True)):
+            with self.subTest(height=height,step=step):
+                self.setUp()
+                self.desk(.60)
+                y,x=np.indices(self.depth.shape)
+                u=(x-self.K[2])/self.K[0]
+                v=(y-self.K[3])/self.K[1]
+                for rise,width,length in ((step,.19,.05),(height,.03,.015)):
+                    if not rise:
+                        continue
+                    z=(.60-rise)/np.maximum(v,.01)
+                    top=(abs(u*z-.11)<width)&(abs(z-1.4)<length)
+                    self.depth[top]=np.rint(1000*z[top]).astype('H')
+                    self.ids[top[::2,::2]]=0
+                front=1.4-.015
+                side=(abs(u*front-.11)<.03)&(v*front>=.60-height)&(v*front<=.60-step)
+                self.depth[side]=round(1000*front)
+                self.ids[side[::2,::2]]=0
+                for i in range(5):
+                    info,mask=self.frame(i)
+                self.assertIn('desk',info['anchors'])
+                self.assertEqual('cup' in info['anchors'],expected)
+                self.assertEqual((mask==4).any(),expected)
+
     def test_screen_majority_cannot_use_blue_alone(self):
         for radius,tag,expected in ((.021,74,False),(.021,0,True),(.036,74,True)):
             with self.subTest(radius=radius,tag=tag):
