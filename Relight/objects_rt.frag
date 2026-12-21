@@ -30,8 +30,10 @@ vec3 oak(vec2 p){
   return vec3(.685,.50,.342)+vec3(1.,.86,.66)*(.14*grain+fade*(.081*pores+.027*rings));
 }
 vec3 stone(vec2 p){
-  float v=sin(p.y*18.+sin(13.*p.x)+sin(9.*p.y+p.x*23.)*.34);
-  return vec3(.4,.45,.46)+.06*v+.11*pow(abs(v),25.);
+  float m=.5*noise2(p*4.)+.3*noise2(p*11.+7.)+.2*noise2(p*29.+3.);
+  float bed=noise2(p*vec2(1.5,14.)+m)-.5;
+  float grit=noise2(p*420.)-.5;
+  return vec3(.37,.42,.44)*(.88+.22*m+.12*bed)+.04*grit;
 }
 float weave(vec2 p){
   return .81+.14*line(p.x*17.,.12)+.11*line(p.y*17.,.12)+.16*line((p.x+p.y)*17.,.024);

@@ -130,15 +130,16 @@ export async function createObjects(gl,shader,draw){
   }
   function desk([w,h,d]){
     const wood=style('table')===1;
-    const top=wood?[.64,.43,.27]:[.44,.48,.49],leg=wood?[.21,.34,.33]:[.21,.23,.24];
+    const top=wood?[.64,.43,.27]:[.44,.48,.49],leg=[.2,.21,.22];
+    const body=wood?[.45,.29,.18]:[.25,.27,.28],front=wood?[.55,.37,.23]:[.33,.35,.36];
     part('box',[0,-.032,0],[w*.5,.032,d*.50],top,wood?1:4);
     const dx=Math.min(.34,w*.33),x=-w*.46+dx*.5;
     for(const z of [-1,1])part('box',[w*.43,-h/2,z*d*.41],[.027,h/2,.027],leg,3);
-    part('box',[x,-h/2,-.01],[dx*.50,h*.49,d*.43],leg);
+    part('box',[x,-h/2,-.01],[dx*.50,h*.49,d*.43],body,wood?1:0);
     for(let j=0;j<3;j++){
       const y=-.063-(j+.5)*(h-.1)/3;
-      part('box',[x,y,d*.43],[dx*.5-.005,(h-.1)/6-.006,.014],leg,1);
-      part('round',[x,y+.025,d*.43+.024],[dx*.21,.009,.011],wood?[.83,.64,.37]:[.76,.78,.81],3);
+      part('box',[x,y,d*.43],[dx*.5-.005,(h-.1)/6-.006,.014],front,wood?1:0);
+      part('round',[x,y+.025,d*.43+.024],[dx*.21,.009,.011],wood?[.72,.56,.32]:[.76,.78,.81],3);
     }
   }
   function cup([w,h]){

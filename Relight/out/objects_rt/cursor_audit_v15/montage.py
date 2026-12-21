@@ -5,7 +5,7 @@ import cv2, numpy as np
 root = Path(__file__).parent / 'audit'
 old, new, out = root / sys.argv[1], root / sys.argv[2], Path(sys.argv[3])
 out.mkdir(parents=True, exist_ok=True)
-pairs = [('1196', 'blind1'), ('1196', 'blind2'), ('544', 'fabric1'), ('548', 'seat1'), ('652', 'top1'), ('665', 'mug2'),
+pairs = [('1196', 'blind1'), ('1196', 'blind2'), ('544', 'fabric1'), ('548', 'seat1'), ('652', 'top1'), ('652', 'table1'), ('652', 'table2'), ('1227', 'top2'), ('665', 'mug2'),
          ('666', 'mug1'), ('696', 'mug2'), ('1208', 'top1'), ('1227', 'table1'), ('1227', 'top1')]
 
 def load(p):
