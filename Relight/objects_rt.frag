@@ -267,7 +267,11 @@ void main(){
     vec3 L=normalize(lightPoint-(base+axes*p));
     vec3 V=normalize(eye-(base+axes*p));
     float spec=.068*power*pow(max(dot(axes[1],normalize(L+V)),0.),19.);
-    result=vec4((tex*lighting*detail+spec)*exp(-.067*contact)+noise*.02,alpha*.96);
+    // Same contact shadow as the erase pass, which this layer paints over.
+    vec3 c=base+axes*p-cupBase;
+    float ch=dot(c,cupUp);
+    float shade=cupSize.x>0.&&abs(ch)<.03?.28*(1.-smoothstep(cupSize.x*.5-.005,cupSize.x*.5+.035,length(c-ch*cupUp))):0.;
+    result=vec4((tex*lighting*detail+spec)*exp(-.067*contact)*(1.-shade)+noise*.02,alpha*.96);
   }else if(layer==1){
     if(styles.y==0)discard;
     // Only a new, fully observed seat can opt into projecting a labelled
