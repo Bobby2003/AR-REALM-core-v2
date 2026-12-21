@@ -133,7 +133,9 @@ export async function createObjects(gl,shader,draw){
     const top=wood?[.64,.43,.27]:[.44,.48,.49],leg=[.2,.21,.22];
     const body=wood?[.45,.29,.18]:[.25,.27,.28],front=wood?[.55,.37,.23]:[.33,.35,.36];
     part('box',[0,-.032,0],[w*.5,.032,d*.50],top,wood?1:4);
-    const dx=Math.min(.34,w*.33),x=-w*.46+dx*.5;
+    // The original desk is not erased, and its own legs stand at the ends.
+    // Set the pedestal in from the end so it does not half-cover a real leg.
+    const dx=Math.min(.34,w*.33),x=-w*.5+Math.min(.15,w*.08)+dx*.5;
     for(const z of [-1,1])part('box',[w*.43,-h/2,z*d*.41],[.027,h/2,.027],leg,3);
     part('box',[x,-h/2,-.01],[dx*.50,h*.49,d*.43],body,wood?1:0);
     for(let j=0;j<3;j++){

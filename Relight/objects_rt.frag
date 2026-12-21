@@ -103,13 +103,15 @@ void main(){
   // Structured-light depth error grows with the square of range.
   float rise=origin.y+z*dir.y,band=.01+.0045*z*z;
   bool onDesk=layer==0&&id!=1&&z>.2&&abs(rise)<band&&
-    all(lessThan(abs((origin+z*dir).xz),dims.xz*.5+(z<1.4?.8:.02)));
+    all(lessThan(abs((origin+z*dir).xz),dims.xz*.5+(z<2.2?.8:.02)));
+  // Farther away the noise is larger, so average over a wider neighbourhood.
+  float reach=z<1.4?3.:6.;
   // Unlabelled pixels also need a flat neighbourhood, which rejects the rims
   // and tops of low objects such as a closed laptop. The mean height is
   // tested so sensor noise does not flip single pixels in and out.
   float mean=rise;
   for(int i=0;i<4&&onDesk;i++){
-    vec2 o=3.*(i==0?vec2(-1,0):i==1?vec2(1,0):i==2?vec2(0,-1):vec2(0,1));
+    vec2 o=reach*(i==0?vec2(-1,0):i==1?vec2(1,0):i==2?vec2(0,-1):vec2(0,1));
     vec2 q=uv+o/res;
     float zq=dot(textureLod(dataMap,q,0.).rg,vec2(.255,65.28));
     vec3 dq=M*vec3((q*res-.5-K.zw)/K.xy,1.);
@@ -135,16 +137,28 @@ void main(){
     }
     if(count==0.)discard;
     mean/=count;
-    // The blur trail of the old object is usually one or two directions;
-    // the surrounding surface outvotes it.
-    vec3 sum=vec3(0.);float weight=0.;
-    for(int i=0;i<8;i++){
-      if(near[i]==0.)continue;
-      vec3 e=found[i]-mean;
-      float k=near[i]*exp(-dot(e,e)/.012);
-      sum+=k*found[i];weight+=k;
+    // Interpolate across the axis whose two ends agree best, so an edge such
+    // as the desk front or a poster border continues through the hole instead
+    // of blending the surfaces above and below it.
+    vec3 fill=vec3(0.);float best=1e9;
+    for(int i=0;i<4;i++){
+      if(near[i]==0.||near[i+4]==0.)continue;
+      vec3 e=found[i]-found[i+4];
+      float cost=dot(e,e);
+      if(cost<best){best=cost;fill=mix(found[i],found[i+4],near[i+4]/(near[i]+near[i+4]));}
     }
-    result=vec4(sum/max(weight,1e-6)+noise*.02,1.);
+    if(best>.03){
+      // Fall back to the colour-consistent mean when no axis is clean.
+      vec3 sum=vec3(0.);float weight=0.;
+      for(int i=0;i<8;i++){
+        if(near[i]==0.)continue;
+        vec3 e=found[i]-mean;
+        float k=near[i]*exp(-dot(e,e)/.012);
+        sum+=k*found[i];weight+=k;
+      }
+      fill=sum/max(weight,1e-6);
+    }
+    result=vec4(fill+noise*.02,1.);
     return;
   }
   if(id!=layer+1&&!onDesk)discard;
