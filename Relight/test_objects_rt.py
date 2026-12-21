@@ -284,6 +284,48 @@ class ObjectTests(unittest.TestCase):
         self.assertGreater(np.count_nonzero((mask==4)&hit),.5*hit.sum())
         self.assertFalse(np.any((mask==4)&(self.depth[::2,::2]==0)))
 
+    def add_shelf(self,mode):
+        # Extend the upper section around a measured opening. A broad
+        # tray and the mug have the same visible wall inside the radius.
+        if mode=='separate':
+            hit=self.cylinder(radius=.047,height=.11,level=.5,opening=.035)
+        else:
+            hit,_=self.cluttered_cup()
+        y,x=np.indices(self.ids.shape)
+        z=.39*self.K[1]/np.maximum(2*y-self.K[3],1.)
+        dx=(2*x-self.K[2])*z/self.K[0]-.11
+        dz=z-1.08
+        shelf=(abs(dx)<.16)&(dz>-.095)&(dz<.125)&~hit
+        if mode=='side':
+            shelf&=dx<0
+        elif mode=='strip':
+            shelf&=abs(dz)<.018
+        elif mode=='separate':
+            # Leave a full pixel gap even where perspective compresses depth.
+            shelf&=cv2.dilate(hit.astype('B'),np.ones((3,3),'B'))==0
+        self.depth[::2,::2][shelf]=np.rint(1000*z[shelf]).astype('H')
+        self.ids[shelf]=0
+        return hit
+
+    def test_opening_in_a_broad_tray_is_not_a_cup(self):
+        self.add_shelf('tray')
+        for i in range(5):
+            info,mask=self.frame(i)
+            self.assertNotIn('cup',info['anchors'])
+            self.assertFalse((mask==4).any())
+        self.assertIn('desk',info['anchors'])
+        self.assertNotIn('cup',self.s.tracks)
+
+    def test_rim_accepts_one_sided_thin_or_disconnected_clutter(self):
+        for mode in ('side','strip','separate'):
+            with self.subTest(mode=mode):
+                self.setUp()
+                hit=self.add_shelf(mode)
+                for i in range(5):
+                    info,mask=self.frame(i)
+                self.assertIn('cup',info['anchors'])
+                self.assertGreater(np.count_nonzero(hit&(mask==4)),.4*hit.sum())
+
     def test_high_bridge_split_requires_recent_confirmation(self):
         signed=np.zeros(self.ids.shape,'f')
         signed[80:112,100:118]=signed[80:112,160:178]=.105
