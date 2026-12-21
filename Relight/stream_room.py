@@ -209,6 +209,20 @@ class Structure:
         return eq,eq
 
     @staticmethod
+    def extend_connected(mask,candidates,support):
+        # Component labels are dense. Index only candidate pixels and
+        # mark their whole component if it touches measured support.
+        if not candidates.any() or not support.any():
+            return
+        count,labels=cv2.connectedComponents(candidates.astype('B'))
+        touch=cv2.dilate(support.astype('B'),np.ones((7,7),'B'))
+        linked=np.zeros(count,bool)
+        linked[labels[(touch!=0)&candidates]]=True
+        if linked.any():
+            pixels=np.flatnonzero(candidates)
+            mask.flat[pixels]|=linked[np.take(labels,pixels)]
+
+    @staticmethod
     def pack_map(z,clean,alpha,softness,cable,floor_id,broad):
         # Keep the fallback softness in bytes and interleave the four
         # channels once. A nonzero material selects the packed ID/alpha.
@@ -237,29 +251,36 @@ class Structure:
         ys,xs = np.s_[::3,::3]
         rays = self.ray[ys,xs]@R.T
         colors = rgb[ys,xs].astype('f')/255.
-        for j,axis in enumerate(np.vstack([np.eye(3),-np.eye(3)])):
-            m = (rays@axis>.69)
-            if m.sum()>90:
-                self.env[j] = .92*self.env[j]+.08*np.clip((colors[m]**2.2).mean(0),.1,.85)
-        win=(lab[ys,xs]==4)&(colors.mean(2)>.63)
-        if win.sum()>80 and good:
-            direction=rays[win].mean(0)
-            distances=[-(eq[:3]@eye+eq[3])/(eq[:3]@direction)
-                       for k,eq in self.planes if k==1 and eq[:3]@direction<-.63]
-            hit=[t for t in distances if .65<t<5.]
-            dist=float(np.median(hit)) if hit else 3.
-            pos=eye+direction*(dist-.08)
-            self.window=pos if self.window is None else self.window*.978+pos*.022
+        # The six axes are signed coordinate selectors. Gather RGB samples
+        # by flat index to preserve raster order without repeated mask scans.
+        for j in range(6):
+            m=rays[:,:,j]>.69 if j<3 else rays[:,:,j-3]<-.69
+            indices=np.flatnonzero(m)
+            if len(indices)>90:
+                samples_rgb=np.take(colors.reshape(-1,3),indices,axis=0)
+                self.env[j]=.92*self.env[j]+.08*np.clip((samples_rgb**2.2).mean(0),.1,.85)
+        win=lab[ys,xs]==4
+        if good and np.count_nonzero(win)>80:
+            win&=colors.mean(2)>.63
+            if np.count_nonzero(win)>80:
+                direction=rays[win].mean(0)
+                distances=[-(eq[:3]@eye+eq[3])/(eq[:3]@direction)
+                           for k,eq in self.planes if k==1 and eq[:3]@direction<-.63]
+                hit=[t for t in distances if .65<t<5.]
+                dist=float(np.median(hit)) if hit else 3.
+                pos=eye+direction*(dist-.08)
+                self.window=pos if self.window is None else self.window*.978+pos*.022
         # Fill only small interior gaps with consistent measured depths on opposing sides.
         z=depth.copy()
         valid=(z>220)&(z<6000)
         z[~valid]=0
-        for axis in [1,0]:
-            a,b=np.roll(z,3,axis),np.roll(z,-3,axis)
-            fill=(z==0)&(a>0)&(b>0)&(cv2.absdiff(a,b)<55)
-            if axis: fill[:,:3]=False; fill[:,-3:]=False
-            else: fill[:3]=False; fill[-3:]=False
-            z[fill]=((a[fill]+b[fill])//2)
+        # Use interior views, horizontally first so the vertical pass can
+        # reuse newly filled pixels. The validated sum fits in uint16.
+        for a,mid,b in ((z[:,:-6],z[:,3:-3],z[:,6:]),(z[:-6],z[3:-3],z[6:])):
+            if not mid.size:
+                continue
+            fill=(mid==0)&(a>0)&(b>0)&(cv2.absdiff(a,b)<55)
+            cv2.copyTo((a+b)>>1,fill.view('B'),mid)
         p=eye+rays*(z[ys,xs,None]*.001).astype('f')
         ids=np.zeros_like(lab)
         planes=[]
@@ -340,7 +361,8 @@ class Structure:
         for k in (2,3,1):
             if not good: break
             mask=(lab[ys,xs]==k)&(z[ys,xs]>0)
-            pts=p[mask]
+            samples=np.take(p.reshape(-1,3),np.flatnonzero(mask),axis=0)
+            pts=samples
             fits=[]
             parallel=False
             for _ in range(3 if k==1 else 1):
@@ -373,10 +395,11 @@ class Structure:
                         break
                     parallel=True
                 fits.append((eq,anchor))
-                pts=pts[abs(pts@eq[:3]+eq[3])>.10]
+                if k==1:
+                    pts=pts[abs(pts@eq[:3]+eq[3])>.10]
             for index,(eq,anchor) in enumerate(fits):
                 if k==1 and len(fits)==1 and tuple(anchor) in self.trusted_walls:
-                    eq=self.refine_wall(p[mask],eq)
+                    eq=self.refine_wall(samples,eq)
                 basis.append((self.wall_material(anchor) if k==1 else anchor).tolist())
                 planes.append([k,*eq.tolist()])
                 den=cv2.transform(self.ray,(eq[:3]@R)[None])
@@ -402,12 +425,7 @@ class Structure:
                     halo=cv2.dilate(support.astype('B'),np.ones((17,17),'B'))
                     support|=(halo>0)&wall_neutral
                     cand_neutral=wall_neutral&((high-low)<28)
-                    if cand_neutral.any() and support.any():
-                        _,cc_n=cv2.connectedComponents(cand_neutral.astype('B'))
-                        touch_n=cv2.dilate(support.astype('B'),np.ones((7,7),'B'))>0
-                        linked_n=np.unique(cc_n[touch_n&(cc_n>0)])
-                        if linked_n.size:
-                            support|=np.isin(cc_n,linked_n)
+                    self.extend_connected(support,cand_neutral,support)
                 if k==2:
                     # Recover dim floor beneath desks where semantic logits favour furniture.
                     halo=cv2.dilate(support.astype('B'),np.ones((47,47),'B'))
@@ -421,18 +439,17 @@ class Structure:
                     # Bridge wider IR-washed z==0 holes on bright neutral white walls
                     # when directly connected to measured support on the same plane.
                     cand=region&(z==0)&((high-low)<28)&(gray>110)
-                    if cand.any() and support.any():
-                        _,cc_z=cv2.connectedComponents(cand.astype('B'))
-                        touch=cv2.dilate(support.astype('B'),np.ones((7,7),'B'))>0
-                        linked=np.unique(cc_z[touch&(cc_z>0)])
-                        if linked.size:
-                            extend|=np.isin(cc_z,linked)
+                    self.extend_connected(extend,cand,support)
                 if k==2:
                     extend&=((gray>36)|warm)&(cv2.absdiff(broad,gray)<17)
                 z[extend]=(hit[extend]*1000).astype('H')
                 ids[support|extend]=len(planes)
         if timing is not None:
             timing['planes_ns']=time.perf_counter_ns()
+        # Optional scheduling experiment: let the two CPU-heavy stages
+        # finish before starting the tracker for this same capture.
+        if callable(object_data):
+            object_data=object_data()
         # Keep foreground silhouettes, dark trim, highlights and saturated objects intact.
         near = cv2.erode(np.where(z>0,z,65535).astype(np.uint16),np.ones((3,3),np.uint8))
         ids[(z.astype('i')-near>85)|(lab==4)]=0
@@ -686,6 +703,7 @@ class Stream(threading.Thread):
         if os.getenv('LS_OBJECTS')=='1':
             from objects_rt import ObjectTracker
             self.objects=ObjectTracker(intr)
+        self.after_planes=self.objects is not None and os.getenv('LS_TRACK_AFTER_PLANES')=='1'
         self.out,self.write=out,write
         self.pending=None
         self.cv=threading.Condition()
@@ -740,6 +758,17 @@ class Stream(threading.Thread):
 
     def run(self):
         epoch=-1
+        extra=None
+
+        def submit_tracking():
+            # Called synchronously by the writer. Keep the submitted future
+            # for the failure path even if packet construction raises.
+            nonlocal extra
+            assert self.objects is not None
+            rgb,depth,T,seq,_,_,good,generation=item
+            extra=tracker.submit(self.objects.update,rgb,depth,T,ids,seq,good,generation!=epoch)
+            return extra
+
         # The executor starts its one worker only when objects are enabled.
         with ThreadPoolExecutor(max_workers=1,thread_name_prefix='objects') as tracker, \
                 (self.out/'stream.jsonl').open('w') as log:
@@ -750,14 +779,13 @@ class Stream(threading.Thread):
                     (item,labels),self.ready=self.ready,None
                     timing=self.counts.copy() if self.counts is not None else None
                 try:
-                    extra=None
+                    extra=job=None
                     if timing is not None:
                         start=time.perf_counter_ns()
                     if self.objects:
                         labels,ids=labels
-                        rgb,depth,T,seq,stamp,replay,good,generation=item
-                        extra=tracker.submit(self.objects.update,rgb,depth,T,ids,seq,good,generation!=epoch)
-                    packet,head=self.scene.packet(*item[:-1],item[-1]!=epoch,labels,extra,timing)
+                        job=submit_tracking if self.after_planes else submit_tracking()
+                    packet,head=self.scene.packet(*item[:-1],item[-1]!=epoch,labels,job,timing)
                     epoch=item[-1]
                     self.write(self.out/'current.rgbd',packet)
                     if timing is not None:
@@ -769,6 +797,8 @@ class Stream(threading.Thread):
                         print('stream capture',item[3],flush=True)
                     row={k:head[k] for k in ('seq','stamp','coverage','filled','ms','good')}
                     if timing is not None:
+                        if self.after_planes:
+                            timing['tracking_after_planes']=True
                         geometry=timing.pop('geometry_ns')
                         joined=timing.pop('joined_ns',geometry)
                         # Compute deltas after publication, outside every measured stage.

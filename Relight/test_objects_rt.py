@@ -855,6 +855,12 @@ class ObjectTests(unittest.TestCase):
         self.assertEqual(outputs,[(i,dict(seq=i,reset=True),bytes([i])*self.ids.size) for i in (1,3)])
 
     def test_stream_resets_after_tracker_or_geometry_failure(self):
+        for after_planes in (False,True):
+            with self.subTest(after_planes=after_planes), patch.dict(
+                    os.environ,LS_TRACK_AFTER_PLANES=str(int(after_planes))):
+                self.check_stream_failure(after_planes)
+
+    def check_stream_failure(self,after_planes):
         from stream_room import Stream
         from test_stream_room import RoomStreamTests
         scene=RoomStreamTests._scene()
@@ -891,7 +897,9 @@ class ObjectTests(unittest.TestCase):
             finally:
                 stream.close()
         self.assertEqual(sequences,[1,3,5])
-        self.assertEqual(resets,[True,False,True,False,True])
+        # Frame 4 fails before the deferred submission point. In either
+        # schedule the first successful update afterwards must reset.
+        self.assertEqual(resets,[True,False,True,True] if after_planes else [True,False,True,False,True])
 
     def test_stream_packet_uses_current_frame(self):
         from stream_room import Stream

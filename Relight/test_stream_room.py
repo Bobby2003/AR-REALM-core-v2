@@ -28,6 +28,40 @@ class RoomStreamTests(unittest.TestCase):
         raw=np.frombuffer(packet,'B',depth.size*4,offset=offset).reshape(*depth.shape,4)
         return raw[:,:,2]>>5,meta
 
+    def test_depth_holes_use_interior_neighbours_in_horizontal_then_vertical_order(self):
+        scene=self._scene()
+        z=np.zeros((480,640),'H')
+        sampled=z[::2,::2]
+        sampled[17,17]=1000
+        sampled[17,23]=1053
+        sampled[23,20]=1027
+        sampled[60,7]=1500
+        sampled[60,13]=1555
+        sampled[50,3]=sampled[50,-3]=900
+        packet,_=scene.packet(np.zeros((*z.shape,3),'B'),z,np.eye(4,dtype='f'),
+                              1,0,False,False,True,np.zeros_like(z,'B'))
+        start=4+int.from_bytes(packet[:4],'little')
+        raw=np.frombuffer(packet,'B',z.size*4,offset=start).reshape(*z.shape,4)
+        decoded=raw[::2,::2,0].astype('H')+raw[::2,::2,1].astype('H')*256
+        expected=sampled.copy()
+        expected[17,20]=expected[20,20]=1026
+        np.testing.assert_array_equal(decoded,expected)
+
+    def test_component_growth_excludes_background_and_disconnected_regions(self):
+        mask=np.zeros((40,60),bool)
+        mask[10,10]=True
+        candidates=np.zeros_like(mask)
+        candidates[10,13:30]=True
+        candidates[11:14,30]=True  # Diagonally connected.
+        candidates[10,34:54]=True
+        expected=mask.copy()
+        expected[:,:31]|=candidates[:,:31]
+        Structure.extend_connected(mask,candidates,mask)
+        np.testing.assert_array_equal(mask,expected)
+        previous=mask.copy()
+        Structure.extend_connected(mask,~candidates,np.zeros_like(mask))
+        np.testing.assert_array_equal(mask,previous)
+
     def test_packed_depth_material_and_softness_match_byte_layout(self):
         rng=np.random.default_rng(68)
         shape=(32,48)
@@ -51,7 +85,7 @@ class RoomStreamTests(unittest.TestCase):
         depth=np.zeros((480,640),'H')
         rgb=np.full((480,640,3),121,'B')
         labels=np.zeros_like(depth,'B')
-        def run(objects,timed):
+        def run(objects,timed,late=False):
             scene=self._scene()
             scene.predict=lambda im,full=False:(labels,labels[::2,::2]) if full else labels
             packets=[]
@@ -63,7 +97,8 @@ class RoomStreamTests(unittest.TestCase):
             if not timed:
                 ticks=[]
             with tempfile.TemporaryDirectory() as tmp, patch('stream_room.Structure',return_value=scene), \
-                    patch.dict(os.environ,LS_OBJECTS=str(int(objects)),LS_STREAM_TIMING=str(int(timed)),LS_EVIDENCE=''), \
+                    patch.dict(os.environ,LS_OBJECTS=str(int(objects)),LS_STREAM_TIMING=str(int(timed)),
+                               LS_TRACK_AFTER_PLANES=str(int(late)),LS_EVIDENCE=''), \
                     patch('stream_room.time.perf_counter_ns',side_effect=[n*1000000 for n in ticks]) as clock:
                 stream=Stream(Path(tmp),scene.intr,write)
                 try:
@@ -84,7 +119,11 @@ class RoomStreamTests(unittest.TestCase):
             with self.subTest(objects=objects):
                 plain,baseline=run(objects,False)
                 packet,row=run(objects,True)
+                later,delayed=run(objects,True,late=True)
                 self.assertEqual(packet,plain)
+                self.assertEqual(later,plain)
+                self.assertEqual(delayed['timing'].pop('tracking_after_planes',False),objects)
+                self.assertEqual(delayed['timing'],row['timing'])
                 self.assertNotIn('timing',baseline)
                 self.assertEqual(row.pop('timing'),dict(
                     pushed=2,predicted=1,pending_overwrites=1,ready_overwrites=0,
