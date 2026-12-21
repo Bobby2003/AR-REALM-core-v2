@@ -39,6 +39,107 @@ class ObjectTests(unittest.TestCase):
     def frame(self,i,**kwargs):
         return self.s.update(self.rgb,self.depth,self.eye,self.ids,i,**kwargs)
 
+    def test_rejected_desk_cannot_perturb_window_samples(self):
+        self.window()
+        # An imperfect rim makes changes in the RANSAC samples observable.
+        rng=np.random.default_rng(1)
+        rim=rng.normal(2300,15,(480,400)).astype('H')
+        self.depth[:,120:520]=np.where(self.depth[:,120:520]>0,rim,0)
+        extra=self.ids.copy()
+        extra[40:190,10:55]=33  # Vertical wall. Rejected as a tabletop.
+        other=ObjectTracker(self.K)
+        for seq in range(3):
+            base,mask=self.frame(seq)
+            noisy,other_mask=other.update(self.rgb,self.depth,self.eye,extra,seq)
+            self.assertEqual(base,noisy)
+            np.testing.assert_array_equal(mask,other_mask)
+        self.assertEqual(set(base['anchors']),{'window'})
+        self.frame(0,reset=True)
+        self.frame(1)
+        self.assertEqual(self.frame(2)[0],dict(base,generation=base['generation']+1))
+
+    def chair_view(self,rise,lateral=0):
+        # Vertical backrest and a horizontal seat in the same world frame.
+        y,x=np.indices(self.depth.shape)
+        u,v=(x-self.K[2])/self.K[0],(y-self.K[3])/self.K[1]
+        back=(abs(u*1.5-lateral)<.23)&(v*1.5>=rise-.18)&(v*1.5<rise+.30)
+        z=(rise+.30)/np.maximum(v,.01)
+        seat=(z>1.02)&(z<=1.5)&(abs(z*u-lateral)<.23)
+        self.depth[:]=np.rint(1000*np.where(back,1.5,np.where(seat,z,0))).astype('H')
+        self.ids[:]=75*(self.depth[::2,::2]>0)
+        self.rgb.fill(90)
+        self.eye[1,3]=-rise
+
+    def test_model_override_uses_visible_side_without_moving_fabric(self):
+        for lateral in (-1.,1.):
+            self.chair_view(0,lateral)
+            for i in range(4):
+                info,mask=self.frame(i,reset=i==0)
+            anchor=info['anchors']['chair']
+            model=anchor['model']
+            self.assertIsNotNone(model)
+            self.assertLess(abs(model['center'][0]-lateral),abs(anchor['center'][0]-lateral))
+            self.assertGreaterEqual(model['size'][0],anchor['size'][0])
+            self.assertTrue((mask==2).any())
+            self.assertEqual(json.loads(json.dumps(info,allow_nan=False)),info)
+
+    def test_unresolved_side_fragment_disables_model_only(self):
+        self.chair_view(0,1.)
+        for i in range(4):
+            info,mask=self.frame(i)
+        self.assertIn('chair',info['anchors'])
+        old=mask.copy()
+        narrow=self.ids==75
+        narrow[:,:-6]=False
+        model=self.s.chair_model(self.s.tracks['chair'],narrow,np.zeros_like(self.ids),90)
+        self.assertIsNone(model)
+        np.testing.assert_array_equal(self.s.mask,old)
+
+    def test_back_only_uses_measured_support_without_renewing_track(self):
+        self.chair_view(0)
+        for i in range(4):
+            full=self.frame(i)[0]
+        source=full['anchors']['chair']
+        self.chair_view(.58)
+        self.depth[395:420,305:334]=780
+        self.depth[428:448,307:331]=0
+        for i in range(4,13):
+            info,mask=self.frame(i)
+            anchor=info['anchors']['chair']
+            self.assertEqual(anchor['partial'],'back')
+            self.assertEqual(anchor['center'],source['center'])
+            self.assertEqual(anchor['hits'],source['hits'])
+            self.assertLess(anchor['confidence'],source['confidence'])
+            self.assertGreater((mask==2).sum(),500)
+            self.assertFalse(mask[self.depth[::2,::2]!=1500].any())
+        self.assertFalse(self.frame(13)[1].any())
+        self.assertNotIn('chair',self.s.tracks)
+
+    def test_back_plane_and_known_floor_are_not_enough_to_start(self):
+        self.chair_view(0)
+        self.depth[self.depth!=1500]=0
+        self.ids[:]=75*(self.depth[::2,::2]>0)
+        self.s.floor=np.array([0,.75,0],dtype='f')
+        for i in range(5):
+            info,mask=self.frame(i)
+            self.assertNotIn('chair',info['anchors'])
+            self.assertFalse(mask.any())
+        self.assertNotIn('chair',self.s.tracks)
+
+    def test_unrelated_or_unconfirmed_back_is_not_a_chair(self):
+        self.chair_view(0)
+        for i in range(4):
+            self.frame(i)
+        self.chair_view(.58)
+        self.depth[self.depth>0]=1700
+        self.assertFalse(self.frame(4)[1].any())
+        self.chair_view(.58)
+        self.ids[186:212,143:177]=12
+        self.assertFalse(self.frame(5)[1].any())
+        self.chair_view(.58)
+        self.assertFalse(self.frame(6,reset=True)[1].any())
+        self.assertFalse(self.frame(7)[1].any())
+
     def test_rotated_world_and_start_index(self):
         self.desk()
         trans=self.eye.copy()

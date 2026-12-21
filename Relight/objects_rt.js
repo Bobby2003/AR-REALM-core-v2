@@ -159,8 +159,10 @@ export async function createObjects(gl,shader,draw){
       const label=a?'已定位 · '+a.hits+' 次':'未检测';
       if(state.textContent!==label){state.textContent=label;state.className=a?'on':''}
       for(const [key] of fields){
-        controls[key].disabled=!a||!edited||(key==='table'&&!a.model);
-        controls[key].title=a&&key==='table'&&!a.model?'正在寻找桌沿':'';
+        const needEdge=a&&key==='table'&&!a.model;
+        const needBack=a&&key==='seat'&&a.model===null;
+        controls[key].disabled=!a||!edited||needEdge||needBack;
+        controls[key].title=needEdge?'正在寻找桌沿':needBack?'正在确认靠背宽度':'';
       }
       if(debug&&a){
         const [x,y,r,b]=a.box;
@@ -196,7 +198,11 @@ export async function createObjects(gl,shader,draw){
     if(!debug){
       gl.enable(gl.DEPTH_TEST);gl.clear(gl.DEPTH_BUFFER_BIT);
       for(const [id,key,layer,fn] of [['desk','table',4,desk],['chair','seat',5,chair],['cup','mug',6,cup]]){
-        const model=key==='table'?active[id]?.model:active[id];
+        const a=active[id];
+        // Old packets have no chair model override. An explicit null disables
+        // the mesh only, while leaving measured fabric pixels available.
+        let model=key==='table'?a?.model:a;
+        if(key==='seat'&&a?.model!==undefined)model=a.model&&{...a,...a.model};
         if(model&&style(key)){
           anchor(model);gl.uniform1i(loc('layer'),layer);fn(model.size,model);
         }
