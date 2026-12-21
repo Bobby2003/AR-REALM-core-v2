@@ -1,0 +1,104 @@
+diff --git a/Relight/stream.frag b/Relight/stream.frag
+index a9e2249..b0b3992 100644
+--- a/Relight/stream.frag
++++ b/Relight/stream.frag
+@@ -18,7 +18,7 @@ uniform int mode;
+ uniform float power;
+ out vec4 result;
+ vec2 size;
+-vec4 raw(vec2 p){return texture(dataMap,(p+.5)/size);}
++vec4 raw(vec2 p){return textureLod(dataMap,(p+.5)/size,0.);}
+ float depth(vec2 p){return dot(raw(p).rg,vec2(.255,65.28));}
+ vec3 ray(vec2 p){return rot*vec3((p-intr.zw)/intr.xy,1.);}
+ vec3 unit(vec3 a){return a*inversesqrt(max(1e-10,dot(a,a)));}
+@@ -41,7 +41,7 @@ void main(){
+  size=vec2(textureSize(photo,0));
+  vec2 p=vec2(gl_FragCoord.x,size.y-gl_FragCoord.y)-.5;
+  vec2 uv=(p+.5)/size;
+- vec3 rgb=texture(photo,uv).rgb;
++ vec3 rgb=textureLod(photo,uv,0.).rgb;
+  result=vec4(rgb,1.);
+  if(mode==0)return;
+  vec4 dat=raw(p);
+@@ -72,14 +72,14 @@ void main(){
+    vec3 old=transpose(prevRot)*(eye+ray(p)*z-prevEye);
+    vec2 st=(intr.xy*old.xy/max(.1,old.z)+intr.zw+.5)/size;
+    if(old.z>.2&&all(greaterThan(st,vec2(0)))&&all(lessThan(st,vec2(1)))){
+-     vec4 prevData=texture(pastDepth,st);
++     vec4 prevData=textureLod(pastDepth,st,0.);
+      float err=abs(dot(prevData.rg,vec2(.255,65.28))-old.z);
+      int oldTag=int(round(prevData.b*255.));
+      int oldId=oldTag>160?oldTag-161:oldTag/32-1;
+      // Introduce newly classified regions softly, without extending old
+      // classifications into occluders or across tracking discontinuities.
+      if(oldId<0||previousKind[oldId]!=k){
+-       float match=1.-smoothstep(.04,.15,length(texture(past,st).rgb-rgb));
++       float match=1.-smoothstep(.04,.15,length(textureLod(past,st,0.).rgb-rgb));
+        historyWeight-=.12*match*(1.-smoothstep(.015,.055,err));
+      }
+    }
+@@ -92,7 +92,7 @@ void main(){
+  for(int j=0;j<12;j++){
+    float a=float(j)*2.4;
+    vec2 q=p+vec2(cos(a),sin(a))*(8.+float(j)*3.7);
+-   vec3 neighbor=texture(photo,(q+.5)/size).rgb;
++   vec3 neighbor=textureLod(photo,(q+.5)/size,0.).rgb;
+    float w=1.-smoothstep(.08,.35,length(chroma-neighbor/max(.08,luma(neighbor))));
+    surround+=pow(raw(q).a,2.2)*w;weights+=w;
+  }
+@@ -136,8 +136,8 @@ void main(){
+    vec3 prev=transpose(prevRot)*(eye+d*z-prevEye);
+    vec2 st=(intr.xy*prev.xy/max(prev.z,.1)+intr.zw+.5)/size;
+    if(all(greaterThan(st,vec2(0)))&&all(lessThan(st,vec2(1)))){
+-     float prevZ=dot(texture(pastDepth,st).rg,vec2(.255,65.28));
+-     vec3 other=texture(past,st).rgb;
++     float prevZ=dot(textureLod(pastDepth,st,0.).rg,vec2(.255,65.28));
++     vec3 other=textureLod(past,st,0.).rgb;
+      float consistent=(1.-smoothstep(.013,.055,abs(prevZ-prev.z)))*(1.-smoothstep(.05,.19,length(rgb-other)));
+      base=mix(base,linearize(other),.42*consistent);
+    }
+@@ -148,7 +148,7 @@ void main(){
+    for(int i=0;i<4;i++){
+      vec2 q=p+vec2(i==0?1:i==1?-1:0,i==2?1:i==3?-1:0);
+      float w=1.-smoothstep(.01,.045,abs(depth(q)-z));
+-     sum+=linearize(texture(photo,(q+.5)/size).rgb)*w;weight+=w;
++     sum+=linearize(textureLod(photo,(q+.5)/size,0.).rgb)*w;weight+=w;
+    }
+    result=vec4(pow(sum/weight,vec3(1./2.2)),1.);return;
+  }
+@@ -185,7 +185,7 @@ void main(){
+        if(t>lengthRay-.25)break;
+        vec3 q=(start+travel*(t/lengthRay)-origin)/(vec3(128,80,128)*.085);
+        if(any(lessThan(q,vec3(.01)))||any(greaterThan(q,vec3(.99))))break;
+-       peak=max(peak,texture(occupancy,q).r*smoothstep(.25,.58,lengthRay-t));
++       peak=max(peak,textureLod(occupancy,q,0.).r*smoothstep(.25,.58,lengthRay-t));
+      }
+      transmission+=1.-.83*smoothstep(.24,.86,peak);
+    }
+@@ -219,7 +219,7 @@ void main(){
+        vec2 dir=vec2(cos(angle),sin(angle));
+        for(int j=1;j<=2;j++){
+          vec2 dx=dir*(4.*float(j))/size;
+-         float lo=min(luma(texture(photo,uv-dx).rgb),luma(texture(photo,uv+dx).rgb));
++         float lo=min(luma(textureLod(photo,uv-dx,0.).rgb),luma(textureLod(photo,uv+dx,0.).rgb));
+          ridge=max(ridge,lo-luma(rgb));
+        }
+      }
+@@ -303,7 +303,7 @@ void main(){
+         for(int s=1;s<=12;s++){
+           vec3 q=(pos+dir*(.12+.092*float(s))-origin)/(vec3(128,80,128)*.085);
+           if(any(lessThan(q,vec3(.01)))||any(greaterThan(q,vec3(.99))))break;
+-          peak=max(peak,texture(occupancy,q).r);
++          peak=max(peak,textureLod(occupancy,q,0.).r);
+         }
+         canopy+=smoothstep(.17,.80,peak);
+       }
+@@ -320,7 +320,7 @@ void main(){
+         float surface=depth(q);
+         if(surface>.2&&test.z>surface&&test.z-surface<.10){
+           float blurred=raw(q).a;
+-          reflectedRGB=mix(vec3(blurred*blurred),linearize(texture(photo,(q+.5)/size).rgb),.22);
++          reflectedRGB=mix(vec3(blurred*blurred),linearize(textureLod(photo,(q+.5)/size,0.).rgb),.22);
+           break;
+         }
+       }
