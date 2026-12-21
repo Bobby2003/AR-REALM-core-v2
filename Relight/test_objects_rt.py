@@ -359,6 +359,82 @@ class ObjectTests(unittest.TestCase):
         for i in range(5):
             self.assertFalse(self.frame(i)[1].any())
 
+    def desk_patches(self, *intervals, near=.85, far=1.5):
+        """Separate horizontal supports in camera metres."""
+        self.ids.fill(0)
+        self.depth.fill(0)
+        self.desk()
+        z=self.depth*.001
+        x=(np.arange(z.shape[1])-self.K[2])*z/self.K[0]
+        visible=(z>near)&(z<far)
+        visible&=np.logical_or.reduce([(x>lo)&(x<hi) for lo,hi in intervals])
+        self.depth[~visible]=0
+        self.ids[~visible[::2,::2]]=0
+
+    def test_desk_rectangle_axes_are_invariant_to_world_coordinates(self):
+        # A tied minimum rectangle can flip width and depth by 90 degrees
+        # when the same points are rounded in two different world frames.
+        self.desk_patches((-.25,.25),near=.84,far=1.44)
+        for i in range(4):
+            original,mask=self.frame(i)
+        expected=original['anchors']['desk']
+        for seed in (10,13,19):
+            with self.subTest(seed=seed):
+                pose=np.eye(4)
+                rotation=np.random.default_rng(seed).uniform(-1,1,3)
+                pose[:3,:3]=cv2.Rodrigues(rotation)[0]
+                pose[:3,3]=[2.4,-.72,-1.35]
+                other=ObjectTracker(self.K)
+                for i in range(4):
+                    shifted,actual=other.update(self.rgb,self.depth,pose,self.ids,i)
+                desk=shifted['anchors']['desk']
+                np.testing.assert_array_equal(actual,mask)
+                np.testing.assert_allclose(desk['size'],expected['size'],atol=1e-4)
+                for key in ('center','right','up'):
+                    target=pose[:3,:3]@expected[key]
+                    if key=='center':
+                        target+=pose[:3,3]
+                    np.testing.assert_allclose(desk[key],target,atol=1e-4)
+
+    def test_disjoint_nearby_desks_require_new_confirmation(self):
+        self.desk_patches((-.45,-.05))
+        self.frame(1)
+        first,_=self.frame(2)
+        self.assertLess(first['anchors']['desk']['center'][0],-.2)
+        self.assertIsNotNone(self.s.table)
+        self.s.tracks['cup']=dict(seen=self.s.tick)
+        self.desk_patches((.05,.45))
+        info,mask=self.frame(3)
+        self.assertNotIn('desk',info['anchors'])
+        self.assertFalse(mask.any())
+        self.assertIsNone(self.s.table)
+        self.assertNotIn('cup',self.s.tracks)
+        info,_=self.frame(4)
+        desk=info['anchors']['desk']
+        self.assertEqual((desk['first'],desk['hits']),(3,2))
+        self.assertGreater(desk['center'][0],.2)
+
+    def test_larger_neighbor_does_not_steal_visible_desk(self):
+        self.desk_patches((-.46,-.05))
+        self.frame(1)
+        self.frame(2)
+        self.desk_patches((-.40,-.05),(.05,.54))
+        info,mask=self.frame(3)
+        desk=info['anchors']['desk']
+        self.assertEqual((desk['first'],desk['hits']),(1,3))
+        self.assertTrue((mask[:,:160]==1).any())
+        self.assertFalse((mask[:,160:]==1).any())
+
+    def test_partial_desk_keeps_track_but_publishes_only_measured_pixels(self):
+        self.desk_patches((-.53,.53))
+        self.frame(1)
+        self.frame(2)
+        self.desk_patches((.12,.53))
+        info,mask=self.frame(3)
+        desk=info['anchors']['desk']
+        self.assertEqual((desk['first'],desk['hits']),(1,3))
+        self.assertFalse((mask[:,:160]==1).any())
+
     def test_distant_desk_keeps_support_after_resize(self):
         from verify_objects_rt import resized_intrinsics
         y,x=np.indices(self.depth.shape)

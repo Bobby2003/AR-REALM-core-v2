@@ -7,6 +7,7 @@ import numpy as np
 PLANE_TOL = .027
 MAX_TRACK_AGE = 9
 CUP_MATCH = .055
+DESK_MATCH = .58
 KINDS = ('desk', 'chair', 'window', 'cup')
 CLASSES = {'desk': [33, 15], 'chair': [19, 30, 75, 31],
            'window': [8, 63, 18], 'cup': [98, 147, 135]}
@@ -149,11 +150,11 @@ class ObjectTracker:
         cold = kind == 'floor' and not self.gravity_samples and len(points) >= .2 * sub.size
         return fit(points, self.up, horizontal, self.samplers[kind], tol, cold_floor=cold)
 
-    def track(self, kind, center, right, up, dims, mask, confidence):
+    def track(self, kind, center, right, up, dims, mask, confidence, *, support=None):
         if not np.isfinite(center).all() or min(dims) <= 0 or mask.sum()<8:
             return
         prev = self.tracks.get(kind)
-        dist = dict(desk=.58, window=.75, chair=.38, cup=CUP_MATCH)[kind]
+        dist = dict(desk=DESK_MATCH, window=.75, chair=.38, cup=CUP_MATCH)[kind]
         matched = (prev and self.tick-prev['seen'] <= MAX_TRACK_AGE
                    and np.linalg.norm(center-prev['center']) < dist
                    and abs(up@prev['up']) > .90)
@@ -168,6 +169,8 @@ class ObjectTracker:
         if matched:
             # Texture and furniture orientation follow the original instance.
             gain = .18 if kind!='cup' else .25
+            if kind=='desk':
+                gain=.22
             if kind=='window':
                 gain=.48 if mask.sum()>prev['area']*1.15 else .13
                 if mask.sum()<prev['area']*.73:
@@ -183,6 +186,12 @@ class ObjectTracker:
         entry = dict(center=center, right=right, up=up, size=dims,
                      seen=self.tick, hits=hits, area=int(mask.sum()),
                      first=prev['first'] if matched else self.seq)
+        if kind=='desk':
+            entry['support']=support
+            if not matched:
+                # Neither an old edge fit nor its small props belong to a new desk.
+                self.table=None
+                self.tracks.pop('cup',None)
         self.tracks[kind]=entry
         if hits < (3 if kind=='cup' else 2):
             return
@@ -199,38 +208,66 @@ class ObjectTracker:
                                  confidence=round(float(min(.99,confidence*min(1.,.6+.1*hits))),3))
         self.mask[mask] = KINDS.index(kind)+1
 
-    def desk(self):
+    def desk_patches(self, camera, support, area):
+        # Compare measured points, not the filled mask or the bounding box.
+        # Subsample both frames so the nearest-neighbour cost stays bounded.
+        previous=self.tracks.get('desk')
+        merged=cv2.morphologyEx(support.astype('B'),cv2.MORPH_CLOSE,np.ones((11,11),'B'))
+        patches=[]
+        for part,_ in components(merged,600*area,2):
+            solid=part&support
+            pts=camera[solid][::4]
+            if len(pts)<105*area:
+                continue
+            stride=(len(pts)+319)//320
+            sample=pts[::stride]@self.rot.T+self.eye
+            overlap=False
+            if previous and previous['support'] is not None and self.tick-previous['seen']<=MAX_TRACK_AGE:
+                smaller,larger=sorted((sample,previous['support']),key=len)
+                distances,_=cv2.batchDistance(smaller,larger,cv2.CV_32F,
+                                               normType=cv2.NORM_L2SQR,K=1)
+                overlap=(distances<.055**2).mean()>.15
+            patches.append((overlap,solid,pts,sample))
+        # Only break ties between nearby surfaces. A distant dominant
+        # component must start its own track when the view changes.
+        if len(patches)==2 and not patches[0][0] and patches[1][0]:
+            first,second=patches
+            if np.linalg.norm(first[2].mean(0)-second[2].mean(0))<DESK_MATCH:
+                patches.reverse()
+        return patches
+
+    def desk(self, depth):
         # Support counts were tuned on 320-column semantic grids. Scale
         # isotropically for smaller images, keeping physical size gates fixed.
         candidate = self.groups['desk']
         area = min(1., (candidate.shape[1]/320)**2)
         if candidate.sum()<650*area:
             return
-        plane = self.surface(candidate,'desk',.023)
+        # Stay in camera coordinates through RANSAC and rectangle fitting.
+        # Rounding transformed points can change inliers or flip tied edges.
+        camera=self.ray.astype('f',copy=False)*depth[:,:,None]
+        sub=candidate[::2,::2]&self.valid[::2,::2]
+        plane=fit(camera[::2,::2][sub],self.rot.T@self.up,True,self.samplers['desk'],.023)
         if plane is None:
             return
-        up, point = plane
-        if not .10 < (self.eye-point)@up < 1.35:
+        normal, origin = plane
+        up,point=self.rot@normal,self.eye+self.rot@origin
+        if not .10 < (-origin)@normal < 1.35:
             return
         if not self.level(up):
             return
         height = (point-self.floor)@up if self.floor is not None else .74
         if not .50 < height < 1.07:
             return
-        signed = cv2.transform(self.xyz, up[None])-point@up
+        signed = cv2.transform(camera,normal[None])-origin@normal
         support = candidate & (abs(signed)<.032)&self.valid
         if support.sum()<530*area:
             return
         # Find one physically connected patch, excluding the laptop/keyboard.
-        merged = cv2.morphologyEx(support.astype('B'),cv2.MORPH_CLOSE,np.ones((11,11),'B'))
-        for part,_ in components(merged,600*area,2):
-            solid = part&support
-            pts = self.xyz[solid][::4]
-            if len(pts)<105*area:
-                continue
-            r = unit(np.cross(up,self.eye-point))
-            f = np.cross(r,up)
-            xy = (pts-point)@np.stack((r,f),1)
+        r = unit(np.cross(normal,-origin))
+        f = np.cross(r,normal)
+        for overlap,solid,pts,sample in self.desk_patches(camera,support,area):
+            xy = (pts-origin)@np.stack((r,f),1)
             lo,hi = np.percentile(xy,[2,98],axis=0)
             if min(hi-lo)<.18 or max(hi-lo)<.34:
                 continue
@@ -242,8 +279,11 @@ class ObjectTracker:
                 w,d=d,w
             if not (.26<w<2.9 and .16<d<1.95):
                 continue
-            center=point+r*x+f*y
-            right=(r*np.cos(theta)+f*np.sin(theta)).astype('f')
+            # A clipped L-shaped surface can flip between different minimum
+            # rectangles. Temper its centre with the observed support centroid.
+            x,y=(np.array([x,y])+xy.mean(0))*.5
+            center=point+self.rot@(r*x+f*y)
+            right=self.rot@(r*np.cos(theta)+f*np.sin(theta)).astype('f')
             # Match the dominant tabletop colour. Preserve dark edges, other
             # objects, and labels whose colour disagrees with the support.
             colour=np.median(self.rgb[solid][::12],axis=0)
@@ -258,10 +298,14 @@ class ObjectTracker:
             match=similar(29)&(edge<11)
             keep |= dilate(solid,43)&match&self.valid&(abs(signed)<.017)
             keep |= dilate(solid,11)&near&~self.valid&match
+            # Do not extend the mask across the gap to a different measured patch.
+            keep &= ~(support&~solid)
             keep &= cv2.LUT(self.ids,PROTECTED)==0
             if keep.sum()<320*area:
                 continue
-            obj=self.track('desk',center,right,up,[w,height,d],keep,.92)
+            if not overlap:
+                self.tracks.pop('desk',None)
+            obj=self.track('desk',center,right,up,[w,height,d],keep,.92,support=sample)
             if obj is not None:
                 self.table_edge(keep,signed,point,up,height)
                 # A keyboard can be only a few millimetres above a noisy
@@ -720,7 +764,8 @@ class ObjectTracker:
             self.dirs=cv2.transform(self.ray,rot)
             z=depth[::2,::2][:ids.shape[0],:ids.shape[1]]*.001
             self.valid=(z>.22)&(z<6)
-            self.xyz=self.eye+self.dirs*z.astype('f')[:,:,None]
+            z=z.astype('f')
+            self.xyz=self.eye+self.dirs*z[:,:,None]
             for label in (3,5):
                 if np.count_nonzero(ids==label)>700:
                     plane=self.surface(ids==label,'floor' if label==3 else 'ceiling')
@@ -733,7 +778,7 @@ class ObjectTracker:
                             accepted=self.level(normal)
                             if label==3 and accepted and (self.floor is None or (p-self.floor)@self.up<.23):
                                 self.floor=p
-            self.desk()
+            self.desk(z)
             self.chair()
             self.window()
             self.tracks={k:v for k,v in self.tracks.items() if self.tick-v['seen']<=MAX_TRACK_AGE}
