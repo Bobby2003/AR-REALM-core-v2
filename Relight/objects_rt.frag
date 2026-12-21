@@ -7,8 +7,7 @@ uniform ivec4 styles;
 uniform vec2 res;
 uniform vec4 K,cupBox;
 uniform mat3 R,axes;
-uniform vec3 base,eye,dims,paint,lightPoint,level,cupBase,cupUp;
-uniform vec2 cupSize;
+uniform vec3 base,eye,dims,paint,lightPoint,level;
 uniform float power,armHeight;
 in vec3 world,wn,local;
 in float depthZ;
@@ -50,16 +49,6 @@ bool nearCup(vec2 uv){
   }
   return false;
 }
-// Measured point inside the tracked cup's cylinder, above the tabletop. The
-// labels often cover only the rim of a white cup on a white desk.
-bool insideCup(vec2 q){
-  float zq=dot(textureLod(dataMap,q,0.).rg,vec2(.255,65.28));
-  if(zq<=.2||cupSize.x==0.)return false;
-  vec3 d=eye+R*(zq*vec3((q*res-.5-K.zw)/K.xy,1.))-cupBase;
-  float h=dot(d,cupUp);
-  return h>.008&&h<cupSize.y+.015&&length(d-h*cupUp)<cupSize.x*.5+.012;
-}
-bool oldCup(vec2 q){return nearCup(q)||insideCup(q);}
 // Height above the measured tabletop (desk anchor space). The anchor plane
 // is fitted near its centre, so the per-packet tilt and offset in level
 // keep the far end of the tabletop inside the height band.
@@ -100,7 +89,7 @@ void main(){
   if(layer>=4){
     // Compare the actual mesh fragment depth against registered foreground.
     float margin=layer==6?.018:.025;
-    bool oldSurface=(layer==5&&id==2)||(layer==6&&(id==4||insideCup(uv)))||(layer==4&&id==1);
+    bool oldSurface=(layer==5&&id==2)||(layer==6&&id==4)||(layer==4&&id==1);
     if(z>.18&&z<depthZ-margin&&(!oldSurface||depthZ-z>(layer==5?.24:.085)))discard;
     if(layer==4){
       if(id==2||id==4)discard;
@@ -162,7 +151,7 @@ void main(){
     // Paint out the replaced object from the nearest surroundings so a
     // blurred or slightly offset original does not show past the new cup.
     // Motion blur spreads the old object a few pixels past its mask.
-    if(erase==0||!oldCup(uv))discard;
+    if(erase==0||!nearCup(uv))discard;
     vec3 found[8];float near[8];
     vec3 mean=vec3(0.);float count=0.;
     for(int i=0;i<8;i++){
@@ -170,7 +159,7 @@ void main(){
       near[i]=0.;
       for(int s=2;s<48;s+=2){
         vec2 q=uv+d*float(s)/res;
-        if(!oldCup(q)){found[i]=textureLod(photo,q,0.).rgb;near[i]=1./float(s);mean+=found[i];count++;break;}
+        if(!nearCup(q)){found[i]=textureLod(photo,q,0.).rgb;near[i]=1./float(s);mean+=found[i];count++;break;}
       }
     }
     if(count==0.)discard;
@@ -207,7 +196,7 @@ void main(){
   // instead of the photo-based fill, which would show the original colour.
   float t=abs(dir.y)<.08?-1.:-origin.y/dir.y;
   vec2 px=uv*res;
-  bool erased=layer==0&&erase==1&&all(greaterThan(px,cupBox.xy))&&all(lessThan(px,cupBox.zw))&&oldCup(uv);
+  bool erased=layer==0&&erase==1&&all(greaterThan(px,cupBox.xy))&&all(lessThan(px,cupBox.zw))&&nearCup(uv);
   bool hole=erased&&t>.2&&all(lessThan(abs((origin+t*dir).xz),dims.xz*.5+(t<2.2?.8:.02)));
   // Only where the tabletop around the hole is painted too; otherwise the
   // photo-based fill already matches the original surroundings. Sample a
@@ -217,7 +206,7 @@ void main(){
     vec2 d=vec2(cos(.785*float(i)),sin(.785*float(i)));
     for(int s=2;s<48;s+=2){
       vec2 q=uv+d*float(s)/res;
-      if(oldCup(q))continue;
+      if(nearCup(q))continue;
       edges++;
       if(tabletop(q+4.*d/res,M,origin))around++;
       break;

@@ -247,10 +247,6 @@ export async function createObjects(gl,shader,draw){
     // The desk pass only looks for the erased cup footprint inside this box.
     const cupBox=active.cup?.box;
     gl.uniform4f(loc('cupBox'),...(cupBox?[cupBox[0]-32,cupBox[1]-32,cupBox[2]+32,cupBox[3]+32]:[0,0,-1,-1]));
-    // The cup anchor is the bottom centre of the measured cup.
-    const c=active.cup;
-    gl.uniform3fv(loc('cupBase'),c?c.center:[0,0,0]);gl.uniform3fv(loc('cupUp'),c?c.up:[0,1,0]);
-    gl.uniform2f(loc('cupSize'),c?c.size[0]:0,c?c.size[1]:0);
     gl.uniform1f(loc('armHeight'),active.chair?.armHeight||0);
     if(active.desk&&depth&&level?.seq!==f.seq)level={seq:f.seq,k:refit(f,active.desk)};
     gl.uniform3fv(loc('level'),active.desk&&level?level.k:[0,0,0]);
