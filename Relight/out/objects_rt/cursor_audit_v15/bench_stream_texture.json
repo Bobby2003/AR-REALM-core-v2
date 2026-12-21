@@ -1,0 +1,44 @@
+[
+ {
+  "seq": 652,
+  "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000A788) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "w": 640,
+  "h": 480,
+  "camera": 0.92,
+  "off": 17.56,
+  "on": 16.37,
+  "controls": [
+   "top",
+   "table"
+  ]
+ },
+ {
+  "seq": 666,
+  "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000A788) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "w": 640,
+  "h": 480,
+  "camera": 0.78,
+  "off": 19.79,
+  "on": 20.92,
+  "controls": [
+   "top",
+   "table",
+   "fabric",
+   "seat",
+   "mug"
+  ]
+ },
+ {
+  "seq": 1227,
+  "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000A788) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "w": 640,
+  "h": 480,
+  "camera": 0.9,
+  "off": 14.52,
+  "on": 15.21,
+  "controls": [
+   "top",
+   "table"
+  ]
+ }
+]

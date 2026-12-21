@@ -1,4 +1,4 @@
-// Run audit_object_styles.js on objects_rt.html?audit=1, answering the page's
+﻿// Run audit_object_styles.js on objects_rt.html?audit=1, answering the page's
 // scan/sample<seq>.rgbd requests from SRC instead of the shared scan folder.
 // Usage: SRC=out/objects_rt/cursor_full node audit_run.cjs <tag> <seq> [seq...]
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
@@ -66,3 +66,4 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
   for(const [k,v] of Object.entries(shots))fs.writeFileSync(path.join(out,n+'-'+k+'.jpg'),Buffer.from(v,'base64'));
  }
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{call('Browser.close');setTimeout(()=>process.exit(),500)});
+

@@ -1,0 +1,506 @@
+[
+ {
+  "seq": 520,
+  "restored": true,
+  "styles": {}
+ },
+ {
+  "seq": 540,
+  "restored": true,
+  "styles": {}
+ },
+ {
+  "seq": 544,
+  "restored": true,
+  "styles": {
+   "fabric": {
+    "vsOff": [
+     58665,
+     62619
+    ],
+    "between": 62619
+   },
+   "seat": {
+    "vsOff": [
+     88870,
+     89437
+    ],
+    "between": 78625
+   }
+  }
+ },
+ {
+  "seq": 548,
+  "restored": true,
+  "styles": {
+   "fabric": {
+    "vsOff": [
+     48802,
+     51624
+    ],
+    "between": 51626
+   },
+   "seat": {
+    "vsOff": [
+     68734,
+     68775
+    ],
+    "between": 58262
+   }
+  }
+ },
+ {
+  "seq": 652,
+  "restored": true,
+  "styles": {
+   "top": {
+    "vsOff": [
+     55420,
+     54759
+    ],
+    "between": 55468
+   },
+   "table": {
+    "vsOff": [
+     65067,
+     64288
+    ],
+    "between": 64515,
+    "vsTopOnly": [
+     9833,
+     9713
+    ]
+   }
+  }
+ },
+ {
+  "seq": 659,
+  "restored": true,
+  "styles": {
+   "top": {
+    "vsOff": [
+     40821,
+     40363
+    ],
+    "between": 40821
+   },
+   "table": {
+    "vsOff": [
+     50355,
+     49519
+    ],
+    "between": 49598,
+    "vsTopOnly": [
+     9986,
+     9545
+    ]
+   }
+  }
+ },
+ {
+  "seq": 665,
+  "restored": true,
+  "styles": {
+   "top": {
+    "vsOff": [
+     27952,
+     27769
+    ],
+    "between": 27982
+   },
+   "table": {
+    "vsOff": [
+     36058,
+     35585
+    ],
+    "between": 35923,
+    "vsTopOnly": [
+     8409,
+     8119
+    ]
+   },
+   "fabric": {
+    "vsOff": [
+     59049,
+     59343
+    ],
+    "between": 59372
+   },
+   "seat": {
+    "vsOff": [
+     75528,
+     75399
+    ],
+    "between": 70559
+   },
+   "mug": {
+    "vsOff": [
+     3804,
+     3804
+    ],
+    "between": 1884
+   }
+  }
+ },
+ {
+  "seq": 666,
+  "restored": true,
+  "styles": {
+   "top": {
+    "vsOff": [
+     27069,
+     26881
+    ],
+    "between": 27070
+   },
+   "table": {
+    "vsOff": [
+     36311,
+     35844
+    ],
+    "between": 36279,
+    "vsTopOnly": [
+     9677,
+     9398
+    ]
+   },
+   "fabric": {
+    "vsOff": [
+     58392,
+     58603
+    ],
+    "between": 58608
+   },
+   "seat": {
+    "vsOff": [
+     74154,
+     74097
+    ],
+    "between": 69132
+   },
+   "mug": {
+    "vsOff": [
+     4085,
+     4084
+    ],
+    "between": 1991
+   }
+  }
+ },
+ {
+  "seq": 670,
+  "restored": true,
+  "styles": {
+   "top": {
+    "vsOff": [
+     26580,
+     26531
+    ],
+    "between": 26684
+   },
+   "table": {
+    "vsOff": [
+     40268,
+     39802
+    ],
+    "between": 40374,
+    "vsTopOnly": [
+     13688,
+     13271
+    ]
+   },
+   "fabric": {
+    "vsOff": [
+     50039,
+     50142
+    ],
+    "between": 50144
+   },
+   "seat": {
+    "vsOff": [
+     64875,
+     64868
+    ],
+    "between": 60514
+   }
+  }
+ },
+ {
+  "seq": 681,
+  "restored": true,
+  "styles": {
+   "top": {
+    "vsOff": [
+     31164,
+     30905
+    ],
+    "between": 31214
+   },
+   "table": {
+    "vsOff": [
+     37130,
+     36772
+    ],
+    "between": 37173,
+    "vsTopOnly": [
+     6101,
+     5963
+    ]
+   }
+  }
+ },
+ {
+  "seq": 696,
+  "restored": true,
+  "styles": {
+   "top": {
+    "vsOff": [
+     47696,
+     47431
+    ],
+    "between": 47837
+   },
+   "table": {
+    "vsOff": [
+     53348,
+     52998
+    ],
+    "between": 53416,
+    "vsTopOnly": [
+     5722,
+     5615
+    ]
+   },
+   "mug": {
+    "vsOff": [
+     3884,
+     3881
+    ],
+    "between": 1974
+   }
+  }
+ },
+ {
+  "seq": 1190,
+  "restored": true,
+  "styles": {}
+ },
+ {
+  "seq": 1193,
+  "restored": true,
+  "styles": {
+   "rim": {
+    "vsOff": [
+     19236,
+     19616
+    ],
+    "between": 19626
+   },
+   "blind": {
+    "vsOff": [
+     54217,
+     55563
+    ],
+    "between": 55288
+   }
+  }
+ },
+ {
+  "seq": 1196,
+  "restored": true,
+  "styles": {
+   "rim": {
+    "vsOff": [
+     19248,
+     19491
+    ],
+    "between": 19532
+   },
+   "blind": {
+    "vsOff": [
+     52923,
+     54633
+    ],
+    "between": 54376
+   }
+  }
+ },
+ {
+  "seq": 1199,
+  "restored": true,
+  "styles": {
+   "rim": {
+    "vsOff": [
+     19699,
+     19925
+    ],
+    "between": 20009
+   },
+   "blind": {
+    "vsOff": [
+     54425,
+     55331
+    ],
+    "between": 55041
+   }
+  }
+ },
+ {
+  "seq": 1200,
+  "restored": true,
+  "styles": {
+   "top": {
+    "vsOff": [
+     5273,
+     5177
+    ],
+    "between": 5287
+   },
+   "table": {
+    "vsOff": [
+     5734,
+     5630
+    ],
+    "between": 5748,
+    "vsTopOnly": [
+     598,
+     590
+    ]
+   },
+   "rim": {
+    "vsOff": [
+     19931,
+     20191
+    ],
+    "between": 20264
+   },
+   "blind": {
+    "vsOff": [
+     55179,
+     55914
+    ],
+    "between": 55635
+   }
+  }
+ },
+ {
+  "seq": 1204,
+  "restored": true,
+  "styles": {
+   "top": {
+    "vsOff": [
+     6019,
+     6047
+    ],
+    "between": 6135
+   },
+   "table": {
+    "vsOff": [
+     8969,
+     8945
+    ],
+    "between": 8077,
+    "vsTopOnly": [
+     3155,
+     3045
+    ]
+   },
+   "rim": {
+    "vsOff": [
+     13488,
+     13726
+    ],
+    "between": 13790
+   },
+   "blind": {
+    "vsOff": [
+     44113,
+     44160
+    ],
+    "between": 44014
+   }
+  }
+ },
+ {
+  "seq": 1208,
+  "restored": true,
+  "styles": {
+   "top": {
+    "vsOff": [
+     11616,
+     11568
+    ],
+    "between": 11723
+   },
+   "table": {
+    "vsOff": [
+     12364,
+     12322
+    ],
+    "between": 12458,
+    "vsTopOnly": [
+     757,
+     755
+    ]
+   },
+   "rim": {
+    "vsOff": [
+     8833,
+     9150
+    ],
+    "between": 9171
+   },
+   "blind": {
+    "vsOff": [
+     27331,
+     27402
+    ],
+    "between": 27248
+   }
+  }
+ },
+ {
+  "seq": 1210,
+  "restored": true,
+  "styles": {
+   "rim": {
+    "vsOff": [
+     8086,
+     8396
+    ],
+    "between": 8405
+   },
+   "blind": {
+    "vsOff": [
+     22760,
+     22818
+    ],
+    "between": 22624
+   }
+  }
+ },
+ {
+  "seq": 1227,
+  "restored": true,
+  "styles": {
+   "top": {
+    "vsOff": [
+     74217,
+     74165
+    ],
+    "between": 75521
+   },
+   "table": {
+    "vsOff": [
+     78725,
+     78720
+    ],
+    "between": 80048,
+    "vsTopOnly": [
+     4794,
+     4686
+    ]
+   }
+  }
+ }
+]
