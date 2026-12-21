@@ -7,7 +7,8 @@ uniform ivec4 styles;
 uniform vec2 res;
 uniform vec4 K,cupBox;
 uniform mat3 R,axes;
-uniform vec3 base,eye,dims,paint,lightPoint,level;
+uniform vec3 base,eye,dims,paint,lightPoint,level,cupBase,cupUp;
+uniform vec2 cupSize;
 uniform float power,armHeight;
 in vec3 world,wn,local;
 in float depthZ;
@@ -49,6 +50,16 @@ bool nearCup(vec2 uv){
   }
   return false;
 }
+// Measured point inside the tracked cup's cylinder, above the tabletop. The
+// labels often cover only the rim of a white cup on a white desk.
+bool insideCup(vec2 q){
+  float zq=dot(textureLod(dataMap,q,0.).rg,vec2(.255,65.28));
+  if(zq<=.2||cupSize.x==0.)return false;
+  vec3 d=eye+R*(zq*vec3((q*res-.5-K.zw)/K.xy,1.))-cupBase;
+  float h=dot(d,cupUp);
+  return h>.008&&h<cupSize.y+.015&&length(d-h*cupUp)<cupSize.x*.5+.012;
+}
+bool oldCup(vec2 q){return nearCup(q)||insideCup(q);}
 // Height above the measured tabletop (desk anchor space). The anchor plane
 // is fitted near its centre, so the per-packet tilt and offset in level
 // keep the far end of the tabletop inside the height band.
@@ -90,7 +101,9 @@ void main(){
     // Compare the actual mesh fragment depth against registered foreground.
     float margin=layer==6?.018:.025;
     bool oldSurface=(layer==5&&id==2)||(layer==6&&id==4)||(layer==4&&id==1);
-    if(z>.18&&z<depthZ-margin&&(!oldSurface||depthZ-z>(layer==5?.24:.085)))discard;
+    // The old cup's front wall hides the new cup's inside; it never occludes.
+    bool own=layer==6&&insideCup(uv);
+    if(z>.18&&z<depthZ-margin&&!own&&(!oldSurface||depthZ-z>(layer==5?.24:.085)))discard;
     if(layer==4){
       if(id==2||id==4)discard;
       // Keep the measured tabletop as an opaque occluder even where the
@@ -151,7 +164,21 @@ void main(){
     // Paint out the replaced object from the nearest surroundings so a
     // blurred or slightly offset original does not show past the new cup.
     // Motion blur spreads the old object a few pixels past its mask.
-    if(erase==0||!nearCup(uv))discard;
+    if(erase==0)discard;
+    // Soft contact shadow on the tabletop around the new cup's base; without
+    // it a dark cup on a white desk reads as pasted on with a bright halo.
+    vec3 c=eye+R*(z*vec3((uv*res-.5-K.zw)/K.xy,1.))-cupBase;
+    float ch=dot(c,cupUp);
+    float shade=z>.2&&abs(ch)<.012?.28*(1.-smoothstep(cupSize.x*.5-.005,cupSize.x*.5+.035,length(c-ch*cupUp))):0.;
+    if(!oldCup(uv)){
+      if(shade<.01)discard;
+      result=vec4(0.,0.,0.,shade);
+      return;
+    }
+    // Keep whatever stands in front of the old cup, such as a pen leaning
+    // out of it, so it still covers the new cup instead of leaving a hole.
+    float front=(transpose(R)*(cupBase+cupUp*cupSize.y*.5-eye)).z-cupSize.x*.5-.02;
+    if(z>.2&&z<front&&!insideCup(uv))discard;
     vec3 found[8];float near[8];
     vec3 mean=vec3(0.);float count=0.;
     for(int i=0;i<8;i++){
@@ -159,7 +186,7 @@ void main(){
       near[i]=0.;
       for(int s=2;s<48;s+=2){
         vec2 q=uv+d*float(s)/res;
-        if(!nearCup(q)){found[i]=textureLod(photo,q,0.).rgb;near[i]=1./float(s);mean+=found[i];count++;break;}
+        if(!oldCup(q)){found[i]=textureLod(photo,q,0.).rgb;near[i]=1./float(s);mean+=found[i];count++;break;}
       }
     }
     if(count==0.)discard;
@@ -189,31 +216,33 @@ void main(){
     // resolution and leaves a stepped edge otherwise.
     float edge=1e9;
     for(int i=0;i<8;i++)if(near[i]>0.)edge=min(edge,1./near[i]);
-    result=vec4(fill+noise*.02,.35+.65*smoothstep(2.,8.,edge));
+    result=vec4(fill*(1.-shade)+noise*.02,.35+.65*smoothstep(2.,8.,edge));
     return;
   }
   // The erased cup is drawn first; a styled tabletop then continues under it
   // instead of the photo-based fill, which would show the original colour.
   float t=abs(dir.y)<.08?-1.:-origin.y/dir.y;
   vec2 px=uv*res;
-  bool erased=layer==0&&erase==1&&all(greaterThan(px,cupBox.xy))&&all(lessThan(px,cupBox.zw))&&nearCup(uv);
+  bool erased=layer==0&&erase==1&&all(greaterThan(px,cupBox.xy))&&all(lessThan(px,cupBox.zw))&&oldCup(uv);
   bool hole=erased&&t>.2&&all(lessThan(abs((origin+t*dir).xz),dims.xz*.5+(t<2.2?.8:.02)));
   // Only where the tabletop around the hole is painted too; otherwise the
   // photo-based fill already matches the original surroundings. Sample a
   // few pixels past the erased edge, beyond the old object's blur.
-  float around=0.,edges=0.;
+  // Nearer edges count more, so a pixel next to painted tabletop (such as
+  // inside the new cup's handle) follows it even if far rays end elsewhere.
+  float around=0.,edges=0.,weight=0.;
   for(int i=0;i<8&&hole;i++){
     vec2 d=vec2(cos(.785*float(i)),sin(.785*float(i)));
     for(int s=2;s<48;s+=2){
       vec2 q=uv+d*float(s)/res;
-      if(nearCup(q))continue;
-      edges++;
-      if(tabletop(q+4.*d/res,M,origin))around++;
+      if(oldCup(q))continue;
+      edges++;weight+=1./float(s);
+      if(tabletop(q+4.*d/res,M,origin))around+=1./float(s);
       break;
     }
   }
   // Deep inside a large footprint some rays end before reaching the edge.
-  around=edges<3.?0.:around/edges;
+  around=edges<3.?0.:around/weight;
   hole=hole&&around>.6;
   if(erased&&!hole||id!=layer+1&&!onDesk&&!hole)discard;
   float alpha=hole?smoothstep(.6,.9,around):1.;
