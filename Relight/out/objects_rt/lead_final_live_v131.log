@@ -1,0 +1,109 @@
+backend: cuda voxel 0.03125
+REPLAY dataset ../temp/tum/fr1_room_52full.npz: 1362 frames 640x480 fx=517.30 fy=516.50 cx=318.60 cy=255.30 loops=1 gt_poses=True
+grid 384x160x448 voxel 0.0312 origin (-6.0, -2.5, -7.0)
+GPU MC ready (numba.cuda)
+Stream semantics ['CUDAExecutionProvider', 'CPUExecutionProvider']
+f=1 fps=1.3 | track=13.5 ms fuse=740.0 ms cam=42.9 ms loop=796.8 ms
+C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\site-packages\numba\cuda\dispatcher.py:536: NumbaPerformanceWarning: [1mGrid size 62 will likely result in GPU under-utilization due to low occupancy.[0m
+  warn(NumbaPerformanceWarning(msg))
+f=24 fps=7.7 | track=1.3 ms fuse=6.2 ms mesh=1960.5 ms tex=5.3 ms cam=0.2 ms loop=12.1 ms jpg=4.8 ms mc=1414.8 ms col=452.8 ms lat=1978.2 ms put=1.1 ms
+C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\site-packages\numba\cuda\dispatcher.py:536: NumbaPerformanceWarning: [1mGrid size 86 will likely result in GPU under-utilization due to low occupancy.[0m
+  warn(NumbaPerformanceWarning(msg))
+C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\site-packages\numba\cuda\dispatcher.py:536: NumbaPerformanceWarning: [1mGrid size 94 will likely result in GPU under-utilization due to low occupancy.[0m
+  warn(NumbaPerformanceWarning(msg))
+C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\site-packages\numba\cuda\dispatcher.py:536: NumbaPerformanceWarning: [1mGrid size 102 will likely result in GPU under-utilization due to low occupancy.[0m
+  warn(NumbaPerformanceWarning(msg))
+C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\site-packages\numba\cuda\dispatcher.py:536: NumbaPerformanceWarning: [1mGrid size 127 will likely result in GPU under-utilization due to low occupancy.[0m
+  warn(NumbaPerformanceWarning(msg))
+f=128 fps=25.0 | track=2.7 ms fuse=10.8 ms mesh=18.2 ms tex=9.1 ms cam=0.4 ms loop=20.0 ms jpg=6.1 ms mc=4.7 ms col=3.2 ms lat=42.3 ms put=0.0 ms
+f=213 fps=29.9 | track=3.4 ms fuse=9.4 ms mesh=20.4 ms tex=8.8 ms cam=1.4 ms loop=23.4 ms jpg=6.3 ms mc=4.7 ms col=2.9 ms lat=45.8 ms put=0.0 ms
+f=274 fps=29.9 | track=3.8 ms fuse=12.5 ms mesh=22.6 ms tex=10.1 ms cam=9.6 ms loop=31.2 ms jpg=6.0 ms mc=5.3 ms col=2.3 ms lat=49.4 ms put=0.0 ms
+pub verts=15100 tris=30292 nplanes=0 fb=0 track=1.3 fuse=6.2 tex=5.3 cam=0.2 loop=11.7 jpg=4.8 mc=1707.6 flt=11.6 cls=4002.1 exp=0.8 ao=208.0 extra=0.0 win=3.5
+pub verts=21768 tris=43488 nplanes=0 fb=0 track=2.1 fuse=8.2 mesh=1960.5 tex=6.8 cam=0.3 loop=14.7 jpg=5.1 mc=7.5 col=452.8 lat=1978.2 put=1.1 cls=7.8 exp=1.3 extra=0.0
+pub verts=120482 tris=239792 nplanes=0 fb=0 track=3.7 fuse=12.5 mesh=22.6 tex=10.1 cam=9.6 loop=29.3 jpg=6.1 mc=78.6 col=2.3 lat=49.4 put=0.0 cls=46.0 exp=2.4 extra=0.0
+pub verts=126074 tris=250900 nplanes=0 fb=0 track=2.9 fuse=9.2 mesh=22.3 tex=9.4 cam=12.2 loop=27.9 jpg=5.5 mc=67.8 col=2.2 lat=49.2 put=0.0 cls=53.0 exp=7.6 extra=0.0
+f=334 fps=29.9 | track=3.2 ms fuse=9.7 ms mesh=22.6 ms tex=8.7 ms cam=17.1 ms loop=30.3 ms jpg=5.5 ms mc=5.7 ms col=2.3 ms lat=49.4 ms put=0.0 ms
+pub verts=130106 tris=259032 nplanes=0 fb=0 track=3.1 fuse=9.3 mesh=22.6 tex=8.7 cam=17.1 loop=30.3 jpg=5.5 mc=89.2 col=2.3 lat=49.4 put=0.0 cls=70.8 exp=6.0 extra=0.0
+pub verts=138868 tris=276336 nplanes=1 fb=0 track=3.8 fuse=9.3 mesh=22.3 tex=8.8 cam=11.0 loop=33.4 jpg=5.6 mc=89.7 col=2.2 lat=50.0 put=0.0 cls=85.7 exp=148.6 extra=3.3
+f=395 fps=30.0 | track=3.2 ms fuse=10.5 ms mesh=22.3 ms tex=9.0 ms cam=13.1 ms loop=32.9 ms jpg=6.0 ms mc=5.8 ms col=2.1 ms lat=49.8 ms put=0.0 ms
+pub verts=146902 tris=292272 nplanes=1 fb=0 track=3.9 fuse=9.9 mesh=22.1 tex=8.7 cam=13.1 loop=31.2 jpg=5.9 mc=96.7 col=2.1 lat=49.4 put=0.0 cls=78.9 exp=42.9 ao=1706.9 extra=2.9
+f=455 fps=30.0 | track=3.5 ms fuse=9.6 ms mesh=22.7 ms tex=9.6 ms cam=17.3 ms loop=34.2 ms jpg=5.8 ms mc=6.1 ms col=2.1 ms lat=50.4 ms put=0.0 ms
+pub verts=150612 tris=299716 nplanes=1 fb=0 track=3.2 fuse=10.1 mesh=22.3 tex=9.1 cam=11.8 loop=29.4 jpg=6.1 mc=110.5 col=2.1 lat=49.8 put=0.0 cls=77.8 exp=20.2 extra=2.4 win=633.6
+pub verts=155478 tris=309324 nplanes=1 fb=0 track=3.5 fuse=9.6 mesh=22.7 tex=9.6 cam=17.3 loop=34.2 jpg=5.8 mc=127.8 col=2.1 lat=50.4 put=0.0 cls=108.6 exp=13.6 extra=3.0
+pub verts=161994 tris=322376 nplanes=1 fb=0 track=2.9 fuse=8.9 mesh=22.6 tex=9.3 cam=13.2 loop=34.3 jpg=5.6 mc=156.7 col=2.0 lat=50.6 put=0.0 cls=143.4 exp=17.1 extra=3.0
+f=516 fps=29.9 | track=3.1 ms fuse=9.5 ms mesh=22.6 ms tex=9.6 ms cam=14.2 ms loop=27.2 ms jpg=6.0 ms mc=6.4 ms col=2.0 ms lat=50.8 ms put=0.0 ms
+pub verts=173278 tris=345006 nplanes=2 fb=0 track=2.7 fuse=10.4 mesh=22.7 tex=9.4 cam=13.4 loop=23.7 jpg=6.0 mc=100.0 col=2.0 lat=50.7 put=0.0 cls=95.8 exp=66.7 ao=1900.7 extra=4.2
+f=576 fps=29.9 | track=3.5 ms fuse=10.4 ms mesh=22.7 ms tex=10.3 ms cam=16.1 ms loop=32.4 ms jpg=6.0 ms mc=6.5 ms col=2.1 ms lat=51.0 ms put=0.0 ms
+pub verts=176368 tris=351160 nplanes=2 fb=0 track=3.2 fuse=10.1 mesh=22.6 tex=9.6 cam=10.4 loop=27.2 jpg=6.0 mc=116.8 col=2.0 lat=50.8 put=0.0 cls=135.2 exp=17.8 extra=3.3
+pub verts=204610 tris=411404 nplanes=2 fb=0 track=3.5 fuse=10.4 mesh=22.6 tex=10.3 cam=16.1 loop=32.4 jpg=6.0 mc=155.4 col=2.0 lat=50.8 put=0.0 flt=283.5 cls=144.9 exp=14.1 extra=3.6
+pub verts=225490 tris=448788 nplanes=2 fb=0 track=3.5 fuse=8.9 mesh=22.7 tex=10.1 cam=14.4 loop=31.2 jpg=6.2 mc=135.0 col=2.1 lat=51.0 put=0.0 cls=205.1 exp=29.5 extra=2.4
+f=638 fps=29.9 | track=3.4 ms fuse=11.0 ms mesh=23.5 ms tex=9.7 ms cam=5.2 ms loop=33.7 ms jpg=6.2 ms mc=6.8 ms col=2.0 ms lat=51.3 ms put=0.1 ms
+f=698 fps=29.9 | track=4.3 ms fuse=13.8 ms mesh=24.8 ms tex=11.1 ms cam=1.1 ms loop=29.2 ms jpg=6.5 ms mc=6.9 ms col=2.0 ms lat=51.8 ms put=0.1 ms
+pub verts=233800 tris=465400 nplanes=2 fb=0 track=3.6 fuse=10.6 mesh=22.9 tex=10.0 cam=12.1 loop=32.6 jpg=6.2 mc=197.5 col=2.0 lat=51.3 put=0.0 cls=181.8 exp=54.7 ao=2999.3 extra=4.2 win=695.8
+f=760 fps=30.0 | track=4.4 ms fuse=13.2 ms mesh=24.8 ms tex=11.6 ms cam=1.2 ms loop=24.2 ms jpg=6.9 ms mc=7.3 ms col=2.1 ms lat=52.1 ms put=0.0 ms
+f=820 fps=29.9 | track=4.2 ms fuse=14.6 ms mesh=26.9 ms tex=11.2 ms cam=0.9 ms loop=26.1 ms jpg=6.5 ms mc=8.6 ms col=2.1 ms lat=53.5 ms put=0.1 ms
+pub verts=235234 tris=468240 nplanes=3 fb=0 track=3.4 fuse=12.1 mesh=23.5 tex=10.2 cam=8.8 loop=33.7 jpg=6.2 mc=191.0 col=2.0 lat=51.3 put=0.1 cls=178.9 exp=147.0 ao=3267.5 extra=3.0
+f=882 fps=30.0 | track=3.1 ms fuse=10.6 ms mesh=28.5 ms tex=9.8 ms cam=10.8 ms loop=33.5 ms jpg=6.0 ms mc=9.3 ms col=1.9 ms lat=53.8 ms put=0.0 ms
+pub verts=284696 tris=566344 nplanes=3 fb=0 track=4.1 fuse=11.6 mesh=24.8 tex=11.3 cam=4.7 loop=24.4 jpg=7.0 mc=181.5 col=2.1 lat=52.1 put=0.0 cls=187.8 exp=19.4 extra=2.6
+f=943 fps=30.0 | track=3.9 ms fuse=13.2 ms mesh=30.6 ms tex=10.3 ms cam=0.9 ms loop=28.7 ms jpg=6.2 ms mc=9.7 ms col=1.9 ms lat=55.7 ms put=0.0 ms
+f=1003 fps=30.0 | track=3.7 ms fuse=10.6 ms mesh=32.8 ms tex=10.6 ms cam=6.0 ms loop=27.1 ms jpg=6.5 ms mc=10.0 ms col=1.9 ms lat=57.7 ms put=0.0 ms
+pub verts=314966 tris=626552 nplanes=3 fb=0 track=3.2 fuse=10.6 mesh=28.5 tex=9.6 cam=10.8 loop=33.1 jpg=6.0 mc=325.0 col=1.9 lat=53.8 put=0.0 cls=298.4 exp=27.1 ao=4129.4 extra=3.6 win=620.3
+f=1064 fps=30.0 | track=4.5 ms fuse=11.9 ms mesh=34.2 ms tex=11.3 ms cam=0.9 ms loop=29.9 ms jpg=6.7 ms mc=10.2 ms col=2.2 ms lat=62.5 ms put=0.0 ms
+f=1124 fps=30.0 | track=3.5 ms fuse=12.0 ms mesh=35.6 ms tex=9.8 ms cam=10.8 ms loop=30.0 ms jpg=6.3 ms mc=10.8 ms col=2.2 ms lat=65.0 ms put=0.0 ms
+f=1185 fps=30.0 | track=3.7 ms fuse=9.3 ms mesh=36.6 ms tex=9.1 ms cam=10.3 ms loop=29.9 ms jpg=6.4 ms mc=11.6 ms col=2.1 ms lat=66.8 ms put=0.0 ms
+pub verts=318810 tris=634316 nplanes=3 fb=0 track=3.6 fuse=8.6 mesh=28.8 tex=9.0 cam=10.1 loop=31.2 jpg=6.0 mc=223.5 col=1.9 lat=54.2 put=0.0 cls=249.4 exp=5.6 ao=4056.6 extra=5.4
+f=1245 fps=30.0 | track=4.2 ms fuse=9.0 ms mesh=37.9 ms tex=9.3 ms cam=11.7 ms loop=32.3 ms jpg=6.4 ms mc=12.1 ms col=2.1 ms lat=69.0 ms put=0.0 ms
+Timeout (0:01:00)!
+Thread 0x00001768 (most recent call first):
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\multiprocessing\connection.py", line 283 in _send_bytes
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\multiprocessing\connection.py", line 200 in send_bytes
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\multiprocessing\queues.py", line 246 in _feed
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 953 in run
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 1016 in _bootstrap_inner
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 973 in _bootstrap
+
+Thread 0x00005178 (most recent call first):
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\concurrent\futures\thread.py", line 81 in _worker
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 953 in run
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 1016 in _bootstrap_inner
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 973 in _bootstrap
+
+Thread 0x0000b65c (most recent call first):
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\multiprocessing\connection.py", line 283 in _send_bytes
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\multiprocessing\connection.py", line 200 in send_bytes
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\multiprocessing\queues.py", line 246 in _feed
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 953 in run
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 1016 in _bootstrap_inner
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 973 in _bootstrap
+
+Thread 0x00005efc (most recent call first):
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\multiprocessing\connection.py", line 283 in _send_bytes
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\multiprocessing\connection.py", line 200 in send_bytes
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\multiprocessing\queues.py", line 246 in _feed
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 953 in run
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 1016 in _bootstrap_inner
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 973 in _bootstrap
+
+Thread 0x00006cac (most recent call first):
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\pathlib.py", line 1247 in replace
+  File "C:\Users\Bobby2003\Desktop\\u6742\u9879\u6587\u4ef6\u5939\end\AR-REALM-core-v2 - \u526f\u672c - \u526f\u672c\Relight\live_scan.py", line 42 in atomic_write
+  File "C:\Users\Bobby2003\Desktop\\u6742\u9879\u6587\u4ef6\u5939\end\AR-REALM-core-v2 - \u526f\u672c - \u526f\u672c\Relight\stream_room.py", line 790 in run
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 1016 in _bootstrap_inner
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 973 in _bootstrap
+
+Thread 0x0000ae58 (most recent call first):
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\site-packages\onnxruntime\capi\onnxruntime_inference_collection.py", line 398 in run_with_iobinding
+  File "C:\Users\Bobby2003\Desktop\\u6742\u9879\u6587\u4ef6\u5939\end\AR-REALM-core-v2 - \u526f\u672c - \u526f\u672c\Relight\stream_room.py", line 61 in predict
+  File "C:\Users\Bobby2003\Desktop\\u6742\u9879\u6587\u4ef6\u5939\end\AR-REALM-core-v2 - \u526f\u672c - \u526f\u672c\Relight\stream_room.py", line 747 in infer
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 953 in run
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 1016 in _bootstrap_inner
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 973 in _bootstrap
+
+Thread 0x000045b8 (most recent call first):
+  File "C:\Users\Bobby2003\Desktop\\u6742\u9879\u6587\u4ef6\u5939\end\AR-REALM-core-v2 - \u526f\u672c - \u526f\u672c\Relight\live_scan.py", line 1522 in main
+  File "C:\Users\Bobby2003\Desktop\\u6742\u9879\u6587\u4ef6\u5939\end\AR-REALM-core-v2 - \u526f\u672c - \u526f\u672c\Relight\live_scan.py", line 1564 in <module>
+f=1305 fps=30.0 | track=3.5 ms fuse=11.1 ms mesh=37.9 ms tex=9.5 ms cam=13.5 ms loop=27.6 ms jpg=6.1 ms mc=12.3 ms col=1.8 ms lat=69.0 ms put=0.0 ms
+pub verts=330152 tris=656476 nplanes=3 fb=0 track=4.1 fuse=9.2 mesh=34.2 tex=11.0 cam=10.7 loop=30.7 jpg=6.7 mc=222.5 col=2.2 lat=62.5 put=0.0 cls=284.3 exp=5.8 ao=4012.8 extra=4.4 win=678.9
+pub verts=334432 tris=664832 nplanes=3 fb=0 track=3.5 fuse=9.0 mesh=36.6 tex=8.5 cam=13.5 loop=35.7 jpg=6.5 mc=201.4 col=2.1 lat=66.8 put=0.0 cls=243.7 exp=114.6 ao=2684.6 extra=2.5
+pub verts=320550 tris=644520 nplanes=3 fb=0 track=5.1 fuse=12.7 mesh=38.6 tex=11.3 cam=0.7 loop=23.8 jpg=6.7 mc=116.5 col=1.9 lat=70.0 put=0.0 flt=167.6 cls=116.3 exp=3.2 extra=2.2
+done frames 1362 lost 0 elapsed 50.0s
