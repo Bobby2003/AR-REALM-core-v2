@@ -74,6 +74,9 @@ void main(){
       vec3 onTop=mix(e,local,e.y/max(.001,e.y-local.y));
       if(local.y>-.001||all(lessThan(abs(onTop.xz),dims.xz*.5)))discard;
       if(id==1||z<.18)discard;
+      // Unlabelled tabletop beyond the tracked extent still hides the body.
+      vec3 d=transpose(axes)*R*vec3((uv*res-.5-K.zw)/K.xy,1.);
+      if(abs(e.y+z*d.y)<.01+.0045*z*z)discard;
     }
     vec3 n=normalize(wn),v=normalize(eye-world),l=normalize(lightPoint-world);
     vec3 col=paint;
