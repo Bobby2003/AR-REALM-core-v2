@@ -149,6 +149,23 @@ export async function createObjects(gl,shader,draw){
     part('mug',[0,h/2,0],[w/2,h/2,w/2],color,5);
     part('handle',[.49*w,h*.51,0],[.25*w,h*.26,.074*w],color,5);
   }
+  // The fitted desk rectangle alternates between the long arm of an L-shaped
+  // desk and a short stub for runs of one or two packets. Only follow a
+  // different rectangle once three consecutive packets agree on it.
+  let deskHold=null;
+  function steadyDesk(f,m){
+    const same=(a,b)=>a&&b&&Math.abs(a.right.reduce((s,v,i)=>s+v*b.right[i],0))>.94&&
+      Math.hypot(...a.center.map((v,i)=>v-b.center[i]))<.2;
+    const h=deskHold;
+    if(h&&f.seq===h.seq)return h.shown;
+    if(!m||!h||!h.shown||!(f.seq>h.seq&&f.seq-h.seq<12)){deskHold={seq:f.seq,shown:m,pending:null,count:0};return m}
+    h.seq=f.seq;
+    if(same(m,h.shown)){h.shown=m;h.pending=null;h.count=0}
+    else if(same(m,h.pending)&&++h.count>=3){h.shown=m;h.pending=null;h.count=0}
+    else if(!same(m,h.pending)){h.pending=m;h.count=1}
+    else h.pending=m;
+    return h.shown;
+  }
   let lastStatus='';
   function render(f,mode,power){
     const active=f.objects?.anchors||{},edited=mode==='remat';
@@ -210,7 +227,7 @@ export async function createObjects(gl,shader,draw){
         const a=active[id];
         // Old packets have no chair model override. An explicit null disables
         // the mesh only, while leaving measured fabric pixels available.
-        let model=key==='table'?a?.model:a;
+        let model=key==='table'?steadyDesk(f,a?.model):a;
         if(key==='seat'&&a?.model!==undefined)model=a.model&&{...a,...a.model};
         if(model&&style(key)){
           anchor(model);gl.uniform1i(loc('layer'),layer);fn(model.size,model);
