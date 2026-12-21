@@ -1,0 +1,77 @@
+21 desk GL 0
+38 desk GL 0
+59 desk GL 0
+76 desk GL 0
+93 desk GL 0
+110 desk GL 0
+127 desk GL 0
+134 desk,cup GL 0
+152 desk,cup GL 0
+169 desk GL 0
+182 desk,window GL 0
+199 window GL 0
+209 desk,window GL 0
+227 desk GL 0
+244 desk GL 0
+261 desk GL 0
+277 desk,cup GL 0
+296 desk GL 0
+313 desk GL 0
+330 desk GL 0
+347 desk GL 0
+364 desk GL 0
+381 desk GL 0
+388 desk,window GL 0
+405 desk,window GL 0
+423 desk GL 0
+462 desk GL 0
+487 desk GL 0
+543 chair GL 0
+601 desk GL 0
+609 desk,chair GL 0
+612 desk,cup,chair GL 0
+630 desk GL 0
+633 desk,cup GL 0
+650 desk,cup GL 0
+660 desk,cup,chair GL 0
+677 desk,cup,chair GL 0
+695 desk,cup GL 0
+712 desk,cup GL 0
+729 desk GL 0
+906 desk GL 0
+923 desk GL 0
+940 desk GL 0
+957 desk GL 0
+975 desk GL 0
+992 desk GL 0
+1011 desk GL 0
+1028 desk GL 0
+1046 window GL 0
+1049 desk,window GL 0
+1069 desk GL 0
+1086 desk GL 0
+1103 desk GL 0
+1136 desk GL 0
+1154 desk GL 0
+1191 window GL 0
+1209 desk,window GL 0
+1226 desk GL 0
+1243 desk GL 0
+1260 desk GL 0
+1277 desk GL 0
+1294 desk GL 0
+1311 desk GL 0
+1338 desk GL 0
+1356 desk GL 0
+Verified styles [
+  'top',   'table',
+  'mug',   'rim',
+  'blind', 'fabric',
+  'seat'
+]
+TUM 回放  ·  #1362  ·  21.7 fps
+920 20.668405901403382
+
+[stderr]
+[15904:11388:1221/184915.458:ERROR:net\base\network_change_notifier_win.cc:224] WSALookupServiceBegin failed with: 10108
+Created TensorFlow Lite XNNPACK delegate for CPU.
