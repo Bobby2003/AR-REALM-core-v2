@@ -9,8 +9,9 @@
 # is copied out of there immediately, so those two folders only hold the last
 # run afterwards.
 #
-# A run only starts once GPU utilisation is at or below -IdleGpu percent;
-# games or other GPU apps left open keep it waiting (and would skew results).
+# A run only starts once GPU utilisation is at or below -IdleGpu percent
+# (the Cursor app alone holds about 20-23%); games or other GPU apps left open
+# keep it waiting and would skew results.
 #
 # Usage (from Relight, serve.py already listening on 8791):
 #   powershell -File ..\temp\cursor_debug\ab_full.ps1 -Rounds 3
@@ -18,11 +19,14 @@
 param(
   [int]$Rounds = 3,
   [string]$Out = '..\temp\cursor_debug\ab_full',
-  [int]$IdleGpu = 15,
+  [int]$IdleGpu = 30,
   [int]$CoolSeconds = 20,
   [switch]$DryRun
 )
-$ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 turns any native stderr line into an error record, so
+# 'Stop' would abort on Chrome's or Python's harmless warnings. Exit codes are
+# checked explicitly instead.
+$ErrorActionPreference = 'Continue'
 $py = 'C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\python.exe'
 if (-not (Test-Path 'live_scan.py')) { throw 'Run from the Relight directory' }
 
@@ -71,12 +75,18 @@ try {
     New-Item -ItemType Directory -Force $run | Out-Null
     $scan = Start-Process $py -ArgumentList 'live_scan.py', '--out', "out/objects_rt/$key", '--replay', '../temp/tum/fr1_room_52full.npz', '--seconds', '600' `
       -PassThru -NoNewWindow -RedirectStandardOutput "$run\scan.log" -RedirectStandardError "$run\scan.err"
-    node check_stream.cjs $key *> "$run\browser.log"
+    # Without touching Handle, ExitCode reads as null once the process ends.
+    $null = $scan.Handle
+    $browser = Start-Process node -ArgumentList 'check_stream.cjs', $key -PassThru -NoNewWindow -Wait `
+      -RedirectStandardOutput "$run\browser.log" -RedirectStandardError "$run\browser.err"
     $scan.WaitForExit()
     $after = GpuState
+    if ($browser.ExitCode -ne 0 -or $scan.ExitCode -ne 0) {
+      throw "run $($i + 1) ($mode) failed: browser $($browser.ExitCode), scan $($scan.ExitCode); see $run"
+    }
     Copy-Item "out/objects_rt/$key/metrics.json", "out/objects_rt/$key/times.json", "out/objects_rt/$key/stream.jsonl" $run
     $m = Get-Content "$run\metrics.json" -Raw | ConvertFrom-Json
-    $split = & $py ..\temp\cursor_debug\stream_split.py "out/objects_rt/$key" 2>&1 | Out-String
+    $split = & $py ..\temp\cursor_debug\stream_split.py "out/objects_rt/$key" 2>$null | Out-String
     $pyMs = if ($split -match 'python ms/packet\s+p50\s+([\d.]+)') { [double]$Matches[1] } else { [double]::NaN }
     $row = [pscustomobject]@{ run = $i + 1; mode = $mode; fps = [math]::Round($m.fps, 2); p50 = [math]::Round($m.p50, 1);
       p95 = [math]::Round($m.p95, 1); python_p50 = $pyMs; frames = $m.frames; gpu_before = $before; gpu_after = $after }
