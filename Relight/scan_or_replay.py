@@ -43,6 +43,8 @@ def run():
 
 
 if __name__ == '__main__':
+    if '--objects' in sys.argv:
+        os.environ['LS_OBJECTS']='1'
     SCAN.mkdir(exist_ok=True)
     with (SCAN/'producer.lock').open('a+b') as lock:
         if os.name=='nt':

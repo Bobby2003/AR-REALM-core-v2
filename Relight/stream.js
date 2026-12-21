@@ -87,6 +87,7 @@ function integrate(f,data,reset){
   gl.texSubImage3D(gl.TEXTURE_3D,0,0,0,0,128,80,128,gl.RED,gl.UNSIGNED_BYTE,volume);
   gl.uniform3fv(loc('origin'),origin);
 }
+const objects=$('#options')?await (await import('./objects_rt.js')).createObjects(gl,shader,draw):null;
 let frame=null,paused=false,history=[],last=0;
 function draw(){
   $('fieldset').hidden=mode.value!=='remat';
@@ -112,6 +113,10 @@ function draw(){
     gl.drawArrays(gl.TRIANGLES,0,3);
     gl.useProgram(program);
   }
+  if(objects){
+    objects.render(frame,mode.value,+power.value);
+    gl.useProgram(program);
+  }
 }
 function report(){
   if(!frame)return;
@@ -125,7 +130,9 @@ async function read(url){
   const f=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,len)));
   if(frame?.stamp===f.stamp)return;
   const [fx,fy,cx,cy,w,h]=f.intr;
-  const img=await createImageBitmap(new Blob([new Uint8Array(buf,4+len+w*h*4)],{type:'image/jpeg'}));
+  const jpg=4+len+w*h*4,end=buf.byteLength-(f.objectBytes||0);
+  const img=await createImageBitmap(new Blob([new Uint8Array(buf,jpg,end-jpg)],{type:'image/jpeg'}));
+  if(objects&&f.objectBytes)objects.upload(w,h,new Uint8Array(buf,end));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);}
   const reuse=frame && !f.reset && frame.good && f.good && frame.replay===f.replay &&
     f.intr.every((x,i)=>x===frame.intr[i]) && f.seq>frame.seq && f.seq-frame.seq<12 &&
@@ -156,9 +163,35 @@ async function read(url){
   gl.uniform4iv(loc('kind'),planes.map(r=>r[0]));
   integrate(f,new Uint8Array(buf,4+len,w*h*4),!frame||f.seq<=frame.seq||frame.replay!==f.replay||f.reset);
   frame=f;draw();
+  if(objects&&window.objectCapture&&f.objects&&f.stamp>=performance.timeOrigin-1000){
+    const keys=Object.keys(f.objects.anchors);
+    if(keys.length&&(!window.lastObjectShot||f.seq-window.lastObjectShot>=17||
+       keys.some(k=>!window.lastKeys.includes(k)))){
+      window.lastKeys=keys;window.lastObjectShot=f.seq;
+      const images={},snap=k=>{draw();images[k]=canvas.toDataURL('image/jpeg',.94).split(',')[1]};
+      snap('materials');
+      $('#seat').value=$('#table').value=1;snap('models');
+      $('#seat').value=$('#table').value=0;
+      $('#debug').checked=true;snap('mask');$('#debug').checked=false;
+      mode.value='c';snap('c');mode.value='remat';draw();
+      const controls=[...document.querySelectorAll('#options select')];
+      const saved=controls.map(c=>c.value);
+      window.tested??=new Set();
+      const check=controls.filter(c=>!c.disabled&&!window.tested.has(c.id));
+      if(check.length){
+        controls.forEach(c=>c.value=0);snap('off');
+        for(const c of check){
+          c.value=1;snap(c.id);c.value=2;snap(c.id+'2');c.value=0;
+          if(images[c.id]!==images.off&&images[c.id+'2']!==images[c.id])window.tested.add(c.id);
+        }
+        controls.forEach((c,i)=>c.value=saved[i]);draw();
+      }
+      window.objectCapture(JSON.stringify({seq:f.seq,stamp:f.stamp,images,objects:f.objects,err:gl.getError()}));
+    }
+  }
   if(params.get('movie')==='1'&&window.movieFrame&&f.stamp>=performance.timeOrigin-1000){
     const now=performance.now();
-    const c=new Uint8Array(buf,4+len+w*h*4).toBase64();
+    const c=new Uint8Array(buf,jpg,end-jpg).toBase64();
     const remat=canvas.toDataURL('image/jpeg',.96).split(',')[1];
     window.movieFrame(JSON.stringify({seq:f.seq,stamp:f.stamp,now,c,remat}));
   }
@@ -178,7 +211,8 @@ async function read(url){
 }
 async function tick(){
   if(!paused&&!document.hidden){
-    try{await read(params.get('movie')==='1'?'out/movie/scan/current.rgbd':'scan/current.rgbd')}catch(e){status.textContent=e.message;}
+    try{await read(objects&&params.has('testStream')?'out/objects_rt/scan/current.rgbd':
+      params.get('movie')==='1'?'out/movie/scan/current.rgbd':'scan/current.rgbd')}catch(e){status.textContent=e.message;}
   }
   setTimeout(tick,paused||Date.now()-last>1500?180:12);
 }

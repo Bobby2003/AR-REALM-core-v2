@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>室内换装 · 实时物体</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10181c;color:#e4eded;font:14px system-ui}
+main{display:grid;grid-template-columns:1fr 292px;height:100dvh}section{background:#080c0f;position:relative;min-width:0;min-height:0}
+canvas,svg{display:block;width:100%;height:100%;object-fit:contain}svg{position:absolute;inset:0;pointer-events:none}
+aside{position:absolute;top:16px;left:18px;background:#0d171cda;padding:10px 16px;border-radius:10px;font-variant-numeric:tabular-nums}
+nav{padding:22px;overflow:auto}h1{font-size:22px;letter-spacing:1px;margin:0 0 6px}
+label{display:flex;align-items:center;justify-content:space-between;min-height:38px;margin:4px 0}
+button,select,a{background:#24353c;color:inherit;border:none;padding:8px 10px;font:inherit;border-radius:7px;cursor:pointer;text-decoration:none}
+button:hover,a:hover,select:hover{background:#30574e}select{width:134px}button:disabled,select:disabled{opacity:.42;cursor:default}
+input{max-width:130px;accent-color:#73d8b9}h2{font-size:15px;margin:19px 0 8px;border-top:1px solid #30434b;padding-top:13px;display:flex;justify-content:space-between}
+small,#state{font-weight:400;color:#9ab1ba;font-size:12px;line-height:1.6}small.on{color:#75e0b7}fieldset{border:0;padding:0;display:flex;justify-content:space-between;margin:0}fieldset[hidden]{display:none}
+footer{display:flex;justify-content:space-between;margin-top:14px}#hint{line-height:1.7;color:#aebfc5;font-size:12px}
+@media(max-width:750px){main{grid-template-columns:100%;grid-template-rows:50dvh auto}aside{font-size:11px;top:4px;left:4px}}
+</style>
+<main><section><canvas></canvas><svg></svg><aside>等待 RGB-D 数据</aside></section><nav>
+<h1>实时物体换装</h1><div id="state">等待自动标定</div>
+<label>视图<select id="mode"><option value="remat">实时换装</option><option value="c">相机原图</option><option value="r">重光</option><option value="t">RGB-D 表面</option><option value="v">反照率估计</option><option value="mask">房间掩码</option></select></label>
+<label>定位框与掩码<input id="debug" type="checkbox"></label>
+<div id="options"></div>
+<h2>房间</h2>
+<fieldset><label><input type="checkbox">砖墙</label><label><input type="checkbox">地板</label><label><input type="checkbox">顶漆</label></fieldset>
+<label>窗光<input type="range" min="0" max="3" step=".05" value="1" id="power"></label>
+<footer><button id="pause">定格</button><button id="full">全屏</button><button id="restore">清除换装</button></footer>
+<p id="hint">仅在实时换装视图显示替换。未检出时自动停用，保留已选样式。模型按实测位置叠加，原物未覆盖的部分可能仍然可见。</p>
+<a href="objects_rt_review.html">查看实时录制的对照图</a>
+</nav></main>
+<script type="module" src="stream.js"></script></html>

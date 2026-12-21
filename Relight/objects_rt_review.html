@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>实时物体换装 · 同帧对照</title>
+<style>
+body{background:#10181c;color:#ecf4f5;font:15px system-ui;margin:4vw auto;width:min(96%,1340px)}
+a{color:#8ddbc5;text-decoration:none}h1{font-size:26px;margin-bottom:8px}header{display:flex;align-items:center;justify-content:space-between}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}
+button,select{background:#24353c;color:inherit;border:none;padding:9px 16px;border-radius:9px;cursor:pointer;font:inherit}
+button.active{background:#88dec3;color:#0d2021}main{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+figure{margin:0}img{width:100%;display:block;border-radius:8px}figcaption,p{color:#aac1c8;margin:10px 0}
+input{width:100%;accent-color:#92e3c7;margin:18px 0}
+@media(max-width:720px){main{grid-template-columns:1fr}body{font-size:13px}}
+</style>
+<header><h1>实时录制 · 同帧对照</h1><a href="objects_rt.html">返回实时换装 ↗</a></header>
+<p id="status">正在读取本地录制</p><nav></nav>
+<main><figure><img id="orig" alt="相机原图"><figcaption>相机原图</figcaption></figure>
+<figure><img id="view" alt="实时换装结果"><figcaption id="caption"></figcaption></figure></main>
+<input type="range" min="0" value="0" aria-label="选择采样帧">
+<footer>此页为在线运行时的抽帧，未做后期补画。拖动滑块可检查其他视角。定位结果和物体边缘仍可能有误。</footer>
+<script type="module">
+const $=s=>document.querySelector(s);
+const root='out/objects_rt/online5/';
+const modes={materials:'材质组合',models:'模型组合',mask:'定位掩码',rim:'窗框',blind:'窗内帘',fabric:'软包',seat:'整椅',mug:'陶瓷杯',top:'桌面',table:'整桌'};
+try{
+ const run=await fetch(root+'metrics.json').then(r=>r.json());
+ const frames=run.captures,slider=$('input');
+ slider.max=frames.length-1;
+ const records=await Promise.all(frames.map(n=>fetch(root+n+'.json').then(r=>r.json())));
+ const multiple=records.findIndex(r=>Object.keys(r.objects.anchors).length>=3);
+ slider.value=Math.max(0,multiple);
+ $('#status').textContent='TUM RGB-D · '+run.fps+' fps · '+frames.length+' 组同步截图 · 单项再次点击可切换样式';
+ const buttons={};
+ let selected='',alternate=false;
+ function show(k){
+   alternate=k===selected&&!alternate&&!!run.verified[k];
+   selected=k;
+   if(run.verified[k])slider.value=frames.indexOf(run.verified[k].seq);
+   const n=frames[slider.value];
+   $('#orig').src=root+n+'-c.jpg';
+   $('#view').src=root+n+'-'+k+(alternate?'2':'')+'.jpg';
+   $('#caption').textContent='第 '+n+' 帧 · '+modes[k]+(run.verified[k]?(alternate?' · 样式二':' · 样式一'):'');
+   for(const key in buttons)buttons[key].classList.toggle('active',k===key);
+ }
+ for(const [k,name] of Object.entries(modes)){
+   if(!run.verified[k]&&!['materials','models','mask'].includes(k))continue;
+   const b=document.createElement('button');buttons[k]=b;b.textContent=name;
+   b.onclick=()=>show(k);$('nav').append(b);
+ }
+ slider.oninput=()=>show(run.verified[selected]?'materials':selected);
+ show('materials');
+}catch{ $('#status').textContent='当前没有可读取的 online5 本地归档。' }
+</script></html>

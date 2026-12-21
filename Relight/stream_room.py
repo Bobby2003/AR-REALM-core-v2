@@ -1,6 +1,8 @@
 """Causal structural tracking and synchronized browser packets. No scene assets."""
 from pathlib import Path
 import sys, json, time, threading, struct, traceback, os
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 import numpy as np
 import cv2
 
@@ -46,7 +48,7 @@ class Structure:
         self.trusted_walls={}
         self.env = np.full((6,3),.37,'f')
 
-    def predict(self,rgb):
+    def predict(self,rgb,*,full=False):
         torch = self.torch
         x = cv2.resize(rgb,(512,512)).astype('f')
         x -= np.float32([123.675,116.28,103.53])
@@ -61,16 +63,25 @@ class Structure:
             io.synchronize_outputs()
             logits = torch.nn.functional.interpolate(output,(240,320),mode='bilinear',align_corners=False)
             scores,ids=logits.max(1)
+            if full:
+                raw_ids=ids[0].byte()
             weak=(ids==0)&(scores-logits.logsumexp(1)<-.49)
             # A credible poster hypothesis vetoes wall paint even when wall ranks first.
             sheet=(ids==0)&(scores-logits[:,100]<2.6)
             ids=ids.masked_fill(sheet,100)
             weak &= ~sheet
             ids=ids.masked_fill(weak,149)[0].byte().cpu().numpy()
+            if full:
+                raw_ids=raw_ids.cpu().numpy()
         else:
             logits = self.net.run(None,{'pixel_values':x})[0][0]
             ids = logits.argmax(0)
-        return cv2.resize(self.lut[ids],rgb.shape[1::-1],interpolation=cv2.INTER_NEAREST)
+            raw_ids=ids
+        labels=cv2.resize(self.lut[ids],rgb.shape[1::-1],interpolation=cv2.INTER_NEAREST)
+        if full:
+            return labels,cv2.resize(raw_ids.astype('B',copy=False),(rgb.shape[1]//2,rgb.shape[0]//2),
+                                     interpolation=cv2.INTER_NEAREST)
+        return labels
 
     def wall_material(self,anchor):
         # Plane fits can alternate as a wall enters at a grazing angle. Keep
@@ -636,6 +647,10 @@ class Stream(threading.Thread):
     def __init__(self,out,intr,write):
         super().__init__(daemon=True)
         self.scene=Structure(intr)
+        self.objects=None
+        if os.getenv('LS_OBJECTS')=='1':
+            from objects_rt import ObjectTracker
+            self.objects=ObjectTracker(intr)
         self.out,self.write=out,write
         self.pending=None
         self.cv=threading.Condition()
@@ -669,7 +684,7 @@ class Stream(threading.Thread):
                     self.cv.wait_for(lambda:self.pending or self.end)
                     if not self.pending:return
                     item,self.pending=self.pending,None
-                labels=self.scene.predict(item[0])
+                labels=self.scene.predict(item[0],full=True) if self.objects else self.scene.predict(item[0])
                 with self.cv:
                     self.ready=(item,labels)
                     self.cv.notify_all()
@@ -680,14 +695,28 @@ class Stream(threading.Thread):
 
     def run(self):
         epoch=-1
-        with (self.out/'stream.jsonl').open('w') as log:
+        # Both estimators read the same immutable input. Only one update can
+        # mutate the object state, and its result is joined before publication.
+        worker = ThreadPoolExecutor(1, 'object-tracker') if self.objects else nullcontext()
+        with worker as pool, (self.out/'stream.jsonl').open('w') as log:
             while True:
                 with self.cv:
                     self.cv.wait_for(lambda:self.ready or self.finished)
                     if not self.ready:return
                     (item,labels),self.ready=self.ready,None
                 try:
+                    if self.objects:
+                        labels,ids=labels
+                        rgb,depth,T,seq,stamp,replay,good,generation=item
+                        future=pool.submit(self.objects.update,rgb,depth,T,ids,seq,good,generation!=epoch)
                     packet,head=self.scene.packet(*item[:-1],item[-1]!=epoch,labels)
+                    if self.objects:
+                        objects,mask=future.result()
+                        head['objects']=objects
+                        head['objectBytes']=mask.size
+                        header=json.dumps(head,allow_nan=False).encode()
+                        packet=(struct.pack('<I',len(header))+header+
+                                packet[4+int.from_bytes(packet[:4],'little'):]+mask.tobytes())
                     epoch=item[-1]
                     self.write(self.out/'current.rgbd',packet)
                     head['ms']=round(time.time()*1000-head['stamp'],2)
@@ -695,7 +724,10 @@ class Stream(threading.Thread):
                         self.last=item[3]//100
                         self.write(self.out/('sample%d.rgbd'%item[3]),packet)
                         print('stream capture',item[3],flush=True)
-                    print(json.dumps({k:head[k] for k in ('seq','stamp','coverage','filled','ms','good')}),file=log,flush=True)
+                    row={k:head[k] for k in ('seq','stamp','coverage','filled','ms','good')}
+                    if self.objects:
+                        row.update(objects=objects,intr=head['intr'],T=head['T'])
+                    print(json.dumps(row),file=log,flush=True)
                 except Exception:
                     traceback.print_exc()
                     epoch=-1

@@ -1,4 +1,5 @@
-param([switch]$Scan, [switch]$Offline)
+param([switch]$Scan, [switch]$Offline, [switch]$Objects)
+if ($Objects -and $Offline) { throw "Objects requires the RGB-D stream." }
 if ($Scan -and $Offline) { throw "Choose either -Scan or -Offline." }
 $ErrorActionPreference = "Stop"
 $py = Join-Path $env:USERPROFILE "anaconda3\envs\graduation-cu124-o3d\python.exe"
@@ -8,8 +9,10 @@ if ($ports -notcontains 8791) {
     Start-Process -FilePath $py -ArgumentList "serve.py" -WorkingDirectory $here -WindowStyle Hidden
 }
 if (-not $Offline) {
-    Start-Process -FilePath $py -ArgumentList "scan_or_replay.py" -WorkingDirectory $here -WindowStyle Hidden
-    Write-Host "http://127.0.0.1:8791/stream.html?mode=remat"
+    $argsScan = if ($Objects) { "scan_or_replay.py --objects" } else { "scan_or_replay.py" }
+    Start-Process -FilePath $py -ArgumentList $argsScan -WorkingDirectory $here -WindowStyle Hidden
+    if ($Objects) { Write-Host "http://127.0.0.1:8791/objects_rt.html" }
+    else { Write-Host "http://127.0.0.1:8791/stream.html?mode=remat" }
     Write-Host "Space: freeze | M: mode"
     return
 }

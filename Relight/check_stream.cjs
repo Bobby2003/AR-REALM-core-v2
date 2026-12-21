@@ -6,6 +6,9 @@ const record=process.argv[2]==='record';
 const movie=process.argv[2]==='movie';
 const frames=path.join(__dirname,'out','movie','frames');
 const timeline=[];
+const objectRun=process.argv[2]==='objects';
+const objectDir=path.join(__dirname,'out','objects_rt','browser');
+if(objectRun)fs.mkdirSync(objectDir,{recursive:true});
 if(movie)fs.mkdirSync(frames,{recursive:true});
 const live=process.argv[2]==='live'||record;
 const proc=require('node:child_process').spawn('C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -16,6 +19,13 @@ proc.stdio[4].setEncoding('utf8').on('data',data=>{
  const lines=(buf+data).split('\0');buf=lines.pop();
  for(const line of lines){
    const msg=JSON.parse(line);
+   if(msg.method==='Runtime.bindingCalled'&&msg.params.name==='objectCapture'){
+     const {seq,stamp,images,objects,err}=JSON.parse(msg.params.payload);
+     for(const [name,data] of Object.entries(images))
+       fs.writeFileSync(path.join(objectDir,seq+'-'+name+'.jpg'),Buffer.from(data,'base64'));
+     fs.writeFileSync(path.join(objectDir,seq+'.json'),JSON.stringify({seq,stamp,objects,err,images:Object.keys(images)}));
+     console.log(seq,Object.keys(objects.anchors).join(','),'GL',err);
+   }
    if(msg.method==='Runtime.bindingCalled'&&msg.params.name==='movieFrame'){
      const {seq,stamp,now,c,remat}=JSON.parse(msg.params.payload);
      for(const [name,data] of Object.entries({c,remat}))
@@ -50,6 +60,51 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
  const {targetId}=await call('Target.createTarget',{url:'about:blank'});
  sessionId=(await call('Target.attachToTarget',{targetId,flatten:true})).sessionId;
  await call('Runtime.enable');
+ if(objectRun){
+   await call('Emulation.setDeviceMetricsOverride',{width:1180,height:810,deviceScaleFactor:1,mobile:false});
+   await call('Runtime.addBinding',{name:'objectCapture'});
+   await call('Page.navigate',{url:'http://127.0.0.1:8791/objects_rt.html?testStream=1'});
+   await delay(2000);
+   await evaluate("window.times=[];document.querySelector('canvas').addEventListener('present',e=>times.push(e.detail));true");
+   const deadline=Date.now()+90000;
+   const pages=new Set();
+   while(Date.now()<deadline){
+     const last=await evaluate("times.at(-1)?.[0]||0");
+     if(last===1362)break;
+     const count=await evaluate("document.querySelectorAll('small.on').length");
+     if(last&&count>0&&!pages.has(count)){
+       const {data}=await call('Page.captureScreenshot',{format:'png'});
+       fs.writeFileSync(path.join(objectDir,'ui-'+last+'.png'),Buffer.from(data,'base64'));
+       pages.add(count);
+     }
+     await delay(130);
+   }
+   const a=await evaluate('times');
+   const verified=await evaluate('[...(window.tested||[])]');
+   console.log('Verified styles',verified);
+   console.log(await evaluate("document.querySelector('aside').textContent"));
+   if(a.length<3||a.at(-1)[0]!==1362)throw Error('Missing full object replay');
+   fs.writeFileSync(path.join(objectDir,'times.json'),JSON.stringify(a));
+   console.log(a.length,(a.length-1)*1000/(a.at(-1)[2]-a[0][2]));
+   if(verified.length!==7)throw Error('Not all seven styles exercised');
+   return;
+ }
+ if(process.argv[2]==='review-objects'){
+   await call('Page.navigate',{url:'http://127.0.0.1:8791/objects_rt_review.html'});
+   await delay(1600);
+   const checks=await evaluate(`(async()=>{
+     const buttons=[...document.querySelectorAll('button')],v=document.querySelector('#view');
+     let styles=0;
+     for(const b of buttons){
+       b.click();await v.decode();const src=v.src;b.click();await v.decode();
+       if(v.src!==src&&v.naturalWidth===640)styles++;
+     }
+     return [buttons.length,styles];
+   })()`);
+   console.log('Review buttons and two-style pairs',checks);
+   if(checks[0]!==10||checks[1]!==7)throw Error('Incomplete object review');
+   return;
+ }
  if(movie){
    await call('Runtime.addBinding',{name:'movieFrame'});
    await call('Page.navigate',{url:'http://127.0.0.1:8791/stream.html?movie=1&mode=remat'});

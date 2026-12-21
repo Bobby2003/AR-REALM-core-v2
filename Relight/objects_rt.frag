@@ -1,0 +1,150 @@
+#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D photo,dataMap,wood,labels;
+uniform int layer,finish;
+uniform ivec4 styles;
+uniform vec2 res;
+uniform vec4 K;
+uniform mat3 R,axes;
+uniform vec3 base,eye,dims,paint,lightPoint;
+uniform float power;
+in vec3 world,wn,local;
+in float depthZ;
+out vec4 result;
+float luma(vec3 p){return dot(p,vec3(.21,.72,.07));}
+float line(float t,float w){return 1.-smoothstep(w,w+.033,abs(fract(t)-.5));}
+float hash(vec2 p){return fract(52.982*fract(dot(floor(p),vec2(.06711,.00583))));}
+float noise2(vec2 p){
+  vec2 t=fract(p);t=t*t*(3.-2.*t);
+  return mix(mix(hash(p),hash(p+vec2(1,0)),t.x),
+             mix(hash(p+vec2(0,1)),hash(p+1.),t.x),t.y);
+}
+vec3 oak(vec2 p){
+  float warp=.016*noise2(p*vec2(2.8,5.))+.002*sin(17.*p.x+11.*p.y);
+  vec2 q=p+vec2(0.,warp);
+  float grain=noise2(q*vec2(3.,96.))-.5;
+  float pores=noise2(q*vec2(22.,310.))-.5;
+  float rings=sin(362.*q.y+3.*grain+2.*sin(8.*q.x));
+  float fade=1.-smoothstep(.002,.007,fwidth(q.y));
+  return vec3(.685,.50,.342)+vec3(1.,.86,.66)*(.14*grain+fade*(.081*pores+.027*rings));
+}
+vec3 stone(vec2 p){
+  float v=sin(p.y*18.+sin(13.*p.x)+sin(9.*p.y+p.x*23.)*.34);
+  return vec3(.4,.45,.46)+.06*v+.11*pow(abs(v),25.);
+}
+float weave(vec2 p){
+  return .81+.14*line(p.x*17.,.12)+.11*line(p.y*17.,.12)+.16*line((p.x+p.y)*17.,.024);
+}
+int tag(vec2 uv){return int(round(texture(labels,uv).r*255.));}
+void main(){
+  vec2 uv=vec2(gl_FragCoord.x,res.y-gl_FragCoord.y)/res;
+  vec4 data=texture(dataMap,uv);
+  float z=dot(data.rg,vec2(.255,65.28));
+  vec3 rgb=texture(photo,uv).rgb;
+  int id=tag(uv);
+  if(layer==-1){
+    if(id==0)discard;
+    result=vec4(id==1?vec3(.2,.9,.65):id==2?vec3(1.,.65,.22):id==3?vec3(.2,.6,1.):vec3(1.,.25,.4),.6);
+    return;
+  }
+  float noise=hash(gl_FragCoord.xy)-.5;
+  if(layer>=4){
+    // Compare the actual mesh fragment depth against registered foreground.
+    float margin=layer==6?.018:.025;
+    bool oldSurface=(layer==5&&id==2)||(layer==6&&id==4)||(layer==4&&id==1);
+    if(z>.18&&z<depthZ-margin&&(!oldSurface||depthZ-z>(layer==5?.24:.085)))discard;
+    if(layer==4){
+      if(id==2||id==4)discard;
+      // Keep the measured tabletop as an opaque occluder even where the
+      // material is disabled (keyboard, papers, laptop or missing depth).
+      vec3 e=transpose(axes)*(eye-base);
+      vec3 onTop=mix(e,local,e.y/max(.001,e.y-local.y));
+      if(local.y>-.001||all(lessThan(abs(onTop.xz),dims.xz*.5)))discard;
+      if(id==1||z<.18)discard;
+    }
+    vec3 n=normalize(wn),v=normalize(eye-world),l=normalize(lightPoint-world);
+    vec3 col=paint;
+    if(finish==1)col*=.62+.79*texture(wood,local.xz+vec2(0.,local.y)).rgb;
+    if(finish==2)col*=weave(local.xy+local.z*vec2(.03,1.))+.07*noise;
+    if(finish==4)col=stone(local.xz);
+    float diffuse=max(0.,dot(n,l));
+    float shine=pow(max(0.,dot(normalize(v+l),n)),finish==5?54.:27.);
+    float soft=.57+.17*dot(n,axes[1])+.14*dot(n,v)+.38*power*diffuse;
+    float reflection=finish==5?.42:finish==3?.34:.055;
+    if(finish==5){
+      if(dot(n,world-base-axes[1]*local.y)<0.)soft*=.63;
+      soft*=.64+.36*smoothstep(0.,.028,local.y);
+    }
+    if(layer==4){
+      soft*=.55+.45*smoothstep(-dims.y,-dims.y+.095,local.y);
+      if(finish==1)soft*=.81+.18*smoothstep(.09,.21,-local.y);
+    }
+    result=vec4(col*soft+reflection*shine*power+noise*.024,1.);
+    return;
+  }
+  if(id!=layer+1||layer==3)discard;
+  vec3 dir=transpose(axes)*R*vec3((uv*res-.5-K.zw)/K.xy,1.);
+  vec3 origin=transpose(axes)*(eye-base);
+  float alpha=1.;
+  for(int i=0;i<4;i++){
+    vec2 d=i==0?vec2(-1,0):i==1?vec2(1,0):i==2?vec2(0,-1):vec2(0,1);
+    if(tag(uv+d/res)!=id)alpha-=.22;
+  }
+  if(layer==0){
+    if(styles.x==0||abs(dir.y)<.08)discard;
+    float t=-origin.y/dir.y;
+    if(t<.2||(z>.2&&z<t-.05))discard;
+    vec3 p=origin+t*dir;
+    vec3 tex=styles.x==1?oak(p.xz):stone(p.xz);
+    float lighting=.59+.4*data.a+.14*power;
+    float detail=clamp((luma(rgb)+.05)/(data.a+.05),.54,1.09);
+    float contact=0.;
+    for(int i=0;i<8;i++){
+      float a=2.4*float(i);
+      vec4 adj=texture(dataMap,uv+vec2(cos(a),sin(a))*(5.+float(i)*2.)/res);
+      float dz=t-dot(adj.rg,vec2(.255,65.28));
+      contact+=smoothstep(.015,.06,dz)*(1.-smoothstep(.22,.47,dz));
+    }
+    vec3 L=normalize(lightPoint-(base+axes*p));
+    vec3 V=normalize(eye-(base+axes*p));
+    float spec=.068*power*pow(max(dot(axes[1],normalize(L+V)),0.),19.);
+    result=vec4((tex*lighting*detail+spec)*exp(-.067*contact)+noise*.02,alpha*.96);
+  }else if(layer==1){
+    if(styles.y==0||z<.18)discard;
+    vec3 p=origin+dir*z;
+    vec2 st=p.xy+vec2(0.,p.z);
+    float fabric=styles.y==1?weave(st):.93+.075*sin(365.*(st.x+st.y));
+    vec3 colour=styles.y==1?vec3(.14,.39,.40):vec3(.64,.29,.19);
+    float light=clamp(.39+1.15*luma(rgb)+.1*power,.36,1.26);
+    result=vec4(colour*light*fabric+noise*.044,alpha*.91);
+  }else{
+    if(abs(dir.z)<.11)discard;
+    float t=-origin.z/dir.z;
+    if(t<.2||(z>.2&&z<t-.095))discard;
+    vec2 p=(origin+dir*t).xy;
+    vec2 edge=dims.xy*.5-abs(p);
+    float d=min(edge.x,edge.y);
+    if(d<-.062)discard;
+    if(styles.z>0&&(d<.026||(styles.w==0&&min(abs(p.x),abs(p.y))<.019))){
+      vec3 trim=styles.z==1?vec3(.88,.85,.78):vec3(.19,.22,.24);
+      float bevel=.88+.09*power+.08*smoothstep(-.06,-.031,d)-.23*smoothstep(.008,.026,d);
+      result=vec4(trim*bevel+noise*.02,alpha);return;
+    }
+    if(styles.w==0||d<0.)discard;
+    vec2 st=p/dims.xy+.5;
+    float shade=(.73+.27*smoothstep(.0,.085,d))*(.89+.11*power);
+    vec3 colour;
+    if(styles.w==1){
+      float slat=fract(st.y*18.);
+      colour=mix(textureLod(wood,vec2(p.x*.27,p.y*.035),1.5).rgb,vec3(.66,.44,.28),.64);
+      colour*=.47+.42*slat;
+      colour=mix(colour,vec3(.99,.96,.92),smoothstep(.91,.99,slat));
+      colour*=1.-.26*line(st.x*2.,.014);
+    }else{
+      float fold=fract(st.y*6.);
+      colour=vec3(.86,.79,.65)*(.84+.16*fold-.17*line(fold+.46,.04)+.075*noise);
+    }
+    result=vec4(colour*shade+noise*.018,alpha);
+  }
+}
