@@ -70,6 +70,61 @@ class ObjectTests(unittest.TestCase):
         self.rgb.fill(90)
         self.eye[1,3]=-rise
 
+    def arm_view(self,sign=1,*,post=True,background=True):
+        # A dark pad over a measured side post. The room behind the
+        # chair is visible, except for a localized depth dropout.
+        self.chair_view(.20)
+        if background:
+            self.depth[self.depth==0]=2600
+        y,x=np.indices(self.depth.shape)
+        u=(x-self.K[2])*sign/self.K[0]
+        v=(y-self.K[3])/self.K[1]
+        z=.30/np.maximum(v,.01)
+        pad=(abs(z*u-.266)<.037)&(z>1.165)&(z<1.425)
+        leg=(abs(u*1.33-.258)<.032)&(v*1.33>=.30)&(v*1.33<.49)&~pad
+        self.depth[pad]=0
+        self.ids[pad[::2,::2]]=75
+        if post:
+            self.depth[leg]=1330
+            self.ids[leg[::2,::2]]=75
+        return pad,leg
+
+    def test_arm_support_and_bounded_depth_gap_on_either_side(self):
+        for sign in (-1,1):
+            with self.subTest(sign=sign):
+                pad,leg=self.arm_view(sign)
+                original=self.depth.copy()
+                self.assertNotIn('chair',self.frame(0,reset=True)[0]['anchors'])
+                info,mask=self.frame(1)
+                chair=info['anchors']['chair']
+                self.assertAlmostEqual(chair['armHeight'],.19)
+                self.assertGreater((mask[pad[::2,::2]]==2).mean(),.60)
+                self.assertGreater((mask[leg[::2,::2]]==2).mean(),.80)
+                self.assertFalse(np.any((mask==2)&(self.depth[::2,::2]==2600)))
+                np.testing.assert_array_equal(self.depth,original)
+                # A newly visible foreground must immediately stop projection.
+                self.depth[pad]=750
+                info,mask=self.frame(2)
+                self.assertNotIn('armHeight',info['anchors']['chair'])
+                self.assertFalse((mask[pad[::2,::2]]==2).any())
+
+    def test_arm_gap_needs_support_and_cannot_paint_protected_pixels(self):
+        for case in ('no_post','open','person','bright','far','subpixel'):
+            with self.subTest(case=case):
+                pad,_=self.arm_view(post=case!='no_post',background=case!='open')
+                if case=='person':
+                    self.ids[pad[::2,::2]]=12
+                if case=='bright':
+                    self.rgb[pad]=220
+                if case=='far':
+                    self.depth[pad]=4990
+                if case=='subpixel':
+                    self.depth[1::2,1::2][pad[::2,::2]]=750
+                self.frame(0,reset=True)
+                info,mask=self.frame(1)
+                self.assertNotIn('armHeight',info['anchors']['chair'])
+                self.assertFalse((mask[pad[::2,::2]]==2).any())
+
     def test_model_override_uses_visible_side_without_moving_fabric(self):
         for lateral in (-1.,1.):
             self.chair_view(0,lateral)

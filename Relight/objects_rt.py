@@ -701,7 +701,77 @@ class ObjectTracker:
         mask[v[keep],u[keep]] = True
         return mask
 
-    def chair(self):
+    def chair_sides(self,depth,seat,axes,width,lateral,rise,tone,cushion):
+        # Require a measured side post or an elevated chair-labelled pad.
+        # Neither additional support nor a projected gap can confirm a seat.
+        chair=self.groups['chair']
+        free=(self.mask==0)&~cushion
+        similar=abs(self.gray.astype('f')-tone)<max(48,tone*.58)
+        right,up,front=axes
+        along=cv2.transform(self.xyz,front[None])-seat@front
+        band=abs(abs(lateral)-min(.32,width*.5+.04))<.06
+        band&=(rise>-.045)&(rise<.285)&(along>-.15)&(along<.105)
+        # Uprights are often labelled as the wall or floor seen around them.
+        allowed=chair|(self.ids==0)|(self.ids==3)
+        band&=self.valid&free&similar&allowed
+        if np.count_nonzero(band&(rise>.105))<18:
+            return
+        # A measured sample anywhere in a mask texel vetoes projection.
+        h,w=chair.shape
+        empty=cv2.dilate(depth,np.ones((2,2),'B'),anchor=(0,0))[:2*h:2,:2*w:2]==0
+        holes=empty&free&similar&(allowed|(self.ids==33))
+        # Intersect only missing rays with the chair mesh's nominal pad plane.
+        arm_height=.19
+        v,u=np.nonzero(holes)
+        rays=self.dirs[v,u]
+        origin=self.eye-seat
+        den=rays@up
+        dist=(arm_height-origin@up)/np.minimum(den,-.1)
+        p=origin+rays*dist[:,None]
+        x,z=p@right,p@front
+        within=(den<-.2)&(dist>.25)&(dist<4)&(abs(z+.035)<.14)
+        projected=False
+        for sign in (-1,1):
+            side=band&(sign*lateral>0)
+            upper=side&(rise>.105)
+            if np.count_nonzero(upper)<18:
+                continue
+            top=upper&(rise>.14)
+            if (np.count_nonzero(top&chair)<16 and
+                    (np.count_nonzero(top)<8 or np.count_nonzero(side&(rise<.05))<20)):
+                continue
+            mid=np.median(lateral[upper])
+            side&=abs(lateral-mid)<.06
+            for part,_ in components(side,14):
+                if np.count_nonzero(part&upper)>6 or np.count_nonzero(part&chair)>.5*part.sum():
+                    cushion|=part
+
+            # Dark pads often return no infrared depth. Only consider a
+            # bounded colour-matched hole touching this frame's upper support.
+            upper&=cushion
+            if not upper.any():
+                continue
+            keep=within&(abs(x-mid)<.055)
+            pad=np.zeros_like(chair)
+            pad[v[keep],u[keep]]=True
+            touch=dilate(upper,9)
+            for part,_ in components(pad,20,2):
+                if np.count_nonzero(part&touch)<5:
+                    continue
+                # Reject an arbitrary slice out of a much larger dropout.
+                rim=dilate(part,5)&~part
+                count=np.count_nonzero(rim)
+                if (not count or np.count_nonzero(rim&self.valid)<.45*count
+                        or np.count_nonzero(rim&holes)>.22*count):
+                    continue
+                pick=part[v,u]
+                if np.ptp(z[pick])<.08 or np.ptp(x[pick])<.03:
+                    continue
+                cushion|=part
+                projected=True
+        return arm_height if projected else None
+
+    def chair(self,depth):
         chair=self.groups['chair']
         if np.count_nonzero(chair)<850:
             return
@@ -760,7 +830,8 @@ class ObjectTracker:
             if self.floor is None and np.count_nonzero(comp&(self.ids==75))<180 and area<4000:
                 continue
             pts=self.xyz-seat
-            seat_patch=(abs(cv2.transform(pts,up[None]))<.105)&(offset>.075)&(offset<.64)
+            rise=cv2.transform(pts,up[None])
+            seat_patch=(abs(rise)<.105)&(offset>.075)&(offset<.64)
             seat_pixels=np.count_nonzero(seat_patch&comp&self.valid)
             # Floor height plus a swivel-chair label also fits monitor stands.
             # A new or refreshed track needs a currently measured seat.
@@ -768,13 +839,18 @@ class ObjectTracker:
                 continue
             inside=comp&self.valid&(abs(offset)<.075)
             tone=np.median(self.gray[inside][::6])
-            cushion=comp&self.valid&(abs(cv2.transform(pts,right[None]))<max(.245,width*.60))
+            lateral=cv2.transform(pts,right[None])
+            cushion=comp&self.valid&(abs(lateral)<max(.245,width*.60))
             cushion&=inside|seat_patch
             cushion&=abs(self.gray.astype('f')-tone)<max(44,tone*.58)
             if np.count_nonzero(cushion)<500:
                 continue
+            arm=self.chair_sides(depth,seat,(right,up,front),max(.41,width),
+                                 lateral,rise,tone,cushion)
             obj=self.track('chair',seat,right,up,[max(.41,width),height,.46],cushion,.87)
             if obj is not None:
+                if arm is not None:
+                    self.active['chair']['armHeight']=arm
                 foot=(obj['center']-self.floor)@obj['up'] if self.floor is not None else .46
                 obj['seatHeight']=float(np.clip(foot,.32,.61))
                 self.active['chair']['seatHeight']=obj['seatHeight']
@@ -908,7 +984,7 @@ class ObjectTracker:
                             if label==3 and accepted and (self.floor is None or (p-self.floor)@self.up<.23):
                                 self.floor=p
             self.desk(z)
-            self.chair()
+            self.chair(depth)
             self.window()
             self.tracks={k:v for k,v in self.tracks.items() if self.tick-v['seen']<=MAX_TRACK_AGE}
         info=dict(generation=self.generation,anchors=self.active,
