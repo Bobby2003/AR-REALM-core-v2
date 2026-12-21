@@ -39,6 +39,21 @@ for(const [i,name] of ['photo','dataMap','brick','wood','past','pastDepth'].entr
     gl.generateMipmap(gl.TEXTURE_2D);img.close();
   }
 }
+// Dense semantic wall mask (high bit of the object-label byte) for room
+// replacement across depth holes and wall-plane gaps.
+const wallMask=gl.createTexture();
+gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,wallMask);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,1,1,0,gl.RED,gl.UNSIGNED_BYTE,new Uint8Array([0]));
+gl.uniform1i(loc('wallMask'),9);
+function uploadWall(w,h,data){
+  gl.activeTexture(gl.TEXTURE9);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,w>>1,h>>1,0,gl.RED,gl.UNSIGNED_BYTE,data);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
+}
 // Local visibility volume. Integrate only the current and previous measurements.
 const volume=new Uint8Array(128*80*128), voxel=.085;
 let origin=null;
@@ -132,7 +147,7 @@ async function read(url){
   const [fx,fy,cx,cy,w,h]=f.intr;
   const jpg=4+len+w*h*4,end=buf.byteLength-(f.objectBytes||0);
   const img=await createImageBitmap(new Blob([new Uint8Array(buf,jpg,end-jpg)],{type:'image/jpeg'}));
-  if(objects&&f.objectBytes)objects.upload(w,h,new Uint8Array(buf,end));
+  if(objects&&f.objectBytes){const labels=new Uint8Array(buf,end);objects.upload(w,h,labels);uploadWall(w,h,labels);}
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);}
   const reuse=frame && !f.reset && frame.good && f.good && frame.replay===f.replay &&
     f.intr.every((x,i)=>x===frame.intr[i]) && f.seq>frame.seq && f.seq-frame.seq<12 &&

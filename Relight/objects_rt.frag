@@ -90,7 +90,7 @@ void main(){
   vec4 data=texture(dataMap,uv);
   float z=dot(data.rg,vec2(.255,65.28));
   vec3 rgb=texture(photo,uv).rgb;
-  int id=tag(uv);
+  int id=tag(uv)&31;
   if(layer==-1){
     if(id==0)discard;
     result=vec4(id==1?vec3(.2,.9,.65):id==2?vec3(1.,.65,.22):id==3?vec3(.2,.6,1.):vec3(1.,.25,.4),.6);
@@ -326,12 +326,16 @@ void main(){
       colour=mix(colour,vec3(.99,.96,.92),smoothstep(.91,.99,slat));
       colour*=1.-.26*line(st.x*2.,.014);
     }else{
-      // Roman shade: each fold bulges towards the room and creases at its seam.
-      float fold=fract(st.y*6.);
-      float bulge=pow(sin(3.1416*fold),.55);
-      float crease=1.-.32*smoothstep(.1,0.,fold)-.22*smoothstep(.9,1.,fold);
+      // Linen curtain: soft vertical pleats hanging from the rail, with
+      // gentle sideways sag and a woven slub texture.
+      float pleat=st.x*7.+.42*sin(st.y*4.2);
+      float bulge=pow(.5+.5*sin(6.2832*pleat),.62);
+      float crease=.78+.26*bulge;
       float slub=.94+.07*noise2(p*vec2(310.,95.))+.035*noise2(p*vec2(40.,900.));
-      colour=vec3(.86,.79,.65)*(.74+.3*bulge)*crease*slub;
+      colour=vec3(.88,.82,.70)*crease*(.90+.07*st.y)*slub;
+      // subtle hem shading and darker selvedges near the frame reveal
+      float selvedge=smoothstep(0.,.035,st.x)*smoothstep(0.,.035,1.-st.x);
+      colour*=.84+.16*selvedge;
     }
     result=vec4(colour*shade+noise*.018,1.);
   }

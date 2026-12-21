@@ -242,6 +242,10 @@ class Structure:
         rgb=cv2.resize(rgb,None,fx=.5,fy=.5,interpolation=cv2.INTER_AREA)
         depth=depth[::2,::2]
         lab=lab[::2,::2].copy()
+        # Semantic wall coverage for room material replacement (dense, even
+        # across IR-washed depth holes and wall-plane refit gaps). The extra
+        # high bit in the object-label byte is independent of the object ids.
+        semantic_wall=(lab==1)
         eye = T[:3,3]
         R = T[:3,:3]
         motion=0.
@@ -689,7 +693,12 @@ class Structure:
                 if timing is not None:
                     timing['joined_ns']=time.perf_counter_ns()
             head['objects'],mask=object_data
-            extra=mask.tobytes()
+            if mask.shape==semantic_wall.shape and semantic_wall.any():
+                labeled=mask.copy()
+                labeled[semantic_wall]|=128
+                extra=labeled.tobytes()
+            else:
+                extra=mask.tobytes()
             head['objectBytes']=len(extra)
         header=json.dumps(head,allow_nan=object_data is None).encode()
         return b''.join((struct.pack('<I',len(header)),header,raw,jpg,extra)),head

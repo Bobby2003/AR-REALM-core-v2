@@ -1,7 +1,7 @@
 #version 300 es
 precision highp float;
 precision highp int;
-uniform sampler2D photo, dataMap, brick, wood, past, pastDepth;
+uniform sampler2D photo, dataMap, brick, wood, past, pastDepth, wallMask;
 uniform vec4 intr, eq[4];
 uniform vec3 eye, down, lamp, env[6],prevEye;
 uniform vec4 basis[4];
@@ -41,9 +41,12 @@ void main(){
  size=vec2(textureSize(photo,0));
  vec2 p=vec2(gl_FragCoord.x,size.y-gl_FragCoord.y)-.5;
  vec2 uv=(p+.5)/size;
- vec3 rgb=textureLod(photo,uv,0.).rgb;
- result=vec4(rgb,1.);
- if(mode==0)return;
+  vec3 rgb=textureLod(photo,uv,0.).rgb;
+  result=vec4(rgb,1.);
+  if(mode==0)return;
+  // Dense semantic wall mask (set by the object-label byte high bit). Only
+  // used while brick wall replacement is enabled in real-time remat mode.
+  float wallSem=(mode==4&&surfaces.x)?step(.45,textureLod(wallMask,uv,0.).r):0.;
  vec4 dat=raw(p);
  int tag=int(round(dat.b*255.));
  bool cable=tag>160;
@@ -99,7 +102,7 @@ void main(){
  surround/=weights;
  float field=.43+1.03*sqrt(max(.001,.46*broad+.54*surround));
  vec3 fallback=linearize(rgb)/field;
- if(z<.2){
+  if(z<.2&&wallSem<.5){
    if(mode==2)result.rgb=display(fallback);
    if(mode>=3)result.rgb=display(fallback*(.65+.24*power)*mix(vec3(1.),incident(-unit(ray(p)))+.65,.2));
    return;
@@ -112,10 +115,39 @@ void main(){
    slopeX+=dx*(1.-smoothstep(.1,.22,length(dx)));
    slopeY+=dy*(1.-smoothstep(.1,.22,length(dy)));
  }
- vec3 N=unit(cross(slopeY,slopeX));
- if(dot(N,N)<.5)N=V;
- if(dot(N,V)<0.)N=-N;
- float mask=0.;
+  vec3 N=unit(cross(slopeY,slopeX));
+  if(dot(N,N)<.5)N=V;
+  if(dot(N,V)<0.)N=-N;
+  // Brick wall replacement follows the dense semantic wall, including white
+  // walls whose structured-light depth is missing (IR wash) or whose fitted
+  // plane is currently stale. Choose the existing wall plane or the nearest
+  // facing wall plane for metric texture coordinates.
+  bool wallPaint=false;
+  float wallHit=0.;
+  int wallId=-1;
+  if(wallSem>.5){
+    if(k==1){
+      float den=dot(eq[id].xyz,d);
+      if(den<-.09){
+        float t=-(dot(eye,eq[id].xyz)+eq[id].w)/den;
+        if(t>.25&&t<5.5){wallId=id;wallHit=t;wallPaint=true;}
+      }
+    }
+    if(!wallPaint){
+      float best=1e9;
+      for(int j=0;j<4;j++){
+        if(kind[j]==1){
+          float den=dot(eq[j].xyz,d);
+          if(den<-.09){
+            float t=-(dot(eye,eq[j].xyz)+eq[j].w)/den;
+            if(t>.25&&t<5.5&&t<best){best=t;wallId=j;}
+          }
+        }
+      }
+      if(wallId>=0){wallHit=best;wallPaint=true;}
+    }
+  }
+  float mask=0.;
  if(id>=0){
    vec4 plane=eq[id];
    float div=dot(plane.xyz,d);
@@ -126,9 +158,12 @@ void main(){
     // fade-in leaks the measured wall through it as pale, mottled patches.
     if(mode!=4)mask*=historyWeight;
     offset=mix(offset,d*hit,mask);
-    N=unit(mix(N,plane.xyz,mask));
+     N=unit(mix(N,plane.xyz,mask));
    }
- }
+  }
+  if(wallPaint){
+    id=wallId;k=1;mask=1.;offset=d*wallHit;N=unit(eq[id].xyz);
+  }
  vec3 pos=eye+offset;
  vec3 base=linearize(rgb);
  // Reproject measured surfaces, rejecting disocclusions and moving objects.

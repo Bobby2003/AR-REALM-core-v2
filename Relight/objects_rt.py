@@ -207,10 +207,22 @@ class ObjectTracker:
                 gain=.48 if pixels>prev['area']*1.15 else .13
                 if pixels<prev['area']*.73:
                     gain=.025
-            center = (1-gain)*prev['center'] + gain*center
-            dims = (1-gain)*prev['size'] + gain*dims
-            up = unit(.9*prev['up']+.1*up)
-            right = unit(.92*prev['right']+.08*right)
+                # A moving live camera needs the rectangle to follow the
+                # measured pane. On a large jump or a world-up/gauge change,
+                # snap position and upright basis instead of dragging a stale
+                # tilted anchor behind the window.
+                if (np.linalg.norm(center-prev['center'])>.28
+                        or abs(float(up@prev['up']))<.9995
+                        or abs(float(right@prev['right']))<.9998):
+                    gain=1.
+            if gain>=1.:
+                center=np.asarray(center)
+                dims=np.asarray(dims)
+            else:
+                center = (1-gain)*prev['center'] + gain*center
+                dims = (1-gain)*prev['size'] + gain*dims
+                up = unit(.9*prev['up']+.1*up)
+                right = unit(.92*prev['right']+.08*right)
         right = unit(right-up*(right@up))
         if np.linalg.norm(right)<.99:
             return
@@ -1101,23 +1113,6 @@ class ObjectTracker:
                             normal=-normal
                         right=unit(np.cross(self.up,normal))
                         up=np.cross(normal,right)
-                        if prev is not None and prev.get('right') is not None:
-                            # A thin ring around a dim window can pick a slightly
-                            # different plane tilt per frame, tilting the
-                            # projected rectangle. Keep the first well-measured
-                            # orientation only while it still agrees with the
-                            # current world up; moving the camera can relocalize
-                            # gravity and must not leave a stale tilted basis.
-                            keep_right=np.asarray(prev['right'])
-                            keep_up=np.asarray(prev['up'])
-                            if (abs(float(keep_right@self.up))<.2
-                                    and float(keep_up@self.up)>.8):
-                                right=keep_right
-                                up=keep_up
-                                normal=unit(np.cross(right,up))
-                                pts=self.xyz[::2,::2][ring[::2,::2]&self.valid[::2,::2]]
-                                if len(pts)>=20:
-                                    point=normal*float(np.median(pts@normal))
                         rays=sampled_pixels(self.dirs,opening,5)
                         den=rays@normal
                         if percentile_1d(den,90)<=-.28:
