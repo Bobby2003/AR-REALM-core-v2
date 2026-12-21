@@ -663,7 +663,8 @@ class ObjectTracker:
             if rim is None and elongated_top(uv,heights,high):
                 continue
             shape=rad>=.026 and cup_footprint(uv,heights,high)
-            labeled=np.count_nonzero(evidence[crop]&patch)>=max(7,area*.105)
+            minimum=max(7,area*.105)
+            labeled=np.count_nonzero(evidence[crop]&patch)>=minimum
             if not shape and (rim is not None or not labeled):
                 continue
             # A small blue screen corner can survive the elongated edge
@@ -679,7 +680,19 @@ class ObjectTracker:
                 if 12<np.count_nonzero(label)<area*1.6:
                     mark=robust_center(self.xyz[crop][label])
                     mark-=up*((mark-med)@up)
-                    center=mark-front*.026
+                    adjusted=mark-front*.026
+                    # A few blue pen tips can pull the axis off a holder.
+                    # A weak mark needs a lower wall within one grid cell
+                    # of the fitted radius. A flat can lid can stand alone.
+                    supported=np.count_nonzero(blue[crop]&patch)>=minimum
+                    if not supported:
+                        wall=base[heights<high*.6]
+                        inside=np.linalg.norm(wall-adjusted,axis=1)<rad+.01
+                        supported=np.count_nonzero(inside)*2>=len(wall)
+                    if supported:
+                        center=adjusted
+                    elif not shape or np.count_nonzero(abs(heights-high)<.005)<area*.1:
+                        continue
                 elif not shape and np.count_nonzero(self.groups['cup'][crop]&patch)<area*.34:
                     continue
             projected=(center-self.eye)@self.rot
@@ -699,7 +712,7 @@ class ObjectTracker:
             # different levels occur on adjacent desks fitted as one plane.
             level=np.median(signed[region][local])
             center+=up*level
-            if (rim is None and not labeled and high-level<MIN_CUP_HEIGHT+CUP_SECTION
+            if (rim is None and high-level<MIN_CUP_HEIGHT+CUP_SECTION
                     and self.low_platform(center,region,signed,up,level,high,area)):
                 continue
             if high-level<.14:

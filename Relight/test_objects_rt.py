@@ -492,8 +492,9 @@ class ObjectTests(unittest.TestCase):
     def test_short_block_on_a_raised_strip_needs_height_above_the_strip(self):
         # Same bare footprint, with and without a low platform. The
         # platform must not count towards the height of the object.
-        for height,step,expected in ((.09,.031,False),(.09,0.,True),(.115,.031,True)):
-            with self.subTest(height=height,step=step):
+        for height,step,tag,expected in ((.09,.031,0,False),(.09,.031,98,False),
+                                         (.09,0.,98,True),(.09,0.,0,True),(.115,.031,0,True)):
+            with self.subTest(height=height,step=step,tag=tag):
                 self.setUp()
                 self.desk(.60)
                 y,x=np.indices(self.depth.shape)
@@ -505,16 +506,36 @@ class ObjectTests(unittest.TestCase):
                     z=(.60-rise)/np.maximum(v,.01)
                     top=(abs(u*z-.11)<width)&(abs(z-1.4)<length)
                     self.depth[top]=np.rint(1000*z[top]).astype('H')
-                    self.ids[top[::2,::2]]=0
+                    self.ids[top[::2,::2]]=tag if rise==height else 0
                 front=1.4-.015
                 side=(abs(u*front-.11)<.03)&(v*front>=.60-height)&(v*front<=.60-step)
                 self.depth[side]=round(1000*front)
-                self.ids[side[::2,::2]]=0
+                self.ids[side[::2,::2]]=tag
                 for i in range(5):
                     info,mask=self.frame(i)
                 self.assertIn('desk',info['anchors'])
                 self.assertEqual('cup' in info['anchors'],expected)
                 self.assertEqual((mask==4).any(),expected)
+
+    def test_sparse_blue_mark_needs_a_wall_or_independent_lid(self):
+        # A small mark at the back can shift the axis off the lower wall.
+        # Keep a measured flat lid at the geometric centre, and preserve
+        # ordinary front labels even when the upper surface is sloped.
+        for slope,back,expected in ((.5,True,False),(0.,True,True),(.5,False,True)):
+            with self.subTest(slope=slope,back=back):
+                self.setUp()
+                hit=self.cylinder(height=.135,level=.48,slope=slope)
+                self.ids[hit]=98
+                depth=self.depth[::2,::2]
+                mark=hit&((depth>=1080) if back else (depth<1050))
+                self.rgb[mark.repeat(2,0).repeat(2,1)]=[25,46,190]
+                for i in range(5):
+                    info,mask=self.frame(i)
+                self.assertEqual('cup' in info['anchors'],expected)
+                if expected:
+                    self.assertGreater(np.count_nonzero((mask==4)&hit),.5*hit.sum())
+                else:
+                    self.assertFalse((mask==4).any())
 
     def test_screen_majority_cannot_use_blue_alone(self):
         for radius,tag,expected in ((.021,74,False),(.021,0,True),(.036,74,True)):
