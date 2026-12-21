@@ -340,6 +340,70 @@ class ObjectTests(unittest.TestCase):
         info,_=self.frame(10)
         self.assertLess(info['anchors']['cup']['center'][0],-.08)
 
+    def test_long_top_rejects_blue_screen_and_unlabelled_carton(self):
+        # Both objects have a sloped face above a real table. The blue
+        # screen exercises the colour fallback, the carton the shape path.
+        for screen in (False,True):
+            with self.subTest(screen=screen):
+                self.desk(.46)
+                y,x=np.indices(self.depth.shape)
+                u=(x-self.K[2])/self.K[0]
+                v=(y-self.K[3])/self.K[1]
+                slope=.67 if screen else .15
+                z=(1.05+slope*.46)/(1+slope*v)
+                hit=(abs(z*u)<.055)&(z*v>=.295)&(z*v<=.46)
+                if screen:
+                    self.rgb[hit]=[31,69,180]
+                else:
+                    top=.295/np.maximum(v,.01)
+                    edge=1.05+slope*.165
+                    lid=(abs(top*u)<.055)&(top>=edge)&(top<=edge+.03)
+                    z[lid]=top[lid]
+                    hit|=lid
+                self.depth[hit]=np.rint(1000*z[hit]).astype('H')
+                self.ids[hit[::2,::2]]=0
+                for i in range(5):
+                    info,mask=self.frame(i,reset=i==0)
+                    self.assertNotIn('cup',info['anchors'])
+                    self.assertFalse((mask==4).any())
+                self.assertIn('desk',info['anchors'])
+
+    def test_blue_patch_without_a_lower_wall_cannot_start_a_track(self):
+        hit=self.cylinder(height=.11)
+        self.rgb[hit.repeat(2,axis=0).repeat(2,axis=1)]=[22,42,185]
+        y=np.arange(0,self.depth.shape[0],2)[:,None]
+        z=self.depth[::2,::2]
+        height=.31-(y-self.K[3])*z*.001/self.K[1]
+        z[hit&(height<.07)]=0
+        for i in range(5):
+            info,mask=self.frame(i)
+            self.assertNotIn('cup',info['anchors'])
+            self.assertFalse((mask==4).any())
+        self.assertIn('desk',info['anchors'])
+
+    def test_bottle_cap_across_missing_neck_requires_same_footprint(self):
+        # The bottom return alone looks just like a cup. The neck of a
+        # transparent bottle can be missing entirely from the depth map.
+        for dx,radius,bottle in ((0.,.014,True),(.062,.014,False),(0.,.003,False)):
+            with self.subTest(dx=dx,radius=radius):
+                self.depth.fill(0)
+                self.ids.fill(0)
+                hit=self.cylinder(height=.105,level=.40)
+                y,x=np.indices(self.depth.shape)
+                u=(x-self.K[2])/self.K[0]
+                v=(y-self.K[3])/self.K[1]
+                z=.165/np.maximum(v,.01)
+                top=(z*u-.11-dx)**2+(z-1.08)**2<=radius**2
+                side=(abs(1.07*u-.11-dx)<radius)&(v*1.07>=.165)&(v*1.07<.195)
+                cap=top|side
+                self.depth[cap]=np.rint(1000*np.where(top[cap],z[cap],1.07)).astype('H')
+                self.ids[cap[::2,::2]]=0
+                for i in range(5):
+                    info,mask=self.frame(i,reset=i==0)
+                self.assertIn('desk',info['anchors'])
+                self.assertEqual('cup' in info['anchors'],not bottle)
+                self.assertEqual(np.any((mask==4)&hit),not bottle)
+
     def test_depth_only_cup_rejects_other_shapes(self):
         for radius,height,gap in ((.12,.11,0.),(.037,.043,0.),(.035,.26,0.),(.04,.09,.085)):
             with self.subTest(radius=radius,height=height,gap=gap):

@@ -48,11 +48,21 @@ def robust_center(points):
     return center+np.sum((points-center)*weights[:,None],axis=0)/weights.sum()
 
 
-def cup_footprint(offsets, heights, high, front, up):
+def elongated_top(uv, heights, high):
+    """An extended strip across the top suggests a screen or a carton."""
+    top=uv[heights>=.9*high]
+    if len(top)<64:
+        return False
+    # Principal spreads ignore orientation and depend less on stray depth
+    # points than a bounding rectangle. A uniform 10 cm strip has ~29 mm RMS.
+    top-=top.mean(0)
+    minor,major=np.linalg.eigvalsh(top.T@top/len(top))
+    return major>.028**2 and major>9*minor
+
+
+def cup_footprint(uv, heights, high):
     """Test the measured height map of one protrusion in its local desk plane."""
-    # Use the view direction, not fixed world axes. Round to millimetres
-    # before binning to keep the cm grid stable under pose transformations.
-    uv=offsets@np.stack((np.cross(up,front),front),1)
+    # Round to millimetres before binning to keep the cm grid stable under pose changes.
     cells=np.rint(uv*1000).astype('i')//10
     cells-=cells.min(0)
     w,h=cells.max(0)+1
@@ -65,9 +75,7 @@ def cup_footprint(offsets, heights, high, front, up):
         return False
     _,sides,_=cv2.minAreaRect(np.column_stack((x,y)).astype('f'))
     small,big=sorted(side+1 for side in sides)
-    # Require an upright compact footprint and returns from the lower wall.
-    return (3<=small and big<=13.5 and big<=2.3*small and high>=.0085*big
-            and (heights<.6*high).mean()>.1)
+    return 3<=small and big<=13.5 and big<=2.3*small and high>=.0085*big
 
 
 def dilate(mask, width):
@@ -521,6 +529,26 @@ class ObjectTracker:
                 blob[region]=part
                 yield blob,(*cv2.boundingRect(blob.astype('B')),part.sum()),center
 
+    def bottle_cap(self,center,up,signed,level,high,radius):
+        # A transparent neck can disappear in depth, leaving two separate
+        # returns. Look above the same footprint, even across a gap.
+        start=max(.18,high+.07)
+        band=self.valid&(signed>level+high+.02)&(signed<level+.32)
+        idx=np.flatnonzero(band)
+        dz=np.take(signed,idx)-level
+        delta=np.take(self.xyz.reshape(-1,3),idx,axis=0)-center-dz[:,None]*up
+        near=np.einsum('ij,ij->i',delta,delta)<min(radius,.045)**2
+        cap=near&(dz>start)
+        count=np.count_nonzero(cap)
+        if count<16 or np.count_nonzero(near&(dz<start-.01))>.25*count:
+            return False
+        # Reject a narrow, roughly centred cap. A neighbouring object or
+        # a continuing vertical return above the rim is insufficient.
+        patch=delta[cap]
+        spread=np.linalg.norm(patch.std(0))
+        return (.006<spread<.018 and np.linalg.norm(patch.mean(0))<.033
+                and dz[cap].std()<.02)
+
     def cup(self, signed, desk, up, right):
         # A compact object protruding above, and supported by, the worktop.
         zone=dilate(desk,83)&self.valid
@@ -554,13 +582,19 @@ class ObjectTracker:
             above=self.groups['cup'][max(0,y-h):y,x:x+w]
             if above.size and np.count_nonzero(above)>.30*w*h:
                 continue
-            if (heights>high*.51).mean()<.41:
+            # A patch of colour alone cannot substitute for a lower wall.
+            if (heights>high*.51).mean()<.41 or (heights<high*.6).mean()<=.1:
                 continue
             # Reject flat patches or truncated tops of larger items.
             if np.count_nonzero(zone[crop]&(signed[crop]>=.18)&dilate(patch,7))>area*.12:
                 continue
             front=unit(self.eye-med-up*((self.eye-med)@up))
-            shape=rad>=.026 and cup_footprint(base-med,heights,high,front,up)
+            uv=(base-med)@np.stack((np.cross(up,front),front),1)
+            # Blue screens can pass the colour fallback. Apply this check
+            # to both detection paths unless a closed rim was measured.
+            if rim is None and elongated_top(uv,heights,high):
+                continue
+            shape=rad>=.026 and cup_footprint(uv,heights,high)
             labeled=np.count_nonzero(evidence[crop]&patch)>=max(7,area*.105)
             if not shape and (rim is not None or not labeled):
                 continue
@@ -589,8 +623,10 @@ class ObjectTracker:
                 continue
             # Keep the foot on the observed local desk patch. Slightly
             # different levels occur on adjacent desks fitted as one plane.
-            dz=signed[region][local]
-            center+=up*np.median(dz)
+            level=np.median(signed[region][local])
+            center+=up*level
+            if high-level<.14 and self.bottle_cap(center,up,signed,level,high-level,rad):
+                continue
             # Allow a brief gap before switching a confirmed cup to a
             # different prop. No prediction is published during the gap.
             nearby=prev is not None and np.linalg.norm(center-prev['center'])<CUP_MATCH
