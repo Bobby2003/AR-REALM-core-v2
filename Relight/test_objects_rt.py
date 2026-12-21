@@ -1044,6 +1044,7 @@ class ObjectTests(unittest.TestCase):
                 self.assertFalse(stream.is_alive())
                 if process:
                     self.assertNotIn(pid,[p.pid for p in mp.active_children()])
+                    self.assertIsNone(stream.worker)
                 rows=[json.loads(line) for line in (Path(tmp)/'stream.jsonl').read_text().splitlines()]
                 self.assertEqual([r['seq'] for r in rows],list(range(1,7)))
                 self.assertEqual([bool(r['objects']['anchors']) for r in rows],
@@ -1055,6 +1056,50 @@ class ObjectTests(unittest.TestCase):
         for late in (False,True):
             with self.subTest(late=late):
                 self.assertEqual(run(True,late),expected)
+
+    def test_process_tracker_disconnect_preserves_generation_order(self):
+        import weakref
+        from stream_room import Stream
+        from test_stream_room import RoomStreamTests
+
+        self.desk()
+        scene=RoomStreamTests._scene()
+        scene.predict=lambda rgb,full:(np.zeros(self.depth.shape,'B'),self.ids.copy())
+        ready=threading.Event()
+        packets=[]
+        def write(path,packet):
+            end=4+int.from_bytes(packet[:4],'little')
+            packets.append(json.loads(packet[4:end]))
+            ready.set()
+
+        with tempfile.TemporaryDirectory() as tmp, patch('stream_room.Structure',return_value=scene), \
+                patch.dict(os.environ,LS_OBJECTS='1',LS_TRACK_PROCESS='1',LS_STREAM_TIMING='1',LS_EVIDENCE=''), \
+                patch('stream_room.traceback.print_exc',side_effect=ready.set) as failed:
+            stream=Stream(Path(tmp),scene.intr,write)
+            try:
+                for i in range(1,8):
+                    ready.clear()
+                    if i==5:
+                        # Break the real connection after a reset and two confirmed desks.
+                        if stream.worker is None:
+                            self.fail('tracker process did not start')
+                        slots=[weakref.ref(view) for view in stream.worker.inputs]
+                        stream.worker.pipe.close()
+                    stream.push(self.rgb,self.depth,self.eye,i,0,True,True,i==3)
+                    self.assertTrue(ready.wait(5))
+            finally:
+                stream.close()
+            failed.assert_called_once()
+            rows=[json.loads(line) for line in (Path(tmp)/'stream.jsonl').read_text().splitlines()]
+        self.assertTrue(all(ref() is None for ref in slots))
+        self.assertEqual([p['seq'] for p in packets],[1,2,3,4,6,7])
+        self.assertEqual([p['objects'] for p in packets],[r['objects'] for r in rows])
+        self.assertEqual([r['timing']['tracking_process'] for r in rows],[True]*4+[False]*2)
+        self.assertEqual([bool(p['objects']['anchors']) for p in packets],
+                         [False,True,False,True,False,True])
+        generations=[p['objects']['generation'] for p in packets]
+        self.assertGreater(generations[4],generations[3])
+        self.assertEqual(generations[4],generations[5])
 
     def test_process_tracker_failure_restarts_on_thread(self):
         from stream_room import Stream
