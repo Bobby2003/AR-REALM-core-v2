@@ -1,12 +1,14 @@
 """Independent verifier checks. No weights, scene download or CUDA needed."""
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
-from check_objects_stability import factory, transition_checks
+from check_objects_stability import factory, main, transition_checks
 from verify_objects_rt import (
     baseline_motion,
     camera_centers,
@@ -127,7 +129,8 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(motion["adjacent_pairs"], 1)
         self.assertEqual(motion["step_p95_mm"], 0)
 
-    def test_real_tracker_blank_reset_and_scene_cut(self):
+    @staticmethod
+    def window_clip():
         rgb = np.full((4, 240, 320, 3), 45, "B")
         z = np.full(rgb.shape[:3], 2300, "H")
         rgb[:, 42:190, 74:244] = 210
@@ -135,6 +138,24 @@ class VerificationTests(unittest.TestCase):
         ade = np.zeros((4, 120, 160), "B")
         ade[:, 21:95, 37:122] = 8
         clip = rgb, z, np.tile(np.eye(4), (4, 1, 1)), np.array([210, 210, 159.5, 119.5]), None
+        return clip, ade
+
+    def test_uncached_cli_writes_top_level_transitions(self):
+        clip, ade = self.window_clip()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "clip.npz"
+            np.savez(path, rgb=clip[0], depth=clip[1], poses=clip[2], K=clip[3])
+            args = ["check_objects_stability.py", "--clip", str(path), "--out", folder]
+            with patch("sys.argv", args), patch("check_objects_stability.Structure") as model:
+                model.return_value.predict.side_effect = [(None, labels) for labels in ade]
+                self.assertEqual(main(), 0)
+                self.assertEqual(model.return_value.predict.call_count, len(ade))
+            result = json.loads((Path(folder) / "stability.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(result["transitions"]), 5)
+            self.assertEqual(result["failures"], [])
+
+    def test_real_tracker_blank_reset_and_scene_cut(self):
+        clip, ade = self.window_clip()
         runs = evaluate(clip, ade, factory)
         self.assertEqual(runs["base"]["motion"]["window"]["indices"], [1, 2, 3])
         checks = transition_checks(clip, ade)

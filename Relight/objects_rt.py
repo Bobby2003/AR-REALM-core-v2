@@ -4,6 +4,7 @@ No calibration or scene state is read from disk. One active instance per family.
 import cv2
 import numpy as np
 
+PLANE_TOL = .027
 KINDS = ('desk', 'chair', 'window', 'cup')
 CLASSES = {'desk': [33, 15], 'chair': [19, 30, 75, 31],
            'window': [8, 63, 18], 'cup': [98, 147, 135]}
@@ -38,7 +39,7 @@ def components(mask, minimum, limit=4):
         yield labels == i, stats[i]
 
 
-def fit(points, up, horizontal, rng, tol=.027, *, cold_floor=False):
+def fit(points, up, horizontal, rng, tol=PLANE_TOL, *, cold_floor=False):
     """Constrained RANSAC then refine on inliers, not just the largest plane."""
     if len(points) < 55:
         return
@@ -112,7 +113,7 @@ class ObjectTracker:
         self.gravity_samples += 1
         return True
 
-    def surface(self, mask, horizontal, tol=.027, *, floor=False):
+    def surface(self, mask, horizontal, tol=PLANE_TOL, *, floor=False):
         # Throttle SVD/RANSAC input independently of camera resolution.
         sub = mask[::2,::2] & self.valid[::2,::2]
         points = self.xyz[::2,::2][sub]
@@ -165,8 +166,11 @@ class ObjectTracker:
         return entry
 
     def desk(self):
+        # Support counts were tuned on 320-column semantic grids. Scale
+        # isotropically for smaller images, keeping physical size gates fixed.
         candidate = self.groups['desk']
-        if candidate.sum()<650:
+        area = min(1., (candidate.shape[1]/320)**2)
+        if candidate.sum()<650*area:
             return
         plane = self.surface(candidate,True,.023)
         if plane is None:
@@ -181,14 +185,14 @@ class ObjectTracker:
             return
         signed = cv2.transform(self.xyz, up[None])-point@up
         support = candidate & (abs(signed)<.032)&self.valid
-        if support.sum()<530:
+        if support.sum()<530*area:
             return
         # Find one physically connected patch, excluding the laptop/keyboard.
         merged = cv2.morphologyEx(support.astype('B'),cv2.MORPH_CLOSE,np.ones((11,11),'B'))
-        for part,_ in components(merged,600,2):
+        for part,_ in components(merged,600*area,2):
             solid = part&support
             pts = self.xyz[solid][::4]
-            if len(pts)<105:
+            if len(pts)<105*area:
                 continue
             r = unit(np.cross(up,self.eye-point))
             f = np.cross(r,up)
@@ -221,7 +225,7 @@ class ObjectTracker:
             keep |= dilate(solid,43)&match&self.valid&(abs(signed)<.017)
             keep |= dilate(solid,11)&near&~self.valid&match
             keep &= cv2.LUT(self.ids,PROTECTED)==0
-            if keep.sum()<320:
+            if keep.sum()<320*area:
                 continue
             obj=self.track('desk',center,right,up,[w,height,d],keep,.92)
             if obj is not None:
@@ -238,7 +242,7 @@ class ObjectTracker:
                 veto|=(signed>.019)&self.valid
                 veto|=dilate(key_region,3)
                 self.mask[(self.mask==1)&veto]=0
-                if np.count_nonzero(self.mask==1)<230:
+                if np.count_nonzero(self.mask==1)<230*area:
                     self.mask[self.mask==1]=0
                     del self.active['desk']
                     return
@@ -439,12 +443,20 @@ class ObjectTracker:
         win=self.groups['window']
         if win.sum()<1050:
             return
-        # Separate panes using the visible opening, even if the glass has no depth.
+        # Break thin glare bridges across mullions before measuring each pane.
         bright=(self.gray>96)
-        bright=cv2.morphologyEx(bright.astype('B'),cv2.MORPH_CLOSE,np.ones((5,5),'B'))
+        bright=cv2.morphologyEx(bright.astype('B'),cv2.MORPH_OPEN,np.ones((5,5),'B'))
+        prev=self.tracks.get('window')
         choices=[]
         for opening,(x,y,w,h,area) in components(bright,770,6):
             if min(w,h)<30 or area<w*h*.61 or np.count_nonzero(opening&(self.ids==8))<area*.15:
+                continue
+            # A component spanning both edges has no measurable opening.
+            # A clipped pane needs a prior observation of its full extent.
+            if w==win.shape[1] or h==win.shape[0]:
+                continue
+            clipped = x==0 or y==0 or x+w==win.shape[1] or y+h==win.shape[0]
+            if clipped and prev is None:
                 continue
             if np.mean(self.gray[opening]>191)<.21:
                 continue
@@ -469,7 +481,17 @@ class ObjectTracker:
             if self.floor is not None and (center-self.floor)@self.up<.91:
                 continue
             score=float(area)
-            prev=self.tracks.get('window')
+            if clipped and prev is not None:
+                # Match the observed fragment in the prior plane instead of
+                # shrinking the physical opening as it leaves the frame.
+                axes = np.stack((prev['right'],prev['up']),1)
+                uv = (hits-prev['center'])@axes
+                if (right@prev['right'] < .9 or up@prev['up'] < .9
+                        or abs((point-prev['center'])@normal) > .1
+                        or np.mean((abs(uv) <= prev['size'][:2]*.5+.06).all(1)) < .85):
+                    continue
+                center,right,up=prev['center'],prev['right'],prev['up']
+                width,height=prev['size'][:2]
             if prev and np.linalg.norm(center-prev['center'])<.47:
                 score*=3
             if x==0 or x+w==win.shape[1]:
@@ -528,7 +550,10 @@ class ObjectTracker:
                     plane=self.surface(ids==label,True,floor=label==3)
                     if plane is not None:
                         normal,p=plane
-                        if (self.eye-p)@normal*(1 if label==3 else -1)>(.85 if label==3 else .55):
+                        # A marginal first floor can veto every later desk.
+                        # Require clearance even within the plane fit tolerance.
+                        floor_min = .85 + (PLANE_TOL if self.floor is None else 0)
+                        if (self.eye-p)@normal*(1 if label==3 else -1)>(floor_min if label==3 else .55):
                             accepted=self.level(normal)
                             if label==3 and accepted and (self.floor is None or (p-self.floor)@self.up<.23):
                                 self.floor=p

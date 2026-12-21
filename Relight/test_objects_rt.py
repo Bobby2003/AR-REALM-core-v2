@@ -90,6 +90,48 @@ class ObjectTests(unittest.TestCase):
         self.assertFalse(self.frame(8)[1].any())
         self.assertFalse(self.frame(1)[1].any())
 
+    def test_window_separates_bright_regions_joined_by_narrow_glare(self):
+        self.window()
+        self.rgb[84:382,518:630]=224
+        self.rgb[200:206,490:518]=224
+        self.ids[42:191,259:315]=8
+        self.frame(1)
+        info,mask=self.frame(2)
+        self.assertIn('window',info['anchors'])
+        self.assertFalse(mask[:,270:].any())
+        self.assertLess(info['anchors']['window']['size'][0],2.)
+
+    def test_window_needs_measurable_edges_before_tracking(self):
+        self.rgb[100:380]=215
+        self.rgb[:100]=self.rgb[380:]=40
+        self.depth.fill(1800)
+        self.ids[50:190]=8
+        for i in range(3):
+            info,mask=self.frame(i)
+            self.assertNotIn('window',info['anchors'])
+            self.assertFalse(mask.any())
+
+    def test_clipped_window_reuses_only_a_matching_full_pane(self):
+        self.window()
+        self.frame(1)
+        original=self.frame(2)[0]['anchors']['window']
+        # The camera moves downward, cropping the top of the same window.
+        self.eye[1,3]=.60
+        self.rgb.fill(43)
+        self.rgb[:272,148:490]=210
+        self.depth.fill(2300)
+        self.depth[:272,148:490]=0
+        self.ids.fill(0)
+        self.ids[:136,74:245]=8
+        observed=self.frame(3)[0]['anchors']['window']
+        for key in ('center','size'):
+            np.testing.assert_allclose(observed[key],original[key],atol=.001)
+        # Similar appearance on another plane must not revive the anchor.
+        self.depth[self.depth!=0]=2550
+        self.assertFalse(self.frame(4)[1].any())
+        self.assertFalse(self.frame(5,reset=True)[1].any())
+        self.assertFalse(self.frame(6)[1].any())
+
     def test_no_stale_mask_and_scene_change(self):
         self.window()
         self.frame(1)
@@ -120,6 +162,36 @@ class ObjectTests(unittest.TestCase):
         self.ids.fill(33)
         for i in range(5):
             self.assertFalse(self.frame(i)[1].any())
+
+    def test_distant_desk_keeps_support_after_resize(self):
+        from verify_objects_rt import resized_intrinsics
+        y,x=np.indices(self.depth.shape)
+        inside=(abs(x-320)<72)&(y>=280)&(y<300)
+        z=.31*self.K[1]/(y[inside]-self.K[3])
+        self.depth[inside]=np.rint(z*1000).astype('H')
+        self.ids[inside[::2,::2]]=33
+        self.frame(1)
+        native,_=self.frame(2)
+        tracker=ObjectTracker(resized_intrinsics(self.K[:4],640,480))
+        rgb=cv2.resize(self.rgb,(480,360))
+        depth=cv2.resize(self.depth,(480,360),interpolation=cv2.INTER_NEAREST_EXACT)
+        ids=cv2.resize(self.ids,(240,180),interpolation=cv2.INTER_NEAREST_EXACT)
+        for i in (1,2):
+            info,_=tracker.update(rgb,depth,self.eye,ids,i)
+        np.testing.assert_allclose(info['anchors']['desk']['center'],
+                                   native['anchors']['desk']['center'],atol=.03)
+
+    def test_marginal_floor_cannot_suppress_later_desk(self):
+        y=np.indices(self.depth.shape)[0]
+        patch=(y>=380)&(y<420)&(abs(np.arange(640)-320)<140)
+        self.depth[patch]=np.rint(860*self.K[1]/(y[patch]-self.K[3])).astype('H')
+        self.ids[patch[::2,::2]]=3
+        info,_=self.frame(1)
+        self.assertIsNone(info['floor'])
+        self.ids[patch[::2,::2]]=33
+        self.frame(2)
+        info,_=self.frame(3)
+        self.assertIn('desk',info['anchors'])
 
     def test_pitched_cold_start_needs_broad_measured_floor(self):
         # A steep downward view makes the camera vertical a weak prior.
