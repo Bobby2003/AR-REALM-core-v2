@@ -825,7 +825,7 @@ class ObjectTests(unittest.TestCase):
             outputs.append((header['seq'],header['objects'],packet[-header['objectBytes']:]))
             if len(outputs)==2:
                 published.set()
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,LS_OBJECTS='1',LS_EVIDENCE='',LS_STREAM_TIMING='1'), \
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,LS_OBJECTS='1',LS_TRACK_PROCESS='0',LS_EVIDENCE='',LS_STREAM_TIMING='1'), \
                 patch('stream_room.Structure',return_value=scene), patch.object(ObjectTracker,'update',staticmethod(update)):
             stream=Stream(Path(tmp),scene.intr,write)
             try:
@@ -884,7 +884,7 @@ class ObjectTests(unittest.TestCase):
             end=4+int.from_bytes(packet[:4],'little')
             sequences.append(json.loads(packet[4:end])['seq'])
             published.set()
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,LS_OBJECTS='1',LS_EVIDENCE=''), \
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,LS_OBJECTS='1',LS_TRACK_PROCESS='0',LS_EVIDENCE=''), \
                 patch('stream_room.Structure',return_value=scene), patch.object(ObjectTracker,'update',staticmethod(update)), \
                 patch('stream_room.traceback.print_exc',side_effect=failed.set):
             stream=Stream(Path(tmp),scene.intr,write)
@@ -901,6 +901,87 @@ class ObjectTests(unittest.TestCase):
         # schedule the first successful update afterwards must reset.
         self.assertEqual(resets,[True,False,True,True] if after_planes else [True,False,True,False,True])
 
+    def test_process_tracker_matches_thread_and_closes(self):
+        import multiprocessing as mp
+        from stream_room import Stream
+        from test_stream_room import RoomStreamTests
+
+        self.desk()
+        def run(process,late):
+            scene=RoomStreamTests._scene()
+            scene.predict=lambda rgb,full:(np.zeros(self.depth.shape,'B'),self.ids.copy())
+            ready=threading.Event()
+            packets=[]
+            def publish(path,packet):
+                packets.append(packet)
+                ready.set()
+            with tempfile.TemporaryDirectory() as tmp, patch('stream_room.Structure',return_value=scene), \
+                    patch.dict(os.environ,LS_OBJECTS='1',LS_EVIDENCE='',LS_STREAM_TIMING='1',
+                               LS_TRACK_PROCESS=str(int(process)),LS_TRACK_AFTER_PLANES=str(int(late))):
+                stream=Stream(Path(tmp),scene.intr,publish)
+                try:
+                    pid=None
+                    if process:
+                        if stream.worker is None:
+                            self.fail('tracker process did not start')
+                        pid=stream.worker.process.pid
+                        self.assertNotEqual(pid,os.getpid())
+                    for i in range(1,7):
+                        ready.clear()
+                        depth=self.depth if i!=5 else np.zeros_like(self.depth)
+                        stream.push(self.rgb,depth,self.eye,i,0,True,True,i==3)
+                        self.assertTrue(ready.wait(4))
+                finally:
+                    stream.close()
+                self.assertFalse(stream.is_alive())
+                if process:
+                    self.assertNotIn(pid,[p.pid for p in mp.active_children()])
+                rows=[json.loads(line) for line in (Path(tmp)/'stream.jsonl').read_text().splitlines()]
+                self.assertEqual([r['seq'] for r in rows],list(range(1,7)))
+                self.assertEqual([bool(r['objects']['anchors']) for r in rows],
+                                 [False,True,False,True,False,True])
+                self.assertEqual([r['timing'].get('tracking_process') for r in rows],
+                                 [True if process else None]*6)
+                return packets
+        expected=run(False,False)
+        for late in (False,True):
+            with self.subTest(late=late):
+                self.assertEqual(run(True,late),expected)
+
+    def test_process_tracker_failure_restarts_on_thread(self):
+        from stream_room import Stream
+        from test_stream_room import RoomStreamTests
+
+        self.desk()
+        for startup in (True,False):
+            with self.subTest(startup=startup), tempfile.TemporaryDirectory() as tmp, \
+                    patch.dict(os.environ,LS_OBJECTS='1',LS_EVIDENCE='',LS_STREAM_TIMING='1',LS_TRACK_PROCESS='1'), \
+                    patch('stream_room.Structure',return_value=RoomStreamTests._scene()) as scene, \
+                    patch('tracking_process.TrackingProcess') as worker, \
+                    patch('stream_room.traceback.print_exc') as failed:
+                ready=threading.Event()
+                failed.side_effect=ready.set
+                if startup:
+                    worker.side_effect=OSError('spawn failed')
+                else:
+                    worker.return_value.update.side_effect=EOFError('lost tracker')
+                scene.return_value.predict=lambda rgb,full:(np.zeros(self.depth.shape,'B'),self.ids)
+                stream=Stream(Path(tmp),scene.return_value.intr,lambda path,packet:ready.set())
+                try:
+                    for i in range(1 if startup else 0,3):
+                        ready.clear()
+                        stream.push(self.rgb,self.depth,self.eye,i,0,True,True,False)
+                        self.assertTrue(ready.wait(4))
+                finally:
+                    stream.close()
+                failed.assert_called_once()
+                if not startup:
+                    worker.return_value.close.assert_called_once()
+                rows=[json.loads(line) for line in (Path(tmp)/'stream.jsonl').read_text().splitlines()]
+                self.assertEqual([r['seq'] for r in rows],[1,2])
+                self.assertEqual([bool(r['objects']['anchors']) for r in rows],[False,True])
+                self.assertTrue(all(r['timing']['tracking_process'] is False for r in rows))
+
     def test_stream_packet_uses_current_frame(self):
         from stream_room import Stream
         from test_stream_room import RoomStreamTests
@@ -915,7 +996,7 @@ class ObjectTests(unittest.TestCase):
         labels=np.zeros(self.depth.shape,'B')
         scene=RoomStreamTests._scene()
         scene.predict=lambda rgb,full:(labels,self.ids.copy())
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,LS_OBJECTS='1',LS_EVIDENCE=''), \
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,LS_OBJECTS='1',LS_TRACK_PROCESS='0',LS_EVIDENCE=''), \
                 patch('stream_room.Structure',return_value=scene):
             stream=Stream(Path(tmp),scene.intr,publish)
             try:

@@ -98,7 +98,8 @@ class RoomStreamTests(unittest.TestCase):
                 ticks=[]
             with tempfile.TemporaryDirectory() as tmp, patch('stream_room.Structure',return_value=scene), \
                     patch.dict(os.environ,LS_OBJECTS=str(int(objects)),LS_STREAM_TIMING=str(int(timed)),
-                               LS_TRACK_AFTER_PLANES=str(int(late)),LS_EVIDENCE=''), \
+                               LS_TRACK_AFTER_PLANES=str(int(late)),LS_TRACK_PROCESS='0' if objects else '1',
+                               LS_EVIDENCE=''), \
                     patch('stream_room.time.perf_counter_ns',side_effect=[n*1000000 for n in ticks]) as clock:
                 stream=Stream(Path(tmp),scene.intr,write)
                 try:
