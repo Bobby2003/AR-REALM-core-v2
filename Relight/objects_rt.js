@@ -171,7 +171,7 @@ export async function createObjects(gl,shader,draw){
     }
     if(debug)svg.setAttribute('viewBox','0 0 '+f.intr.slice(4).join(' '));
     if(boxes||svg.firstChild)svg.innerHTML=boxes;
-    if(!edited||!Object.keys(active).length)return;
+    if(!edited||!Object.keys(active).length||!debug&&!Object.keys(controls).some(style))return;
     gl.useProgram(program);
     const [fx,fy,cx,cy,w,h]=f.intr;
     gl.uniform4f(loc('K'),fx,fy,cx,cy);gl.uniform2f(loc('res'),w,h);
@@ -191,8 +191,15 @@ export async function createObjects(gl,shader,draw){
     gl.bindVertexArray(null);
     for(const [index,id] of ['desk','chair','window','cup'].entries()){
       if(!active[id])continue;
+      if(!debug&&!style(['top','fabric','blind','mug'][index])&&!(index===0&&style('table'))&&!(index===2&&style('rim')))continue;
       anchor(active[id]);gl.uniform1i(loc('layer'),debug?-1:index);
+      if(!debug&&index>0){
+        const s=gl.drawingBufferWidth/w,pad=24,[x,y,r,b]=active[id].box;
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(Math.floor((x-pad)*s),Math.floor((h-b-pad)*s),Math.ceil((r-x+2*pad)*s),Math.ceil((b-y+2*pad)*s));
+      }
       gl.drawArrays(gl.TRIANGLES,0,3);
+      gl.disable(gl.SCISSOR_TEST);
       if(debug)break;
     }
     if(!debug){

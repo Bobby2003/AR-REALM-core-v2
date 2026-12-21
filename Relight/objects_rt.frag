@@ -38,7 +38,9 @@ vec3 stone(vec2 p){
 float weave(vec2 p){
   return .81+.14*line(p.x*17.,.12)+.11*line(p.y*17.,.12)+.16*line((p.x+p.y)*17.,.024);
 }
-int tag(vec2 uv){return int(round(texture(labels,uv).r*255.));}
+// Explicit LOD: lookups inside data-dependent loops otherwise force ANGLE's
+// D3D backend to flatten them for derivatives, costing several ms per frame.
+int tag(vec2 uv){return int(round(textureLod(labels,uv,0.).r*255.));}
 bool nearCup(vec2 uv){
   if(tag(uv)==4)return true;
   for(int i=0;i<8;i++){
@@ -93,7 +95,8 @@ void main(){
     result=vec4(col*soft+reflection*shine*power+noise*.024,1.);
     return;
   }
-  vec3 dir=transpose(axes)*R*vec3((uv*res-.5-K.zw)/K.xy,1.);
+  mat3 M=transpose(axes)*R;
+  vec3 dir=M*vec3((uv*res-.5-K.zw)/K.xy,1.);
   vec3 origin=transpose(axes)*(eye-base);
   // Measured height above the desk plane: the labels miss bare tabletop next
   // to clutter, and anything a centimetre or two tall should stay opaque.
@@ -108,8 +111,8 @@ void main(){
   for(int i=0;i<4&&onDesk;i++){
     vec2 o=3.*(i==0?vec2(-1,0):i==1?vec2(1,0):i==2?vec2(0,-1):vec2(0,1));
     vec2 q=uv+o/res;
-    float zq=dot(texture(dataMap,q).rg,vec2(.255,65.28));
-    vec3 dq=transpose(axes)*R*vec3((q*res-.5-K.zw)/K.xy,1.);
+    float zq=dot(textureLod(dataMap,q,0.).rg,vec2(.255,65.28));
+    vec3 dq=M*vec3((q*res-.5-K.zw)/K.xy,1.);
     float rq=origin.y+zq*dq.y;
     onDesk=zq>.2&&abs(rq)<band;
     mean+=rq;
@@ -127,7 +130,7 @@ void main(){
       near[i]=0.;
       for(int s=2;s<48;s+=2){
         vec2 q=uv+d*float(s)/res;
-        if(!nearCup(q)){found[i]=texture(photo,q).rgb;near[i]=1./float(s);mean+=found[i];count++;break;}
+        if(!nearCup(q)){found[i]=textureLod(photo,q,0.).rgb;near[i]=1./float(s);mean+=found[i];count++;break;}
       }
     }
     if(count==0.)discard;
@@ -161,7 +164,7 @@ void main(){
     float contact=0.;
     for(int i=0;i<8;i++){
       float a=2.4*float(i);
-      vec4 adj=texture(dataMap,uv+vec2(cos(a),sin(a))*(5.+float(i)*2.)/res);
+      vec4 adj=textureLod(dataMap,uv+vec2(cos(a),sin(a))*(5.+float(i)*2.)/res,0.);
       float dz=t-dot(adj.rg,vec2(.255,65.28));
       contact+=smoothstep(.015,.06,dz)*(1.-smoothstep(.22,.47,dz));
     }
