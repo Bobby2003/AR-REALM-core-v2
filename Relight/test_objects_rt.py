@@ -489,6 +489,50 @@ class ObjectTests(unittest.TestCase):
             self.assertFalse((mask==4).any())
         self.assertIn('desk',info['anchors'])
 
+    def test_screen_majority_cannot_use_blue_alone(self):
+        for radius,tag,expected in ((.021,74,False),(.021,0,True),(.036,74,True)):
+            with self.subTest(radius=radius,tag=tag):
+                self.setUp()
+                hit=self.cylinder(radius=radius,height=.105,level=.40)
+                self.rgb[hit.repeat(2,0).repeat(2,1)]=[23,55,207]
+                self.ids[hit]=tag
+                for i in range(5):
+                    info,mask=self.frame(i)
+                self.assertEqual('cup' in info['anchors'],expected)
+                self.assertEqual((mask==4).any(),expected)
+
+    def test_bottle_cap_dropout_does_not_start_a_cup_track(self):
+        hit=self.cylinder(height=.105,level=.40)
+        y,x=np.indices(self.depth.shape)
+        u=(x-self.K[2])/self.K[0]
+        v=(y-self.K[3])/self.K[1]
+        cap=(abs(1.07*u-.11)<.014)&(v*1.07>=.165)&(v*1.07<.195)
+        self.depth[cap]=1070
+        self.ids[cap[::2,::2]]=0
+        for i in range(5):
+            self.frame(i)
+        self.depth[cap]=0
+        # Seeing the base does not refresh the missing cap.
+        for i in range(5,9):
+            info,mask=self.frame(i)
+            self.assertNotIn('cup',info['anchors'])
+            self.assertFalse((mask==4).any())
+        self.assertNotIn('cup',self.s.tracks)
+        for i in range(9,12):
+            info,mask=self.frame(i)
+        self.assertEqual(info['anchors']['cup']['first'],9)
+        self.assertTrue(((mask==4)&hit).any())
+
+    def test_recent_bottle_does_not_hide_a_neighbouring_cup(self):
+        hit=self.cylinder(height=.105,level=.40)
+        self.frame(1)
+        self.frame(2)
+        self.s.tracks['bottle']=dict(seen=self.s.tick,center=np.array([-.02,.40,1.08]))
+        for i in range(3,6):
+            info,mask=self.frame(i)
+        self.assertIn('cup',info['anchors'])
+        self.assertTrue(((mask==4)&hit).any())
+
     def test_bottle_cap_across_missing_neck_requires_same_footprint(self):
         # The bottom return alone looks just like a cup. The neck of a
         # transparent bottle can be missing entirely from the depth map.
@@ -672,12 +716,14 @@ class ObjectTests(unittest.TestCase):
         self.assertLess(first['anchors']['desk']['center'][0],-.2)
         self.assertIsNotNone(self.s.table)
         self.s.tracks['cup']=dict(seen=self.s.tick)
+        self.s.tracks['bottle']=dict(seen=self.s.tick)
         self.desk_patches((.05,.45))
         info,mask=self.frame(3)
         self.assertNotIn('desk',info['anchors'])
         self.assertFalse(mask.any())
         self.assertIsNone(self.s.table)
         self.assertNotIn('cup',self.s.tracks)
+        self.assertNotIn('bottle',self.s.tracks)
         info,_=self.frame(4)
         desk=info['anchors']['desk']
         self.assertEqual((desk['first'],desk['hits']),(3,2))
