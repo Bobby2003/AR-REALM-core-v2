@@ -17,6 +17,15 @@ def unit(v):
     return v / max(float(np.linalg.norm(v)), 1e-8)
 
 
+def robust_center(points):
+    """Trim radial outliers without relying on the choice of world axes."""
+    center=points.mean(axis=0)
+    d2=np.sum((points-center)**2,axis=1)
+    scale=max(float(np.median(d2))*4.,1e-7)
+    weights=1./(1.+d2/scale)
+    return center+np.sum((points-center)*weights[:,None],axis=0)/weights.sum()
+
+
 def dilate(mask, width):
     return cv2.dilate(mask.astype('B'), np.ones((width, width), 'B')) != 0
 
@@ -301,7 +310,7 @@ class ObjectTracker:
             if not .077<high<.197 or heights.min()>.078:
                 continue
             base=points-heights[:,None]*up
-            med=np.median(base,axis=0)
+            med=robust_center(base)
             err=np.linalg.norm(base-med,axis=1)
             rad=np.percentile(err,86)
             if not .012<rad<.068 or high<rad*1.85:
@@ -323,7 +332,7 @@ class ObjectTracker:
             # Refine the contact with the centre of the measured label.
             label=blue&dilate(blob,9)&zone&(signed>.027)&(signed<.18)
             if label.sum()>12 and label.sum()<area*1.6:
-                mark=np.median(self.xyz[label],axis=0)
+                mark=robust_center(self.xyz[label])
                 mark-=up*((mark-med)@up)
                 center=mark-front*.026
             elif np.count_nonzero(self.groups['cup']&blob)<area*.34:

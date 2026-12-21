@@ -9,7 +9,7 @@ import threading
 import cv2
 import numpy as np
 
-from objects_rt import ObjectTracker
+from objects_rt import ObjectTracker, robust_center
 
 
 class ObjectTests(unittest.TestCase):
@@ -116,6 +116,12 @@ class ObjectTests(unittest.TestCase):
         self.depth[140:180,240:270]=1200
         for i in range(5):
             self.assertNotIn('cup',self.frame(i)[0]['anchors'])
+
+    def test_asymmetric_cup_cluster_is_rigid_equivariant(self):
+        points=np.float32([[0,0,0],[.03,.02,0],[.045,.01,.08],[.04,.017,.13],[.07,0,.09]])
+        R=cv2.Rodrigues(np.float32([.71,-1.03,.36]))[0]
+        t=np.float32([1.4,-.72,.85])
+        np.testing.assert_allclose(robust_center(points@R.T+t),R@robust_center(points)+t,atol=2e-6)
 
     def test_chair_facing_change_must_be_reconfirmed(self):
         self.frame(1)

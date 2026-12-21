@@ -336,25 +336,29 @@ class Engine:
             return []
         top = np.zeros(size, 'f')
         np.maximum.at(top, tuple((cell - lo).T), hh)
-        mask = (top > .02).astype('B')
-        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((3, 3), 'B'))
-        count, labels, stats, cents = cv2.connectedComponentsWithStats(mask, connectivity=8)
         found = []
-        for i in range(1, count):
-            area = stats[i, 4] * 1e-4
-            ys, xs = np.nonzero(labels == i)
-            heights = top[ys, xs]
-            peak = float(np.percentile(heights, 90))
-            pts = np.stack((ys, xs), 1).astype('f')
-            (_, _), (a, b), _ = cv2.minAreaRect(pts)
-            a, b = sorted((a * .01 + .01, b * .01 + .01))
-            if not (.0012 < area < .012 and .03 < a and b < .12 and b / a < 1.9 and .06 < peak < .2):
-                continue
-            # A can or cup is about as tall everywhere on its footprint.
-            if (heights > .55 * peak).mean() < .55:
-                continue
-            centre = (np.array([ys.mean(), xs.mean()]) + lo + .5) * .01
-            found.append(dict(center=centre, width=float(b), height=peak))
+        # Papers and cables beside a can join it at low cuts; a higher cut
+        # leaves only the can standing.
+        for cut in (.02, .045, .07):
+            mask = cv2.morphologyEx((top > cut).astype('B'), cv2.MORPH_CLOSE, np.ones((3, 3), 'B'))
+            count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+            for i in range(1, count):
+                area = stats[i, 4] * 1e-4
+                if not .0012 < area < .012:
+                    continue
+                ys, xs = np.nonzero(labels == i)
+                heights = top[ys, xs]
+                peak = float(np.percentile(heights, 90))
+                (_, _), (a, b), _ = cv2.minAreaRect(np.stack((ys, xs), 1).astype('f'))
+                a, b = sorted((a * .01 + .01, b * .01 + .01))
+                if not (.03 < a and b < .12 and b / a < 1.9 and .06 < peak < .2):
+                    continue
+                # A can or cup is about as tall everywhere on its footprint.
+                if (heights > .55 * peak).mean() < .55:
+                    continue
+                centre = (np.array([ys.mean(), xs.mean()]) + lo + .5) * .01
+                if all(np.linalg.norm(centre - f['center']) > .05 for f in found):
+                    found.append(dict(center=centre, width=float(b), height=peak))
         return found
 
     # Tracking ------------------------------------------------------------
@@ -502,14 +506,17 @@ class Engine:
 
     def boxes(self, wall):
         # No closing: the frame bars between panes are only two or three cells.
-        mask = cv2.morphologyEx((self.ratio(wall) > .5).astype('B'), cv2.MORPH_OPEN, np.ones((3, 3), 'B'))
-        count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=4)
+        # The bars sit on the wall plane while glass and blinds lie behind it,
+        # which separates casements that the labels run together.
         deep = cv2.blur(wall.deep, (3, 3)) / np.maximum(cv2.blur(wall.tot, (3, 3)), 1e-6)
+        mask = cv2.morphologyEx(((self.ratio(wall) > .5) & (deep > .5)).astype('B'), cv2.MORPH_OPEN,
+                                np.ones((3, 3), 'B'))
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=4)
         for i in range(1, count):
             x, y, w, h, _ = stats[i]
             blob = labels[y:y + h, x:x + w] == i
             # Bright blinds can bridge the bar between two casements.
-            column = blob.mean(0) >= .5
+            column = blob.mean(0) >= .6
             edges = np.flatnonzero(np.diff(np.r_[0, column.astype(int), 0]))
             for a, b in zip(edges[::2], edges[1::2]):
                 part = blob[:, a:b]
@@ -593,7 +600,7 @@ class Engine:
             c, r, half = np.array(a['center']), np.array(a['right']), a['half']
             g = np.array([(i, j) for i in (-.5, 0, .5) for j in (-.5, 0, .5)])
             return c + g[:, :1] * half[0] * r + g[:, 1:] * half[1] * up
-        return np.array(a['base']) + up * a['height'] * .5
+        return np.array(a['base']) + up * a['height'] * np.array([.3, .5, .7])[:, None]
 
     def visible(self, t, a, depth, T, probs):
         p = np.atleast_2d(self.samples(t, a))
@@ -615,7 +622,18 @@ class Engine:
             gy = np.minimum(yi // STRIDE, probs.shape[1] - 1)
             support = probs[NAMES.index('window'), gy, gx]
             return True, bool(len(support) >= 4 and np.mean(support > 90) < .25)
-        margin = dict(desk=.12, chair=.25, cup=.08)[t.kind]
+        if t.kind == 'cup':
+            # A few centimetres of anchor error put a narrow can's centre on
+            # the wall behind it. Look for the can anywhere in its footprint.
+            zc = float(z[inside].mean())
+            r = int(fx * (a['width'] / 2 + .03) / max(zc, .2))
+            cx_, cy_ = int(x[inside].mean()), int(y[inside].mean())
+            patch = depth[max(cy_ - r, 0):cy_ + r + 1, max(cx_ - r, 0):cx_ + r + 1] / 1000.
+            patch = patch[patch > 0]
+            if len(patch) < 10:
+                return True, False
+            return True, bool((patch > zc + .1).all())
+        margin = dict(desk=.12, chair=.25)[t.kind]
         beyond = has & (seen > z[inside] + margin)
         against = has.sum() >= min(3, len(p)) and beyond.sum() > .6 * has.sum()
         return True, bool(against)
@@ -662,7 +680,7 @@ class Engine:
             seen, against = self.visible(t, a, depth, T, probs)
             if against and t.last != seq:
                 t.misses += 1
-                if t.misses >= 3:
+                if t.misses >= (5 if t.kind == 'cup' else 3):
                     self.tracks.remove(t)
                     continue
             elif seen and t.last == seq:
@@ -822,6 +840,10 @@ def run(clip, out, step=2, start=0, stop=None, transform=None, render=(), cache=
         image = np.vstack((image[::-1], cv2.cvtColor(deep[::-1], cv2.COLOR_GRAY2BGR)))
         cv2.imencode('.png', image)[1].tofile(str(out / f'wall{wall.id}-map.png'))
     final = {o['id']: o for o in timeline[-1]['objects']}
+    history = {}
+    for frame in timeline:
+        for o in frame['objects']:
+            history[o['id']] = o
     present, kinds = {}, {}
     for frame in timeline:
         for o in frame['objects']:
@@ -838,7 +860,11 @@ def run(clip, out, step=2, start=0, stop=None, transform=None, render=(), cache=
                    locked_at=next((f['seq'] for f in timeline if f['locked']), None),
                    calibration=engine.calibration(), created=Track.serial,
                    present={k: [list(map(int, s)) for s in spans(sorted(v), 4 * step)] for k, v in kinds.items()},
-                   objects=objects)
+                   objects=objects,
+                   history=[dict(id=o['id'], kind=o['kind'], hits=o['hits'], first=o['first'], last=o['last'],
+                                 removed=o['id'] not in final, anchor=o['anchor'],
+                                 present=[list(map(int, s)) for s in spans(present.get(o['id'], []), 4 * step)])
+                            for o in history.values()])
     (out / 'calibration.json').write_text(json.dumps(summary, indent=1))
     (out / 'timeline.jsonl').write_text('\n'.join(json.dumps(dict(seq=f['seq'], locked=f['locked'],
         objects=[dict(id=o['id'], kind=o['kind'], present=o['present'], confidence=o['confidence'])

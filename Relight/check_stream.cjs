@@ -60,6 +60,31 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
  const {targetId}=await call('Target.createTarget',{url:'about:blank'});
  sessionId=(await call('Target.attachToTarget',{targetId,flatten:true})).sessionId;
  await call('Runtime.enable');
+ if(['bench-on','bench-off'].includes(process.argv[2])){
+   // No screenshots, shader toggling or JPEG export during this timing run.
+   const key=process.argv[2], page=key==='bench-on'?'objects_rt':'stream';
+   const dir=path.join(__dirname,'out','objects_rt',key);
+   const start=Date.now();
+   await call('Emulation.setDeviceMetricsOverride',{width:1180,height:810,deviceScaleFactor:1,mobile:false});
+   await call('Page.navigate',{url:'http://127.0.0.1:8791/'+page+'.html?testStream=benchmark&mode=remat'});
+   await delay(1300);
+   await evaluate("window.times=[];document.querySelector('canvas').addEventListener('present',e=>times.push(e.detail));true");
+   while(Date.now()<start+100000){
+     const latest=await evaluate("times.at(-1)");
+     if(latest?.[0]===1362&&latest[1]>=start)break;
+     await delay(250);
+   }
+   const rows=(await evaluate('times')).filter(t=>t[1]>=start);
+   if(rows.length<3||rows.at(-1)[0]!==1362)throw Error('Incomplete benchmark');
+   const latency=rows.map(t=>t[2]-t[1]).sort((a,b)=>a-b);
+   const stats={mode:key,frames:rows.length,first:rows[0][0],last:rows.at(-1)[0],
+     fps:1000*(rows.length-1)/(rows.at(-1)[2]-rows[0][2]),
+     p50:latency[Math.floor(rows.length*.5)],p95:latency[Math.floor(rows.length*.95)]};
+   fs.writeFileSync(path.join(dir,'times.json'),JSON.stringify(rows));
+   fs.writeFileSync(path.join(dir,'metrics.json'),JSON.stringify(stats,null,2));
+   console.log(stats);
+   return;
+ }
  if(objectRun){
    await call('Emulation.setDeviceMetricsOverride',{width:1180,height:810,deviceScaleFactor:1,mobile:false});
    await call('Runtime.addBinding',{name:'objectCapture'});

@@ -211,7 +211,8 @@ async function read(url){
 }
 async function tick(){
   if(!paused&&!document.hidden){
-    try{await read(objects&&params.has('testStream')?'out/objects_rt/scan/current.rgbd':
+    try{await read(params.get('testStream')==='benchmark'?'out/objects_rt/'+(objects?'bench-on':'bench-off')+'/current.rgbd':
+      objects&&params.has('testStream')?'out/objects_rt/scan/current.rgbd':
       params.get('movie')==='1'?'out/movie/scan/current.rgbd':'scan/current.rgbd')}catch(e){status.textContent=e.message;}
   }
   setTimeout(tick,paused||Date.now()-last>1500?180:12);
