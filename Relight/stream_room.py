@@ -208,7 +208,19 @@ class Structure:
         self.planes=self.planes[-24:]
         return eq,eq
 
+    @staticmethod
+    def pack_map(z,clean,alpha,softness,cable,floor_id,broad):
+        # Keep the fallback softness in bytes and interleave the four
+        # channels once. A nonzero material selects the packed ID/alpha.
+        material=np.minimum(softness*.84,31).astype('B')
+        cv2.copyTo(clean*32+(alpha>>3),clean,material)
+        if floor_id>0:
+            material[cable]=160+floor_id
+        return cv2.merge((z.view('B').reshape(*z.shape,2),material,broad))
+
     def packet(self,rgb,depth,T,seq,stamp,replay,good,reset,lab,object_data=None,timing=None):
+        if timing is not None:
+            timing['submit_ns']=time.perf_counter_ns()
         if reset: self.reset()
         # Plane candidates use the segmentation grid. Restore sensor resolution
         # before foreground tests, thin silhouettes, lighting and publication.
@@ -322,6 +334,8 @@ class Structure:
             floor_like=(abs(dist)<.065)&(z>0)&(red>blue)&(gray>9)&(gray<132)
             floor_like&=(lab==0)|(lab==2)
             lab[floor_like]=2
+        if timing is not None:
+            timing['prepare_ns']=time.perf_counter_ns()
         hits={}
         for k in (2,3,1):
             if not good: break
@@ -417,6 +431,8 @@ class Structure:
                     extend&=((gray>36)|warm)&(cv2.absdiff(broad,gray)<17)
                 z[extend]=(hit[extend]*1000).astype('H')
                 ids[support|extend]=len(planes)
+        if timing is not None:
+            timing['planes_ns']=time.perf_counter_ns()
         # Keep foreground silhouettes, dark trim, highlights and saturated objects intact.
         near = cv2.erode(np.where(z>0,z,65535).astype(np.uint16),np.ones((3,3),np.uint8))
         ids[(z.astype('i')-near>85)|(lab==4)]=0
@@ -525,6 +541,8 @@ class Structure:
                 gain=.018 if plane[0]==1 else .06
                 self.reflectance[key]=prior+gain*np.clip(ref-prior,-.18,.18)
             reflectance.append(self.reflectance.get(key,np.full(3,.34)).tolist())
+        if timing is not None:
+            timing['surfaces_ns']=time.perf_counter_ns()
         broad=cv2.blur(gray,(9,9))
         # Preserve thin, high-contrast silhouettes within the plane, e.g. cables.
         detail=cv2.absdiff(gray,broad)
@@ -540,7 +558,7 @@ class Structure:
         preserve[0]=False
         thin=preserve[cc].astype('B')
         cable=(thin>0)&(clean==floor_id)&(cv2.subtract(broad,gray)>9)&(broad>58)
-        cable|=(cv2.dilate(cable.astype('B'),np.ones((3,3),'B'))>0)&(thin>0)&(clean==floor_id)&(gray<np.minimum(255,broad.astype('i')+10))
+        cable|=(cv2.dilate(cable.astype('B'),np.ones((3,3),'B'))>0)&(thin>0)&(clean==floor_id)&(gray<cv2.add(broad,10))
         clean[((thin>0)&~cable)|((clean==floor_id)&(gray<10))]=0
         for i,plane in enumerate(planes,1):
             if plane[0]==1:
@@ -590,6 +608,8 @@ class Structure:
         # Edge-aware opacity is packed below the structural ID in the same byte.
         if floor_id>0:
             cable&=abs(hits[floor_id]-z*np.float32(.001))<.055
+        if timing is not None:
+            timing['edges_ns']=time.perf_counter_ns()
         rgb,depth=source,original_depth
         shape=depth.shape[::-1]
         def up(a):return cv2.resize(a,shape,interpolation=cv2.INTER_NEAREST)
@@ -610,8 +630,10 @@ class Structure:
             bright=(gray>137)&(cv2.subtract(gray,broad)>10)&(
                 (cv2.subtract(rgb[:,:,0],rgb[:,:,2])<24)|(gray>218))
             clean[(clean==floor_id)&(front|bright)]=0
-            cable&=~front&(gray<np.minimum(255,broad.astype('i')+10))
+            cable&=~front&(gray<cv2.add(broad,10))
         clean[(clean!=0)&(cv2.subtract(broad,gray)>36)]=0
+        if timing is not None:
+            timing['sensor_ns']=time.perf_counter_ns()
         mask=(clean>0).astype('B')*255
         if hasattr(getattr(cv2,'ximgproc',None),'guidedFilter'):
             alpha=cv2.ximgproc.guidedFilter(gray,mask,6,72)
@@ -620,18 +642,18 @@ class Structure:
             g=cv2.resize(gray,None,fx=.5,fy=.5).astype('f')
             m=cv2.resize(mask,None,fx=.5,fy=.5).astype('f')
             mean=avg(g)
-            a=(avg(g*m)-mean*avg(m))/(avg(g*g)-mean*mean+72)
-            alpha=cv2.resize(np.clip(avg(a)*g+avg(avg(m)-a*mean),0,255).astype('B'),gray.shape[::-1])
+            mean_mask=avg(m)
+            a=(avg(g*m)-mean*mean_mask)/(avg(g*g)-mean*mean+72)
+            alpha=cv2.resize(np.clip(avg(a)*g+avg(mean_mask-a*mean),0,255).astype('B'),gray.shape[::-1])
         alpha=cv2.blur(alpha,(3,3))
         # Low-signal silhouettes need a wider transition than well exposed edges.
-        alpha=np.where(broad<54,cv2.blur(mask,(13,13)),alpha)
+        cv2.copyTo(cv2.blur(mask,(13,13)),(broad<54).view('B'),alpha)
         clean[alpha<64]=0
-        raw=np.empty((*z.shape,4),'B')
-        raw[:,:,:2]=z.view('B').reshape(*z.shape,2)
-        raw[:,:,2]=clean*32+np.where(clean>0,alpha>>3,np.minimum(softness*.84,31)).astype('B')
-        if floor_id>0:
-            raw[:,:,2][cable]=160+floor_id
-        raw[:,:,3]=broad
+        if timing is not None:
+            timing['opacity_ns']=time.perf_counter_ns()
+        raw=self.pack_map(z,clean,alpha,softness,cable,floor_id,broad)
+        if timing is not None:
+            timing['map_ns']=time.perf_counter_ns()
         ok,jpg=cv2.imencode('.jpg',cv2.cvtColor(rgb,cv2.COLOR_RGB2BGR),[1,94])
         if not ok: raise RuntimeError('JPEG')
         head=dict(seq=seq,stamp=stamp,replay=replay,good=bool(good),reset=bool(reset),intr=self.intr,T=T.tolist(),
@@ -749,8 +771,16 @@ class Stream(threading.Thread):
                     if timing is not None:
                         geometry=timing.pop('geometry_ns')
                         joined=timing.pop('joined_ns',geometry)
+                        # Compute deltas after publication, outside every measured stage.
+                        stages={}
+                        previous=start
+                        for name in ('submit','prepare','planes','surfaces','edges','sensor','opacity','map'):
+                            mark=timing.pop(name+'_ns')
+                            stages[name]=round((mark-previous)/1e6,3)
+                            previous=mark
+                        stages['jpeg']=round((geometry-previous)/1e6,3)
                         row['timing']=dict(
-                            timing,geometry_ms=round((geometry-start)/1e6,3),
+                            timing,geometry_parts_ms=stages,geometry_ms=round((geometry-start)/1e6,3),
                             wait_tracking_ms=round((joined-geometry)/1e6,3),
                             pack_write_ms=round((end-joined)/1e6,3),
                             writer_ms=round((end-start)/1e6,3))
