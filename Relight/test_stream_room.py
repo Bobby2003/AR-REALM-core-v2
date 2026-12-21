@@ -28,6 +28,25 @@ class RoomStreamTests(unittest.TestCase):
         raw=np.frombuffer(packet,'B',depth.size*4,offset=offset).reshape(*depth.shape,4)
         return raw[:,:,2]>>5,meta
 
+    def test_packed_depth_material_and_softness_match_byte_layout(self):
+        rng=np.random.default_rng(68)
+        shape=(32,48)
+        z=rng.integers(0,6000,shape,dtype='H')
+        clean=rng.integers(0,5,shape,dtype='B')
+        alpha=rng.integers(0,256,shape,dtype='B')
+        broad=rng.integers(0,256,shape,dtype='B')
+        softness=rng.uniform(0,64,shape).astype('f')
+        cable=rng.random(shape)<.1
+        for floor_id in (-1,2):
+            raw=Structure.pack_map(z,clean,alpha,softness,cable,floor_id,broad)
+            expected=clean*32+np.where(clean>0,alpha>>3,np.minimum(softness*.84,31)).astype('B')
+            if floor_id>0:
+                expected[cable]=160+floor_id
+            self.assertEqual(raw.dtype,np.uint8)
+            np.testing.assert_array_equal(raw[:,:,:2],z.view('B').reshape(*shape,2))
+            np.testing.assert_array_equal(raw[:,:,2],expected)
+            np.testing.assert_array_equal(raw[:,:,3],broad)
+
     def test_writer_timing_is_opt_in_and_does_not_change_packets(self):
         depth=np.zeros((480,640),'H')
         rgb=np.full((480,640,3),121,'B')
@@ -40,7 +59,9 @@ class RoomStreamTests(unittest.TestCase):
                 packets.append(data)
             # Deterministic writer clock in ms, including a 5 ms join only
             # when a tracker was submitted. No clock calls in normal mode.
-            ticks=([10,13,18,20] if objects else [10,13,15]) if timed else []
+            ticks=[10,11,13,16,20,25,31,38,46,55]+([60,62] if objects else [57])
+            if not timed:
+                ticks=[]
             with tempfile.TemporaryDirectory() as tmp, patch('stream_room.Structure',return_value=scene), \
                     patch.dict(os.environ,LS_OBJECTS=str(int(objects)),LS_STREAM_TIMING=str(int(timed)),LS_EVIDENCE=''), \
                     patch('stream_room.time.perf_counter_ns',side_effect=[n*1000000 for n in ticks]) as clock:
@@ -67,8 +88,10 @@ class RoomStreamTests(unittest.TestCase):
                 self.assertNotIn('timing',baseline)
                 self.assertEqual(row.pop('timing'),dict(
                     pushed=2,predicted=1,pending_overwrites=1,ready_overwrites=0,
-                    geometry_ms=3,wait_tracking_ms=5 if objects else 0,
-                    pack_write_ms=2,writer_ms=10 if objects else 5))
+                    geometry_parts_ms=dict(submit=1,prepare=2,planes=3,surfaces=4,edges=5,
+                                           sensor=6,opacity=7,map=8,jpeg=9),
+                    geometry_ms=45,wait_tracking_ms=5 if objects else 0,
+                    pack_write_ms=2,writer_ms=52 if objects else 47))
                 for item in (row,baseline):
                     item.pop('ms')
                 self.assertEqual(row,baseline)
