@@ -19,6 +19,16 @@ CELL, MAP_U, MAP_V = .03, 8., .3
 MAP = (int((3.7 + MAP_V) / CELL), int(2 * MAP_U / CELL))
 
 
+def direction(vectors):
+    # A per-axis median would depend on the world frame.
+    mean = vectors.mean(0)
+    mean /= np.linalg.norm(mean)
+    close = vectors @ mean > np.cos(np.radians(10))
+    if close.sum() >= 3:
+        mean = vectors[close].mean(0)
+    return (mean / np.linalg.norm(mean)).astype('f')
+
+
 def overlap(a, b):
     w = min(a[1], b[1]) - max(a[0], b[0])
     h = min(a[3], b[3]) - max(a[2], b[2])
@@ -154,6 +164,7 @@ class Engine:
         self.floor = None
         self.ceiling = None
         self.gravity = []
+        self.pool = []
         self.drift = []
         self.floors = []
         self.locked = False
@@ -175,18 +186,21 @@ class Engine:
             close = m @ self.down > (.94 if self.locked else .6)
             if close.sum() < 120:
                 continue
-            g = np.median(m[close], 0)
-            votes.append((g / np.linalg.norm(g), name, mask, close))
+            votes.append((direction(m[close]), name, mask, close))
         for g, name, mask, close in votes:
             if self.locked:
                 # Heights and the plane basis share this axis, so it stays
                 # fixed once locked. Drift is only reported.
                 self.drift.append(float(np.degrees(np.arccos(np.clip(g @ self.down, -1, 1)))))
-                if g @ self.down < .9985:
+                if g @ self.down < np.cos(np.radians(10)):
                     continue
-            else:
+            elif name == 'floor':
                 self.gravity.append(g)
-                self.down = g
+                self.down = direction(np.array(self.gravity[-8:]))
+                self.pool = (self.pool + [world[mask][close][::3]])[-20:]
+                continue
+            else:
+                continue
             if name == 'floor':
                 level = world[mask][close] @ self.down
                 self.floors.append(float(np.median(level)))
@@ -195,16 +209,26 @@ class Engine:
             else:
                 level = float(np.median(world[mask][close] @ self.down))
                 self.ceiling = level if self.ceiling is None else .9 * self.ceiling + .1 * level
-        if not self.locked and len(self.gravity) >= 8 and self.floor is not None:
-            g = np.array(self.gravity[-8:])
-            mean = np.median(g, 0)
-            mean /= np.linalg.norm(mean)
-            if np.median(g @ mean) > .9986:
-                self.down = mean.astype('f')
-                e1 = T[:3, 0] - (T[:3, 0] @ self.down) * self.down
-                e1 /= np.linalg.norm(e1)
-                self.basis = (T[:3, 3].astype('f'), e1.astype('f'), np.cross(self.down, e1).astype('f'))
-                self.locked = True
+        if not self.locked and len(self.pool) >= 8:
+            # Pixel normals of one view carry a few degrees of depth bias.
+            # A plane through floor points from several views does not.
+            p = np.concatenate(self.pool)
+            g = self.down
+            for _ in range(5):
+                level = np.median(p @ g)
+                keep = abs(p @ g - level) < .03
+                _, _, v = np.linalg.svd(p[keep] - p[keep].mean(0), full_matrices=False)
+                g = v[-1] * np.sign(v[-1] @ self.down)
+            span = np.ptp(p[keep] @ np.linalg.svd(p[keep] - p[keep].mean(0), full_matrices=False)[2][:2].T, 0)
+            if keep.sum() < 2000 or span.min() < .8:
+                return
+            self.down = g.astype('f')
+            self.floor = float(np.median(p[keep] @ self.down))
+            self.floors = [self.floor]
+            e1 = T[:3, 0] - (T[:3, 0] @ self.down) * self.down
+            e1 /= np.linalg.norm(e1)
+            self.basis = (T[:3, 3].astype('f'), e1.astype('f'), np.cross(self.down, e1).astype('f'))
+            self.locked = True
 
     def plane2d(self, p):
         o, e1, e2 = self.basis
@@ -616,9 +640,7 @@ class Engine:
         self.track_desk(self.desk_obs(world, n, good, probs), seq)
         self.track_chairs(self.chair_obs(world, n, good, valid, probs), seq)
         self.track_window(self.window_obs(world, valid, probs, T), seq, depth, T, probs)
-        desks = [t for t in self.tracks if t.kind == 'desk' and t.confirmed]
-        if desks:
-            desk = max(desks, key=lambda t: t.hits)
+        for desk in [t for t in self.tracks if t.kind == 'desk' and t.confirmed and t.last == seq]:
             info = dict(height=desk.level, rect=(np.array(desk.rect[0]), desk.rect[1],
                                                   np.array([desk.rect[2], [-desk.rect[2][1], desk.rect[2][0]]]).T))
             self.track_cups(self.cup_obs(info, depth, T), desk, seq)

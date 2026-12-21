@@ -1,5 +1,11 @@
 """Deterministic causal tracking tests. No GPU, assets, or known scene poses."""
 import unittest
+from unittest.mock import patch
+from pathlib import Path
+import json
+import os
+import tempfile
+import threading
 import cv2
 import numpy as np
 
@@ -111,6 +117,24 @@ class ObjectTests(unittest.TestCase):
         for i in range(5):
             self.assertNotIn('cup',self.frame(i)[0]['anchors'])
 
+    def test_chair_facing_change_must_be_reconfirmed(self):
+        self.frame(1)
+        def seat(sign):
+            return self.s.track('chair',np.float32([0,0,1]),np.float32([sign,0,0]),
+                                np.float32([0,-1,0]),[.4,1.,.46],self.ids==0,.8)
+        self.assertIsNone(seat(-1))
+        self.frame(2)
+        self.assertIsNone(seat(1))
+        self.frame(3)
+        self.assertGreater(seat(1)['right'][0],.99)
+
+    def test_chair_partly_hidden_by_person(self):
+        self.ids[40:180,80:190]=75
+        self.ids[60:170,145:165]=12
+        with patch.object(self.s,'surface',return_value=None) as fit:
+            self.assertFalse(self.frame(0)[1].any())
+            fit.assert_not_called()
+
     def test_foreground_kept_and_track_expires(self):
         self.desk()
         self.depth[356:380,318:360]=520
@@ -132,6 +156,43 @@ class ObjectTests(unittest.TestCase):
         self.assertIn('desk',a['anchors'])
         self.assertFalse(m[170:193,140:185].any())
         self.assertGreater(np.count_nonzero(m==1),900)
+
+    def test_unlabelled_edges_stop_at_foreground(self):
+        self.desk()
+        self.ids[165:196,120:140]=0
+        self.ids[165:196,140:151]=12
+        self.frame(1)
+        _,m=self.frame(2)
+        self.assertTrue(np.all(m[170:190,120:137]==1))
+        self.assertFalse(m[170:190,140:151].any())
+
+    def test_stream_packet_uses_current_frame(self):
+        from stream_room import Stream
+        from test_stream_room import RoomStreamTests
+        self.desk()
+        pending=threading.Event()
+        outputs=[]
+        def publish(path,packet):
+            n=int.from_bytes(packet[:4],'little')
+            header=json.loads(packet[4:4+n])
+            outputs.append((header,packet[-header['objectBytes']:]))
+            pending.set()
+        labels=np.zeros(self.depth.shape,'B')
+        scene=RoomStreamTests._scene()
+        scene.predict=lambda rgb,full:(labels,self.ids.copy())
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,LS_OBJECTS='1',LS_EVIDENCE=''), \
+                patch('stream_room.Structure',return_value=scene):
+            stream=Stream(Path(tmp),scene.intr,publish)
+            try:
+                for i in [1,2,3]:
+                    pending.clear()
+                    stream.push(self.rgb,self.depth,self.eye,i,0,True,True,i==3)
+                    self.assertTrue(pending.wait(4))
+            finally:
+                stream.close()
+        self.assertEqual([h['seq'] for h,m in outputs],[1,2,3])
+        self.assertEqual([bool(h['objects']['anchors']) for h,m in outputs],[False,True,False])
+        self.assertEqual([any(m) for h,m in outputs],[False,True,False])
 
 
 if __name__=='__main__':

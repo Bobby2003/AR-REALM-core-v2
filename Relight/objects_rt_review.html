@@ -19,10 +19,19 @@ input{width:100%;accent-color:#92e3c7;margin:18px 0}
 <footer>此页为在线运行时的抽帧，未做后期补画。拖动滑块可检查其他视角。定位结果和物体边缘仍可能有误。</footer>
 <script type="module">
 const $=s=>document.querySelector(s);
-const root='out/objects_rt/online5/';
+let root;
 const modes={materials:'材质组合',models:'模型组合',mask:'定位掩码',rim:'窗框',blind:'窗内帘',fabric:'软包',seat:'整椅',mug:'陶瓷杯',top:'桌面',table:'整桌'};
 try{
- const run=await fetch(root+'metrics.json').then(r=>r.json());
+ let run;
+ for(const folder of ['online8','online5']){
+   const candidate='out/objects_rt/'+folder+'/';
+   const response=await fetch(candidate+'metrics.json',{cache:'no-store'});
+   if(!response.ok)continue;
+   run=await response.json();
+   root=candidate;
+   break;
+ }
+ if(!run)throw new Error('No recording');
  const frames=run.captures,slider=$('input');
  slider.max=frames.length-1;
  const records=await Promise.all(frames.map(n=>fetch(root+n+'.json').then(r=>r.json())));
@@ -48,5 +57,5 @@ try{
  }
  slider.oninput=()=>show(run.verified[selected]?'materials':selected);
  show('materials');
-}catch{ $('#status').textContent='当前没有可读取的 online5 本地归档。' }
+}catch{ $('#status').textContent='本地没有完整实录。请使用实时换装，或将 online8 或 online5 放到 out/objects_rt 目录。' }
 </script></html>

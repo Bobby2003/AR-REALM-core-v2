@@ -10,7 +10,7 @@ CLASSES = {'desk': [33, 15], 'chair': [19, 30, 75, 31],
 LUT = {}
 for key, values in CLASSES.items():
     LUT[key] = np.isin(np.arange(256), values).astype('B')
-PROTECTED = np.isin(np.arange(256), [74,143,17,19,75,30,31,89,104,125,42]).astype('B')
+PROTECTED = np.isin(np.arange(256), [12,17,19,30,31,36,41,67,74,75,89,98,125,135,143,147]).astype('B')
 
 
 def unit(v):
@@ -113,7 +113,9 @@ class ObjectTracker:
                    and abs(up@prev['up']) > .90)
         dims = np.asarray(dims,dtype='f')
         if matched:
-            if right@prev['right'] < 0:
+            # A chair is directional. Negating its right axis places the
+            # backrest on the front of the seat. Require a fresh association.
+            if kind!='chair' and right@prev['right'] < 0:
                 right = -right
             if kind in ('window','chair') and right@prev['right'] < .76:
                 matched = False
@@ -291,7 +293,7 @@ class ObjectTracker:
         candidates=[]
         for blob,(x,y,w,h,area) in components(cv2.morphologyEx(
                 elevated.astype('B'),cv2.MORPH_OPEN,np.ones((3,3),'B')),20,28):
-            if w>52 or h>70 or w<4 or h<5:
+            if w>52 or h>70 or w<4 or h<5 or h<.66*w:
                 continue
             points=self.xyz[blob]
             heights=signed[blob]
@@ -305,6 +307,11 @@ class ObjectTracker:
             if not .012<rad<.068 or high<rad*1.85:
                 continue
             if np.count_nonzero(evidence&blob)<max(7,area*.105):
+                continue
+            # A partial depth return at the bottom of a tall bottle can
+            # resemble a short cup. Look above it for a continuing silhouette.
+            above=self.groups['cup'][max(0,y-h):y,x:x+w]
+            if above.size and np.count_nonzero(above)>.30*w*h:
                 continue
             if (heights>high*.51).mean()<.41:
                 continue
@@ -344,8 +351,14 @@ class ObjectTracker:
         chair=self.groups['chair']
         if chair.sum()<850:
             return
-        for comp,(_,_,w,h,area) in components(chair,830,3):
+        human=self.ids==12
+        for comp,(x,y,w,h,area) in components(chair,830,3):
             if h<30 or w<27:
+                continue
+            # When a person overlaps the seat the semantic component can
+            # include their legs. Abstain before fitting any chair geometry.
+            overlap=human[max(0,y-8):y+h+8,max(0,x-8):x+w+8]
+            if np.count_nonzero(overlap)>.06*area:
                 continue
             # Vertical back plane separates the seat from the wall and floor.
             plane=self.surface(comp,False,.045)

@@ -1,8 +1,6 @@
 """Causal structural tracking and synchronized browser packets. No scene assets."""
 from pathlib import Path
 import sys, json, time, threading, struct, traceback, os
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
 import numpy as np
 import cv2
 
@@ -209,7 +207,7 @@ class Structure:
         self.planes=self.planes[-24:]
         return eq,eq
 
-    def packet(self,rgb,depth,T,seq,stamp,replay,good,reset,lab):
+    def packet(self,rgb,depth,T,seq,stamp,replay,good,reset,lab,object_data=None):
         if reset: self.reset()
         # Plane candidates use the segmentation grid. Restore sensor resolution
         # before foreground tests, thin silhouettes, lighting and publication.
@@ -639,8 +637,13 @@ class Structure:
                   planes=planes,basis=basis,reflectance=reflectance,down=self.down.tolist(),env=self.env.tolist(),motion=motion,
                   light=self.window.tolist() if self.window is not None else [-2,-1,3],
                   coverage=round(float(np.mean(clean>0)),5),filled=int(((z>0)&~valid).sum()))
-        header=json.dumps(head).encode()
-        return struct.pack('<I',len(header))+header+raw.tobytes()+jpg.tobytes(),head
+        extra=b''
+        if object_data is not None:
+            head['objects'],mask=object_data
+            extra=mask.tobytes()
+            head['objectBytes']=len(extra)
+        header=json.dumps(head,allow_nan=object_data is None).encode()
+        return b''.join((struct.pack('<I',len(header)),header,raw,jpg,extra)),head
 
 
 class Stream(threading.Thread):
@@ -695,28 +698,19 @@ class Stream(threading.Thread):
 
     def run(self):
         epoch=-1
-        # Both estimators read the same immutable input. Only one update can
-        # mutate the object state, and its result is joined before publication.
-        worker = ThreadPoolExecutor(1, 'object-tracker') if self.objects else nullcontext()
-        with worker as pool, (self.out/'stream.jsonl').open('w') as log:
+        with (self.out/'stream.jsonl').open('w') as log:
             while True:
                 with self.cv:
                     self.cv.wait_for(lambda:self.ready or self.finished)
                     if not self.ready:return
                     (item,labels),self.ready=self.ready,None
                 try:
+                    extra=None
                     if self.objects:
                         labels,ids=labels
                         rgb,depth,T,seq,stamp,replay,good,generation=item
-                        future=pool.submit(self.objects.update,rgb,depth,T,ids,seq,good,generation!=epoch)
-                    packet,head=self.scene.packet(*item[:-1],item[-1]!=epoch,labels)
-                    if self.objects:
-                        objects,mask=future.result()
-                        head['objects']=objects
-                        head['objectBytes']=mask.size
-                        header=json.dumps(head,allow_nan=False).encode()
-                        packet=(struct.pack('<I',len(header))+header+
-                                packet[4+int.from_bytes(packet[:4],'little'):]+mask.tobytes())
+                        extra=self.objects.update(rgb,depth,T,ids,seq,good,generation!=epoch)
+                    packet,head=self.scene.packet(*item[:-1],item[-1]!=epoch,labels,extra)
                     epoch=item[-1]
                     self.write(self.out/'current.rgbd',packet)
                     head['ms']=round(time.time()*1000-head['stamp'],2)
@@ -726,7 +720,7 @@ class Stream(threading.Thread):
                         print('stream capture',item[3],flush=True)
                     row={k:head[k] for k in ('seq','stamp','coverage','filled','ms','good')}
                     if self.objects:
-                        row.update(objects=objects,intr=head['intr'],T=head['T'])
+                        row.update(objects=head['objects'],intr=head['intr'],T=head['T'])
                     print(json.dumps(row),file=log,flush=True)
                 except Exception:
                     traceback.print_exc()
