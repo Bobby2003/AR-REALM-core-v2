@@ -141,6 +141,22 @@ def centroid_control(intr):
     return measure
 
 
+def baseline_motion(rows, poses):
+    """Static-scene diagnostic. Compare adjacent observations, never across a gap."""
+    summary = {}
+    for kind in KINDS:
+        points = {
+            i: poses[i, :3, :3] @ row[kind] + poses[i, :3, 3] for i, row in rows.items() if kind in row
+        }
+        steps = [np.linalg.norm(point - points[i - 1]) for i, point in points.items() if i - 1 in points]
+        summary[kind] = {
+            "indices": list(points),
+            "adjacent_pairs": len(steps),
+            "step_p95_mm": round(1000 * float(np.percentile(steps, 95)), 2) if steps else None,
+        }
+    return summary
+
+
 def validate_labels(depth, labels):
     n, h, w = depth.shape
     if h % 2 or w % 2 or min(h, w) < 4:
@@ -190,6 +206,8 @@ def evaluate(clip, labels, factory):
             "blank_after_present": last_present,
             "blank_leaks": [],
         }
+        if variant == "base":
+            report[variant]["motion"] = baseline_motion(rows, poses)
         # Switch to an empty stream without a reset. A grace period may
         # preserve an identity internally, but not a visible replacement.
         for gap in (1, 2, 12):
@@ -243,7 +261,7 @@ def semantic_summary(labels):
     return result
 
 
-def failures(report, expected):
+def failures(report, expected, checks=()):
     issues = []
     for kind in KINDS:
         stats = report["rigid"]["objects"][kind]
@@ -256,6 +274,10 @@ def failures(report, expected):
     for name, run in report.items():
         if run["blank_leaks"]:
             issues.append(f"{name}: visible object after empty input")
+    for check in checks:
+        needs_reset = check["mode"] in ("reset", "lost", "scene_cut")
+        if check["remaining"] or check["mask_pixels"] or (needs_reset and not check["restarted"]):
+            issues.append(f"{check['mode']}: failed transition after source index {check['index']}")
     return issues
 
 

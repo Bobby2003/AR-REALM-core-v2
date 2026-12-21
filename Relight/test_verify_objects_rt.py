@@ -6,7 +6,9 @@ from pathlib import Path
 
 import numpy as np
 
+from check_objects_stability import factory, transition_checks
 from verify_objects_rt import (
+    baseline_motion,
     camera_centers,
     centroid_control,
     compare,
@@ -111,6 +113,40 @@ class VerificationTests(unittest.TestCase):
         self.assertIn("window: no baseline detections", warnings)
         self.assertIn("base: visible object after empty input", warnings)
         self.assertIn("desk: changed under rigid transform", warnings)
+
+    def test_motion_counts_adjacent_world_observations_only(self):
+        _, _, poses, _, _ = sample(4)
+        rows = {
+            0: {"desk": np.array([0.1, 0, 1])},
+            1: {"desk": np.array([0.06, 0, 1])},
+            2: {},
+            3: {"desk": np.array([0.6, 0, 1])},
+        }
+        motion = baseline_motion(rows, poses)["desk"]
+        self.assertEqual(motion["indices"], [0, 1, 3])
+        self.assertEqual(motion["adjacent_pairs"], 1)
+        self.assertEqual(motion["step_p95_mm"], 0)
+
+    def test_real_tracker_blank_reset_and_scene_cut(self):
+        rgb = np.full((4, 240, 320, 3), 45, "B")
+        z = np.full(rgb.shape[:3], 2300, "H")
+        rgb[:, 42:190, 74:244] = 210
+        z[:, 42:190, 74:244] = 0
+        ade = np.zeros((4, 120, 160), "B")
+        ade[:, 21:95, 37:122] = 8
+        clip = rgb, z, np.tile(np.eye(4), (4, 1, 1)), np.array([210, 210, 159.5, 119.5]), None
+        runs = evaluate(clip, ade, factory)
+        self.assertEqual(runs["base"]["motion"]["window"]["indices"], [1, 2, 3])
+        checks = transition_checks(clip, ade)
+        self.assertEqual(
+            {c["mode"] for c in checks}, {"reset", "lost", "scene_cut", "no_target", "no_depth"}
+        )
+        self.assertEqual(failures(runs, ["window"], checks), [])
+        checks[0]["restarted"] = False
+        self.assertTrue(failures(runs, ["window"], checks))
+        checks[0]["restarted"] = True
+        checks[0]["mask_pixels"] = 1
+        self.assertTrue(failures(runs, ["window"], checks))
 
     def test_class_groups_exclude_sidewalk_and_booth(self):
         labels = np.array([[[11, 88, 33, 15], [75, 30, 8, 63]]], "B")

@@ -38,7 +38,7 @@ def components(mask, minimum, limit=4):
         yield labels == i, stats[i]
 
 
-def fit(points, up, horizontal, rng, tol=.027):
+def fit(points, up, horizontal, rng, tol=.027, *, cold_floor=False):
     """Constrained RANSAC then refine on inliers, not just the largest plane."""
     if len(points) < 55:
         return
@@ -48,7 +48,10 @@ def fit(points, up, horizontal, rng, tol=.027):
     n = np.cross(b-a, c-a)
     n /= np.maximum(1e-7, np.linalg.norm(n, axis=1, keepdims=True))
     dot = abs(n @ up)
-    ok = (dot > .64 if horizontal else dot < .46) & (np.sum(n*n, axis=1) > .99)
+    # A camera pitched towards the floor can start up to 60 degrees
+    # away from gravity. Require broad, coherent floor support in that case.
+    alignment = .5 if cold_floor else .64
+    ok = (dot > alignment if horizontal else dot < .46) & (np.sum(n*n, axis=1) > .99)
     if not ok.any():
         return
     n, a = n[ok], a[ok]
@@ -64,7 +67,9 @@ def fit(points, up, horizontal, rng, tol=.027):
     normal = v[-1]
     if normal @ up < 0:
         normal = -normal
-    if (normal @ up < .64 if horizontal else normal @ up > .48):
+    if (normal @ up < alignment if horizontal else normal @ up > .48):
+        return
+    if cold_floor and normal @ up < .64 and len(inliers) < .75 * len(points):
         return
     return normal, center
 
@@ -107,10 +112,12 @@ class ObjectTracker:
         self.gravity_samples += 1
         return True
 
-    def surface(self, mask, horizontal, tol=.027):
+    def surface(self, mask, horizontal, tol=.027, *, floor=False):
         # Throttle SVD/RANSAC input independently of camera resolution.
         sub = mask[::2,::2] & self.valid[::2,::2]
-        return fit(self.xyz[::2,::2][sub], self.up, horizontal, self.rng, tol)
+        points = self.xyz[::2,::2][sub]
+        cold = floor and not self.gravity_samples and len(points) >= .2 * sub.size
+        return fit(points, self.up, horizontal, self.rng, tol, cold_floor=cold)
 
     def track(self, kind, center, right, up, dims, mask, confidence):
         if not np.isfinite(center).all() or min(dims) <= 0 or mask.sum()<8:
@@ -518,7 +525,7 @@ class ObjectTracker:
             self.xyz=self.eye+self.dirs*z.astype('f')[:,:,None]
             for label in (3,5):
                 if np.count_nonzero(ids==label)>700:
-                    plane=self.surface(ids==label,True)
+                    plane=self.surface(ids==label,True,floor=label==3)
                     if plane is not None:
                         normal,p=plane
                         if (self.eye-p)@normal*(1 if label==3 else -1)>(.85 if label==3 else .55):
