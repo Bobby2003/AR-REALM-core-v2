@@ -202,6 +202,9 @@ export async function createObjects(gl,shader,draw){
     gl.uniform4i(loc('styles'),style('top')||(active.desk?.model?style('table'):0),
       style('fabric'),style('rim'),style('blind'));
     gl.uniform1i(loc('erase'),style('mug')?1:0);
+    // The desk pass only looks for the erased cup footprint inside this box.
+    const cupBox=active.cup?.box;
+    gl.uniform4f(loc('cupBox'),...(cupBox?[cupBox[0]-32,cupBox[1]-32,cupBox[2]+32,cupBox[3]+32]:[0,0,-1,-1]));
     gl.uniform1f(loc('armHeight'),active.chair?.armHeight||0);
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     function anchor(a){

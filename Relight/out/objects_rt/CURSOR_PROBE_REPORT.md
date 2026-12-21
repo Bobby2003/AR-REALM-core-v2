@@ -252,6 +252,20 @@
 - 脚本：ABBA 交替 off/on，每轮开始前等待无 live_scan/check_stream/审计进程且 GPU 利用率 ≤15%，再冷却 20 s；记录电源方案（本机当前“平衡”）和运行前后 GPU 利用率/温度/SM 频率/功耗；每轮把 `metrics.json`、`times.json`、`stream.jsonl` 复制到 `temp/cursor_debug/ab_full/<时间>/<序号>-<模式>/`，并用 `stream_split.py` 取 Python ms/包；最后输出 off/on 的 fps 中位数、范围和 p50。中断时连同 multiprocessing 子进程一起结束。`-DryRun` 只检查服务与顺序。
 - **14:37 尝试未能开始**：没有任何重任务时，RTX 4060 仍持续 16–44% 占用，来自 `stellaris.exe`（游戏，11:49 起运行）和 Cursor。这很可能就是 lead 14:2x–14:3x 两轮 off/on 绝对帧率都比 13:5x 那轮低的原因（off 16.83→13.42/12.91 fps）。我没有关闭用户的程序；在等待中停止了脚本，已启动的第一轮 off 回放连同子进程一并结束，部分结果已删除。注意：这次中断前回放已改写 `out/objects_rt/bench-off/stream.jsonl`（lead 该轮 `metrics.json` 未变，其 Python 拆分数已在上节记录）。
 - 受控测量前请关闭 Stellaris 等 GPU 程序，电源切到“最佳性能”并接通电源，然后 `cd Relight; powershell -File ..\temp\cursor_debug\ab_full.ps1 -Rounds 3`。
+- **lead 15:29–15:42 受控 ABBA×3（Stellaris 已退出，用 lead 自己的 `abba_lead.py`）**：off 中位 16.91 fps（稳定），on 中位 13.54 fps（10.84–15.48），中位 −19.9%、p50 +23.6 ms、p95 +32.0 ms。
+- **`ab_full.ps1` 修复**：lead 报告它在 Windows PowerShell 5.1 下跑不完——`$ErrorActionPreference='Stop'` 时 node/Python 的任何 stderr 行都被当成终止错误。现改为 `Continue` 并显式检查退出码；浏览器端用 `Start-Process -Wait` 分别重定向 stdout/stderr；回放进程先取 `Handle` 以便结束后读退出码；任一端非 0 退出即报错并保留该轮目录。默认空闲阈值改为 GPU ≤30%（Cursor 本身约占 20–23%）。`temp/cursor_debug/ab_smoke.ps1` 在 5.1 下验证：带 stderr 的 node 退出码 0、Python stderr 不中断且能解析拆分值。
+
+## v1.25 桌面材质接续到杯擦除区（工作树 `objects_rt.frag` / `objects_rt.js`，在 `b7673e9` 上）
+
+- 问题（lead 实况 `375-materials.jpg`）：桌面换成橡木且杯开启时，擦除区用原图周边颜色填充，原白桌面在新橡木桌上留下白色光环。v1.23（`2071ee2`）的第一版只按“周边点在桌面高度且带桌标签”判断，在 375 只去掉一小部分。
+- 复现数据：从 `fr1_room_52full.npz` 切 330–390 帧 → `temp/cursor_debug/bottle_clip_330_390.npz`，用当前跟踪器重放到 `out/objects_rt/cursor_bottle360/`（原帧 = 329+包号）；杯锚点 337–387（实为水瓶，跟踪侧误锚）。
+- 改动：
+  - 新函数 `tabletop()` 复现桌面层的实际着色判据（桌标签且在桌面带内，或未标注但 4 邻域平整）。擦除区像素沿 8 方向走到擦除边缘外 4 px 取点，**按到达边缘的方向计比例**（深处不到边的方向不计），≥0.6 时桌面层用台面材质覆盖该像素（alpha 在 0.6–0.9 渐变，`detail` 不取原物明暗）；否则保留原图填充。
+  - 擦除区内桌面层其他像素一律不画，保持擦除填充（避免原罐明暗印到桌面上）。
+  - `cupBox` uniform（杯框外扩 32 px）：桌面层只在框内做这些判断，平时不增加全屏开销。
+- 结果 `cursor_audit_v15/cup_on_oak_375.jpg`（左原图，右 桌面橡木+青瓷杯；上两行 375 旧/新，下两行 344 旧/新）：白色光环基本消失，橡木一直延伸到新杯边。剩余：375 瓶颈与红盖在杯掩码外（跟踪侧），杯上方靠红色文件盘处仍用原图填充（周边不是桌面，属预期）。
+- 回归：665/666 的“桌+杯”与仅杯、仅桌相比，本改动只多 90–150 px 差异（其余差异来自分支上 stream 底图更新，关闭样式的图同样有）；20 帧审计 v43 全 true；5 个测试模块 OK。页面耗时（RTX 4060，桌+杯）：344 1.31→1.22 ms、375 0.99→1.02 ms，无变化。
+- `audit_run.cjs` 增加 `<seq>-topmug.jpg`（桌面 1 + 杯 1 同时开启）。
 
 ## 复现
 
