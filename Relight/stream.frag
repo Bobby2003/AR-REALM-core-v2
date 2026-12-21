@@ -123,28 +123,38 @@ void main(){
   // plane is currently stale. Choose the existing wall plane or the nearest
   // facing wall plane for metric texture coordinates.
   bool wallPaint=false;
+  bool wallFree=false;
   float wallHit=0.;
   int wallId=-1;
   if(wallSem>.5){
-    if(k==1){
-      float den=dot(eq[id].xyz,d);
-      if(den<-.09){
-        float t=-(dot(eye,eq[id].xyz)+eq[id].w)/den;
-        if(t>.25&&t<5.5){wallId=id;wallHit=t;wallPaint=true;}
-      }
-    }
-    if(!wallPaint){
-      float best=1e9;
-      for(int j=0;j<4;j++){
-        if(kind[j]==1){
-          float den=dot(eq[j].xyz,d);
-          if(den<-.09){
-            float t=-(dot(eye,eq[j].xyz)+eq[j].w)/den;
-            if(t>.25&&t<5.5&&t<best){best=t;wallId=j;}
+    // Prefer the wall plane that agrees with this pixel's measured depth; a
+    // plane that only extends arbitrarily along the ray must not supply the
+    // texture frame (it would skew bricks on the other wall).
+    bool measured=z>.25&&z<5.5;
+    float best=1e9;
+    bool have=false;
+    for(int j=0;j<4;j++){
+      if(kind[j]==1){
+        float den=dot(eq[j].xyz,d);
+        if(den<-.09){
+          float t=-(dot(eye,eq[j].xyz)+eq[j].w)/den;
+          if(t>.25&&t<5.5){
+            float score=measured?abs(t-z):t;
+            if(!have||score<best){best=score;wallId=j;wallHit=t;have=true;}
           }
         }
       }
-      if(wallId>=0){wallHit=best;wallPaint=true;}
+    }
+    if(have&&(!measured||best<.30)){wallPaint=true;}
+    if(!wallPaint){
+      // No wall plane currently explains this semantic wall (e.g. after a pan
+      // before the plane fitter catches up). Paint it from the ray/depth so
+      // it does not revert to a white hole; use screen-stable drape axes.
+      wallFree=true;wallId=-1;
+      // A constant virtual distance keeps brick rows coherent; per-pixel
+      // structured-light depth on pale walls is too noisy to anchor a texture.
+      wallHit=3.0;
+      wallPaint=true;
     }
   }
   float mask=0.;
@@ -162,7 +172,9 @@ void main(){
    }
   }
   if(wallPaint){
-    id=wallId;k=1;mask=1.;offset=d*wallHit;N=unit(eq[id].xyz);
+    k=1;mask=1.;offset=d*wallHit;
+    if(wallFree){id=wallId>=0?wallId:0;N=unit(vec3(-d.x,0.,-d.z));}
+    else{id=wallId;N=unit(eq[id].xyz);}
   }
  vec3 pos=eye+offset;
  vec3 base=linearize(rgb);
@@ -226,7 +238,10 @@ void main(){
    }
    visibility*=transmission*.25;
  }
- vec3 ibl=clamp(.36+incident(N)*.82,vec3(.42),vec3(.92));
+  // Keep newly painted brick evenly lit across depth holes and fitted-plane
+  // seams; measured AO here is dominated by sensor holes, not wall relief.
+  if(wallPaint){visibility=.86;ambient=.82;}
+  vec3 ibl=clamp(.36+incident(N)*.82,vec3(.42),vec3(.92));
  // Estimate the broad illumination field in linear space, retaining fine reflectance.
  float support=0.;
  for(int i=0;i<8;i++){
@@ -248,7 +263,7 @@ void main(){
  if(id>=0){
    // A narrow occluder has brighter background on BOTH sides. Search
    // across the ridge, rejecting one-sided steps at furniture boundaries.
-   if(k==1||k==2){
+    if((k==1||k==2)&&!wallPaint){
      for(int i=0;i<4;i++){
        float angle=.785398*float(i);
        vec2 dir=vec2(cos(angle),sin(angle));
@@ -304,14 +319,24 @@ void main(){
  float rough=.63;
  vec3 floorReflection=vec3(0.);
  bool replacing=mode==4&&mask>0.&&k>0&&surfaces[k-1];
- if(replacing){
-   vec3 axis=basis[id].xyz;
-   vec3 anchor=eye+d*(-(dot(axis,eye)+basis[id].w)/min(-.09,dot(axis,d)));
+  if(replacing){
+    vec3 axis=basis[id].xyz;
+    vec3 anchor=eye+d*(-(dot(axis,eye)+basis[id].w)/min(-.09,dot(axis,d)));
+    if(wallFree)anchor=eye+d*wallHit;
    float blur=clamp(.42+.015*motion,.52,1.22);
-   vec3 paint=vec3(.76,.745,.71);
-   if(k==1){
-      vec3 tangent=unit(cross(down,axis));
-      vec2 st=vec2(dot(anchor,tangent),dot(anchor,unit(cross(axis,tangent))))/1.85;
+    vec3 paint=vec3(.76,.745,.71);
+    if(k==1){
+       vec3 tangent,vert;
+       if(wallFree){
+         // Virtual camera-parallel wall at constant distance: align brick
+         // courses with the image axes so world-gauge drift cannot skew them.
+         tangent=unit(rot*vec3(1.,0.,0.));
+         vert=unit(rot*vec3(0.,1.,0.));
+       }else{
+         tangent=unit(cross(down,axis));
+         vert=unit(cross(axis,tangent));
+       }
+       vec2 st=vec2(dot(anchor,tangent),dot(anchor,vert))/1.85;
       vec3 b=linearize(textureLod(brick,st,clamp(log2(z*1.3/nv)+blur,0.,6.)).rgb);
       paint=.41*b+.24*luma(b)+.056;
    }else if(k==2){
