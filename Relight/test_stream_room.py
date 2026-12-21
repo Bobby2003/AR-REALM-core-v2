@@ -1,9 +1,13 @@
 """Sensor-size and foreground regressions. No ONNX model, GPU or dataset required."""
 import json
+import os
+from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
-from stream_room import Structure
+from stream_room import Stream, Structure
 
 
 class RoomStreamTests(unittest.TestCase):
@@ -23,6 +27,51 @@ class RoomStreamTests(unittest.TestCase):
         offset=4+int.from_bytes(packet[:4],'little')
         raw=np.frombuffer(packet,'B',depth.size*4,offset=offset).reshape(*depth.shape,4)
         return raw[:,:,2]>>5,meta
+
+    def test_writer_timing_is_opt_in_and_does_not_change_packets(self):
+        depth=np.zeros((480,640),'H')
+        rgb=np.full((480,640,3),121,'B')
+        labels=np.zeros_like(depth,'B')
+        def run(objects,timed):
+            scene=self._scene()
+            scene.predict=lambda im,full=False:(labels,labels[::2,::2]) if full else labels
+            packets=[]
+            def write(path,data):
+                packets.append(data)
+            # Deterministic writer clock in ms, including a 5 ms join only
+            # when a tracker was submitted. No clock calls in normal mode.
+            ticks=([10,13,18,20] if objects else [10,13,15]) if timed else []
+            with tempfile.TemporaryDirectory() as tmp, patch('stream_room.Structure',return_value=scene), \
+                    patch.dict(os.environ,LS_OBJECTS=str(int(objects)),LS_STREAM_TIMING=str(int(timed)),LS_EVIDENCE=''), \
+                    patch('stream_room.time.perf_counter_ns',side_effect=[n*1000000 for n in ticks]) as clock:
+                stream=Stream(Path(tmp),scene.intr,write)
+                try:
+                    # Hold the mailbox lock so the first frame cannot be consumed.
+                    with stream.cv:
+                        for i in (1,2):
+                            stream.push(rgb,depth,np.eye(4),i,0,True,True,i==1)
+                finally:
+                    stream.close()
+                self.assertFalse(stream.is_alive())
+                self.assertEqual(clock.call_count,len(ticks))
+                self.assertEqual(len(packets),1)
+                row=json.loads((Path(tmp)/'stream.jsonl').read_text())
+                self.assertEqual(row['seq'],2)
+                return packets[0],row
+
+        for objects in (False,True):
+            with self.subTest(objects=objects):
+                plain,baseline=run(objects,False)
+                packet,row=run(objects,True)
+                self.assertEqual(packet,plain)
+                self.assertNotIn('timing',baseline)
+                self.assertEqual(row.pop('timing'),dict(
+                    pushed=2,predicted=1,pending_overwrites=1,ready_overwrites=0,
+                    geometry_ms=3,wait_tracking_ms=5 if objects else 0,
+                    pack_write_ms=2,writer_ms=10 if objects else 5))
+                for item in (row,baseline):
+                    item.pop('ms')
+                self.assertEqual(row,baseline)
 
     def test_wall_material_identity(self):
         scene=Structure.__new__(Structure)

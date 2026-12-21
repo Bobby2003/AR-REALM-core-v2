@@ -61,3 +61,5 @@ NPZ 支持 rgb、depth 或 depth_mm、poses、K=[fx,fy,cx,cy]，可选 idx 或 f
 在 Relight 目录执行 `python -W error -m unittest test_objects_rt test_stream_room test_scan_or_replay`。测试覆盖世界刚体变换、不同起始序号、丢帧、场景突变、重置、俯仰初值恢复、无深度和错误语义拒绝、前景遮挡、目标过期及旧路径。
 
 在线测量使用隔离目录 out/objects_rt/scan。先运行 serve.py，环境设置 LS_STREAM=1、LS_OBJECTS=1、LS_REPLAY_SLEEP=0.03333333、LS_GRID=384,160,448、LS_GORIGIN=-6,-2.5,-7。运行 `python live_scan.py --out out/objects_rt/scan --replay ../temp/tum/fr1_room_52full.npz --seconds 600`，同时运行 `node check_stream.cjs objects`。测量脚本只用于该 1362 帧序列。结束后 `python archive_objects_rt.py 新编号` 以时间戳校验并归档。诊断工具和显示页面均不参与定位。
+
+按需设置 `LS_STREAM_TIMING=1`，在 stream.jsonl 查看写包线程等待跟踪的耗时和两处帧覆盖计数。详见[计时方法与汇总脚本](out/objects_rt/stream_timing.md)。
