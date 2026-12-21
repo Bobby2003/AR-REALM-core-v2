@@ -1,0 +1,761 @@
+{
+  "power": "\u7535\u6e90\u65b9\u6848 GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (\u5e73\u8861)",
+  "order": [
+    "off",
+    "thread",
+    "proc",
+    "proc",
+    "thread",
+    "off"
+  ],
+  "gpu_start": "24, 58, 1800, 11.05, 115",
+  "rounds": [
+    {
+      "round": 1,
+      "mode": "off",
+      "scan_rc": 0,
+      "browser_rc": 0,
+      "elapsed_s": 73.3,
+      "gpu_before": "23, 56, 1230, 10.00, 115",
+      "gpu_after": "26, 56, 1830, 8.34, 115",
+      "metrics": {
+        "mode": "bench-off",
+        "frames": 470,
+        "first": 1,
+        "last": 1362,
+        "fps": 10.84017103894603,
+        "p50": 197.8232421875,
+        "p95": 289.942138671875
+      },
+      "present_fps": 10.84,
+      "times_frames": 470,
+      "timing": {
+        "timing_rows": 470,
+        "last_counters": [
+          1362,
+          1138,
+          224,
+          668
+        ],
+        "tracking_process": null,
+        "tracking_after_planes": null,
+        "geometry_ms_p50": 66.03,
+        "geometry_ms_p95": 99.75,
+        "wait_tracking_ms_p50": 0.0,
+        "wait_tracking_ms_p95": 0.0,
+        "pack_write_ms_p50": 8.82,
+        "pack_write_ms_p95": 80.56,
+        "writer_ms_p50": 81.36,
+        "writer_ms_p95": 160.0,
+        "ms_p50": 161.4,
+        "ms_p95": 249.9,
+        "parts_p50": {
+          "submit": 0.01,
+          "prepare": 13.5,
+          "planes": 9.99,
+          "surfaces": 5.97,
+          "edges": 10.96,
+          "sensor": 8.63,
+          "opacity": 5.63,
+          "map": 5.23,
+          "jpeg": 4.11
+        },
+        "scan_rows": 470,
+        "scan_last_seq": 1362,
+        "cup_ranges": []
+      }
+    },
+    {
+      "round": 2,
+      "mode": "thread",
+      "scan_rc": 0,
+      "browser_rc": 0,
+      "elapsed_s": 66.4,
+      "gpu_before": "25, 56, 1800, 9.85, 115",
+      "gpu_after": "25, 58, 1095, 9.31, 130",
+      "metrics": {
+        "mode": "bench-on",
+        "frames": 497,
+        "first": 1,
+        "last": 1362,
+        "fps": 11.35245245016136,
+        "p50": 179.3759765625,
+        "p95": 268.538330078125
+      },
+      "present_fps": 11.35,
+      "times_frames": 497,
+      "timing": {
+        "timing_rows": 497,
+        "last_counters": [
+          1362,
+          1234,
+          128,
+          737
+        ],
+        "tracking_process": null,
+        "tracking_after_planes": null,
+        "geometry_ms_p50": 66.86,
+        "geometry_ms_p95": 108.38,
+        "wait_tracking_ms_p50": 0.03,
+        "wait_tracking_ms_p95": 0.07,
+        "pack_write_ms_p50": 7.67,
+        "pack_write_ms_p95": 75.21,
+        "writer_ms_p50": 79.05,
+        "writer_ms_p95": 148.99,
+        "ms_p50": 146.3,
+        "ms_p95": 228.4,
+        "parts_p50": {
+          "submit": 0.09,
+          "prepare": 15.35,
+          "planes": 12.09,
+          "surfaces": 6.66,
+          "edges": 11.27,
+          "sensor": 6.64,
+          "opacity": 4.7,
+          "map": 4.36,
+          "jpeg": 3.48
+        },
+        "scan_rows": 497,
+        "scan_last_seq": 1362,
+        "cup_ranges": [
+          [
+            159,
+            159
+          ],
+          [
+            279,
+            293
+          ],
+          [
+            631,
+            725
+          ]
+        ]
+      }
+    },
+    {
+      "round": 3,
+      "mode": "proc",
+      "scan_rc": 0,
+      "browser_rc": 0,
+      "elapsed_s": 65.6,
+      "gpu_before": "23, 55, 1005, 8.85, 126",
+      "gpu_after": "27, 57, 1800, 11.32, 126",
+      "metrics": {
+        "mode": "bench-on",
+        "frames": 547,
+        "first": 1,
+        "last": 1362,
+        "fps": 12.499141542476478,
+        "p50": 171.08154296875,
+        "p95": 254.119140625
+      },
+      "present_fps": 12.5,
+      "times_frames": 547,
+      "timing": {
+        "timing_rows": 547,
+        "last_counters": [
+          1362,
+          1222,
+          140,
+          675
+        ],
+        "tracking_process": true,
+        "tracking_after_planes": null,
+        "geometry_ms_p50": 57.05,
+        "geometry_ms_p95": 91.4,
+        "wait_tracking_ms_p50": 0.03,
+        "wait_tracking_ms_p95": 0.08,
+        "pack_write_ms_p50": 8.0,
+        "pack_write_ms_p95": 73.67,
+        "writer_ms_p50": 71.1,
+        "writer_ms_p95": 136.21,
+        "ms_p50": 138.4,
+        "ms_p95": 216.8,
+        "parts_p50": {
+          "submit": 0.09,
+          "prepare": 12.54,
+          "planes": 8.19,
+          "surfaces": 5.27,
+          "edges": 9.66,
+          "sensor": 6.91,
+          "opacity": 4.84,
+          "map": 4.38,
+          "jpeg": 3.57
+        },
+        "scan_rows": 547,
+        "scan_last_seq": 1362,
+        "cup_ranges": [
+          [
+            287,
+            293
+          ],
+          [
+            619,
+            623
+          ],
+          [
+            642,
+            723
+          ]
+        ]
+      }
+    },
+    {
+      "round": 4,
+      "mode": "proc",
+      "scan_rc": 0,
+      "browser_rc": 0,
+      "elapsed_s": 66.8,
+      "gpu_before": "22, 55, 1815, 11.56, 126",
+      "gpu_after": "24, 57, 1380, 10.73, 126",
+      "metrics": {
+        "mode": "bench-on",
+        "frames": 528,
+        "first": 1,
+        "last": 1362,
+        "fps": 12.055082807210175,
+        "p50": 177.958251953125,
+        "p95": 269.388427734375
+      },
+      "present_fps": 12.06,
+      "times_frames": 528,
+      "timing": {
+        "timing_rows": 528,
+        "last_counters": [
+          1362,
+          1211,
+          151,
+          683
+        ],
+        "tracking_process": true,
+        "tracking_after_planes": null,
+        "geometry_ms_p50": 59.07,
+        "geometry_ms_p95": 94.31,
+        "wait_tracking_ms_p50": 0.03,
+        "wait_tracking_ms_p95": 0.13,
+        "pack_write_ms_p50": 8.07,
+        "pack_write_ms_p95": 78.13,
+        "writer_ms_p50": 74.06,
+        "writer_ms_p95": 144.13,
+        "ms_p50": 142.7,
+        "ms_p95": 231.9,
+        "parts_p50": {
+          "submit": 0.09,
+          "prepare": 12.4,
+          "planes": 8.14,
+          "surfaces": 5.15,
+          "edges": 9.94,
+          "sensor": 7.36,
+          "opacity": 5.12,
+          "map": 4.59,
+          "jpeg": 3.7
+        },
+        "scan_rows": 528,
+        "scan_last_seq": 1362,
+        "cup_ranges": [
+          [
+            146,
+            159
+          ],
+          [
+            277,
+            293
+          ],
+          [
+            614,
+            621
+          ],
+          [
+            639,
+            725
+          ]
+        ]
+      }
+    },
+    {
+      "round": 5,
+      "mode": "thread",
+      "scan_rc": 0,
+      "browser_rc": 0,
+      "elapsed_s": 64.0,
+      "gpu_before": "22, 55, 1755, 11.08, 126",
+      "gpu_after": "23, 58, 1815, 11.59, 126",
+      "metrics": {
+        "mode": "bench-on",
+        "frames": 468,
+        "first": 1,
+        "last": 1362,
+        "fps": 10.618221504740683,
+        "p50": 190.7265625,
+        "p95": 283.645263671875
+      },
+      "present_fps": 10.62,
+      "times_frames": 468,
+      "timing": {
+        "timing_rows": 468,
+        "last_counters": [
+          1362,
+          1232,
+          130,
+          764
+        ],
+        "tracking_process": null,
+        "tracking_after_planes": null,
+        "geometry_ms_p50": 69.59,
+        "geometry_ms_p95": 108.82,
+        "wait_tracking_ms_p50": 0.03,
+        "wait_tracking_ms_p95": 0.07,
+        "pack_write_ms_p50": 8.39,
+        "pack_write_ms_p95": 81.57,
+        "writer_ms_p50": 85.76,
+        "writer_ms_p95": 168.81,
+        "ms_p50": 157.1,
+        "ms_p95": 245.1,
+        "parts_p50": {
+          "submit": 0.08,
+          "prepare": 15.62,
+          "planes": 11.94,
+          "surfaces": 6.55,
+          "edges": 11.4,
+          "sensor": 7.43,
+          "opacity": 5.06,
+          "map": 4.55,
+          "jpeg": 3.63
+        },
+        "scan_rows": 468,
+        "scan_last_seq": 1362,
+        "cup_ranges": [
+          [
+            284,
+            297
+          ],
+          [
+            624,
+            624
+          ],
+          [
+            644,
+            652
+          ],
+          [
+            668,
+            720
+          ]
+        ]
+      }
+    },
+    {
+      "round": 6,
+      "mode": "off",
+      "scan_rc": 0,
+      "browser_rc": 0,
+      "elapsed_s": 62.2,
+      "gpu_before": "22, 55, 1815, 11.41, 115",
+      "gpu_after": "23, 57, 1800, 8.79, 126",
+      "metrics": {
+        "mode": "bench-off",
+        "frames": 591,
+        "first": 1,
+        "last": 1362,
+        "fps": 13.49712900052616,
+        "p50": 150.60791015625,
+        "p95": 237.956787109375
+      },
+      "present_fps": 13.5,
+      "times_frames": 591,
+      "timing": {
+        "timing_rows": 592,
+        "last_counters": [
+          1362,
+          1266,
+          96,
+          674
+        ],
+        "tracking_process": null,
+        "tracking_after_planes": null,
+        "geometry_ms_p50": 50.54,
+        "geometry_ms_p95": 81.51,
+        "wait_tracking_ms_p50": 0.0,
+        "wait_tracking_ms_p95": 0.0,
+        "pack_write_ms_p50": 7.09,
+        "pack_write_ms_p95": 77.86,
+        "writer_ms_p50": 63.29,
+        "writer_ms_p95": 139.98,
+        "ms_p50": 122.1,
+        "ms_p95": 212.7,
+        "parts_p50": {
+          "submit": 0.01,
+          "prepare": 10.02,
+          "planes": 7.21,
+          "surfaces": 4.97,
+          "edges": 8.61,
+          "sensor": 6.03,
+          "opacity": 4.48,
+          "map": 3.79,
+          "jpeg": 3.1
+        },
+        "scan_rows": 592,
+        "scan_last_seq": 1362,
+        "cup_ranges": []
+      }
+    }
+  ],
+  "summary": {
+    "off": {
+      "n": 2,
+      "fps_values": [
+        10.84,
+        13.497
+      ],
+      "fps_median": 12.169,
+      "fps_range": [
+        10.84,
+        13.497
+      ],
+      "metrics_p50_values": [
+        197.8,
+        150.6
+      ],
+      "metrics_p50_median": 174.2,
+      "metrics_p95_values": [
+        289.9,
+        238.0
+      ],
+      "metrics_p95_median": 263.9,
+      "frames": [
+        470,
+        591
+      ],
+      "times_frames": [
+        470,
+        591
+      ],
+      "present_fps_values": [
+        10.84,
+        13.5
+      ],
+      "present_fps_median": 12.17,
+      "writer_p50_values": [
+        81.36,
+        63.29
+      ],
+      "writer_p95_values": [
+        160.0,
+        139.98
+      ],
+      "geometry_p50_median": 58.28,
+      "wait_p95_values": [
+        0.0,
+        0.0
+      ],
+      "scan_rows": [
+        470,
+        592
+      ],
+      "last_counters": [
+        [
+          1362,
+          1138,
+          224,
+          668
+        ],
+        [
+          1362,
+          1266,
+          96,
+          674
+        ]
+      ],
+      "tracking_process": [
+        null,
+        null
+      ],
+      "parts_p50_per_run": [
+        {
+          "submit": 0.01,
+          "prepare": 13.5,
+          "planes": 9.99,
+          "surfaces": 5.97,
+          "edges": 10.96,
+          "sensor": 8.63,
+          "opacity": 5.63,
+          "map": 5.23,
+          "jpeg": 4.11
+        },
+        {
+          "submit": 0.01,
+          "prepare": 10.02,
+          "planes": 7.21,
+          "surfaces": 4.97,
+          "edges": 8.61,
+          "sensor": 6.03,
+          "opacity": 4.48,
+          "map": 3.79,
+          "jpeg": 3.1
+        }
+      ],
+      "cup_ranges": [
+        [],
+        []
+      ]
+    },
+    "thread": {
+      "n": 2,
+      "fps_values": [
+        11.352,
+        10.618
+      ],
+      "fps_median": 10.985,
+      "fps_range": [
+        10.618,
+        11.352
+      ],
+      "metrics_p50_values": [
+        179.4,
+        190.7
+      ],
+      "metrics_p50_median": 185.1,
+      "metrics_p95_values": [
+        268.5,
+        283.6
+      ],
+      "metrics_p95_median": 276.1,
+      "frames": [
+        497,
+        468
+      ],
+      "times_frames": [
+        497,
+        468
+      ],
+      "present_fps_values": [
+        11.35,
+        10.62
+      ],
+      "present_fps_median": 10.98,
+      "writer_p50_values": [
+        79.05,
+        85.76
+      ],
+      "writer_p95_values": [
+        148.99,
+        168.81
+      ],
+      "geometry_p50_median": 68.22,
+      "wait_p95_values": [
+        0.07,
+        0.07
+      ],
+      "scan_rows": [
+        497,
+        468
+      ],
+      "last_counters": [
+        [
+          1362,
+          1234,
+          128,
+          737
+        ],
+        [
+          1362,
+          1232,
+          130,
+          764
+        ]
+      ],
+      "tracking_process": [
+        null,
+        null
+      ],
+      "parts_p50_per_run": [
+        {
+          "submit": 0.09,
+          "prepare": 15.35,
+          "planes": 12.09,
+          "surfaces": 6.66,
+          "edges": 11.27,
+          "sensor": 6.64,
+          "opacity": 4.7,
+          "map": 4.36,
+          "jpeg": 3.48
+        },
+        {
+          "submit": 0.08,
+          "prepare": 15.62,
+          "planes": 11.94,
+          "surfaces": 6.55,
+          "edges": 11.4,
+          "sensor": 7.43,
+          "opacity": 5.06,
+          "map": 4.55,
+          "jpeg": 3.63
+        }
+      ],
+      "cup_ranges": [
+        [
+          [
+            159,
+            159
+          ],
+          [
+            279,
+            293
+          ],
+          [
+            631,
+            725
+          ]
+        ],
+        [
+          [
+            284,
+            297
+          ],
+          [
+            624,
+            624
+          ],
+          [
+            644,
+            652
+          ],
+          [
+            668,
+            720
+          ]
+        ]
+      ]
+    },
+    "proc": {
+      "n": 2,
+      "fps_values": [
+        12.499,
+        12.055
+      ],
+      "fps_median": 12.277,
+      "fps_range": [
+        12.055,
+        12.499
+      ],
+      "metrics_p50_values": [
+        171.1,
+        178.0
+      ],
+      "metrics_p50_median": 174.5,
+      "metrics_p95_values": [
+        254.1,
+        269.4
+      ],
+      "metrics_p95_median": 261.8,
+      "frames": [
+        547,
+        528
+      ],
+      "times_frames": [
+        547,
+        528
+      ],
+      "present_fps_values": [
+        12.5,
+        12.06
+      ],
+      "present_fps_median": 12.28,
+      "writer_p50_values": [
+        71.1,
+        74.06
+      ],
+      "writer_p95_values": [
+        136.21,
+        144.13
+      ],
+      "geometry_p50_median": 58.06,
+      "wait_p95_values": [
+        0.08,
+        0.13
+      ],
+      "scan_rows": [
+        547,
+        528
+      ],
+      "last_counters": [
+        [
+          1362,
+          1222,
+          140,
+          675
+        ],
+        [
+          1362,
+          1211,
+          151,
+          683
+        ]
+      ],
+      "tracking_process": [
+        true,
+        true
+      ],
+      "parts_p50_per_run": [
+        {
+          "submit": 0.09,
+          "prepare": 12.54,
+          "planes": 8.19,
+          "surfaces": 5.27,
+          "edges": 9.66,
+          "sensor": 6.91,
+          "opacity": 4.84,
+          "map": 4.38,
+          "jpeg": 3.57
+        },
+        {
+          "submit": 0.09,
+          "prepare": 12.4,
+          "planes": 8.14,
+          "surfaces": 5.15,
+          "edges": 9.94,
+          "sensor": 7.36,
+          "opacity": 5.12,
+          "map": 4.59,
+          "jpeg": 3.7
+        }
+      ],
+      "cup_ranges": [
+        [
+          [
+            287,
+            293
+          ],
+          [
+            619,
+            623
+          ],
+          [
+            642,
+            723
+          ]
+        ],
+        [
+          [
+            146,
+            159
+          ],
+          [
+            277,
+            293
+          ],
+          [
+            614,
+            621
+          ],
+          [
+            639,
+            725
+          ]
+        ]
+      ]
+    }
+  },
+  "gpu_end": "23, 57, 1800, 8.79, 126"
+}
