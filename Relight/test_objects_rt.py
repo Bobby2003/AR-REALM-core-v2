@@ -293,6 +293,72 @@ class ObjectTests(unittest.TestCase):
         self.assertFalse(np.any((mask==4)&(self.depth[::2,::2]==0)))
         self.assertFalse((mask[:,172:]==1).any())
 
+    def test_new_desk_needs_three_fresh_cup_hits_including_main_patch(self):
+        for change in ('rejoin','split','shift','missing'):
+            with self.subTest(change=change):
+                self.setUp()
+                hit,_=self.cluttered_cup()
+                labels=self.ids.copy()
+                self.ids[:,:165]=0
+                for i in range(4):
+                    info,_=self.frame(i)
+                self.assertIn('cup',info['anchors'])
+                # Switch to a disjoint dominant patch, leaving a small
+                # measured island at the cup's foot.
+                self.ids[:]=labels
+                self.ids[:,150:172]=0
+                self.ids[:,192:]=0
+                if change=='shift':
+                    self.eye[0,3]=.045
+                elif change=='missing':
+                    self.depth[::2,::2][hit]=0
+                info,mask=self.frame(4)
+                self.assertNotIn('desk',info['anchors'])
+                self.assertNotIn('cup',info['anchors'])
+                self.assertFalse(mask.any())
+                if change in ('shift','missing'):
+                    self.assertNotIn('cup',self.s.tracks)
+                    continue
+                cup=self.s.tracks['cup']
+                self.assertEqual((cup['first'],cup['hits']),(4,1))
+                if change=='rejoin':
+                    self.ids[:]=labels
+                info,mask=self.frame(5)
+                self.assertIn('desk',info['anchors'])
+                self.assertNotIn('cup',info['anchors'])
+                self.assertFalse((mask==4).any())
+                info,mask=self.frame(6)
+                if change=='split':
+                    self.assertNotIn('cup',info['anchors'])
+                    self.assertFalse((mask==4).any())
+                else:
+                    cup=info['anchors']['cup']
+                    self.assertEqual((cup['first'],cup['hits']),(4,3))
+                    self.assertTrue((mask==4).any())
+
+    def test_rim_dip_requires_measured_depth(self):
+        hit,_=self.cluttered_cup(height=.1)
+        for i in range(4):
+            info,_=self.frame(i)
+        self.assertIn('cup',info['anchors'])
+        self.ids[:,158:172]=0
+        # A 48 mm return inside the cup fills the lowest slice. One
+        # column of the back rim dips to that level in the higher slices.
+        depth=self.depth[::2,::2]
+        y,x=np.indices(depth.shape)
+        dip=hit&(x==180)&(y<198)
+        inside=(depth==0)&(x>=170)&(x<195)&(y>=195)&(y<=205)
+        low=inside|dip
+        depth[low]=np.rint((.5-.048)*1000*self.K[1]/(2*y[low]-self.K[3])).astype('H')
+        info,mask=self.frame(4)
+        self.assertIn('cup',info['anchors'])
+        self.assertGreater(np.count_nonzero(mask==4),.5*hit.sum())
+        self.assertFalse(np.any((mask==4)&~hit))
+        depth[dip]=0
+        info,mask=self.frame(5)
+        self.assertNotIn('cup',info['anchors'])
+        self.assertFalse((mask==4).any())
+
     def test_split_desk_rim_needs_recent_match_current_depth_and_support(self):
         hit,_=self.cluttered_cup()
         for i in range(4):
