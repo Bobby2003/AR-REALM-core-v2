@@ -102,7 +102,9 @@ void main(){
   // to clutter, and anything a centimetre or two tall should stay opaque.
   // Structured-light depth error grows with the square of range.
   float rise=origin.y+z*dir.y,band=.01+.0045*z*z;
-  bool onDesk=layer==0&&id!=1&&z>.2&&abs(rise)<band&&
+  // Only unlabelled pixels: a chair or cup crossing the desk height would
+  // otherwise pass along the line where it meets the plane.
+  bool onDesk=layer==0&&id==0&&z>.2&&abs(rise)<band&&
     all(lessThan(abs((origin+z*dir).xz),dims.xz*.5+(z<2.2?.8:.02)));
   // Farther away the noise is larger, so average over a wider neighbourhood.
   float reach=z<1.4?3.:6.;
