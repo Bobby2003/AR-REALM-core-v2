@@ -56,6 +56,26 @@ class ObjectTests(unittest.TestCase):
             np.testing.assert_allclose(result,b[key],atol=.015)
         np.testing.assert_allclose(a['size'],b['size'],atol=.015)
 
+    def test_asymmetric_cup_is_invariant_to_world_axes(self):
+        self.desk()
+        # A partly occluded label is asymmetric in the camera image.
+        y,x=np.indices(self.depth.shape)
+        patch=(x>350)&(x<378)&(y>311)&(y<348)&((x<360)|(y>332))
+        self.depth[patch]=1050
+        self.rgb[patch]=[26,44,175]
+        self.ids[patch[::2,::2]]=98
+        trans=self.eye.copy()
+        trans[:3,:3]=cv2.Rodrigues(np.array([.71,-1.03,.36],'f'))[0]
+        trans[:3,3]=[2.4,-.72,-1.35]
+        other=ObjectTracker(self.K)
+        for i in range(5):
+            base,_=self.frame(i)
+            shifted,_=other.update(self.rgb,self.depth,trans,self.ids,i)
+        a,b=base['anchors']['cup'],shifted['anchors']['cup']
+        expected=trans[:3,:3]@a['center']+trans[:3,3]
+        np.testing.assert_allclose(b['center'],expected,atol=.0001)
+        np.testing.assert_allclose(b['size'],a['size'],atol=.0001)
+
     def test_reset_and_bad_tracking(self):
         self.desk()
         self.assertFalse(self.frame(1)[0]['anchors'])
@@ -100,6 +120,28 @@ class ObjectTests(unittest.TestCase):
         self.ids.fill(33)
         for i in range(5):
             self.assertFalse(self.frame(i)[1].any())
+
+    def test_pitched_cold_start_needs_broad_measured_floor(self):
+        # A steep downward view makes the camera vertical a weak prior.
+        y=np.indices(self.depth.shape)[0]
+        cosine=.58
+        sine=np.sqrt(1-cosine**2)
+        denom=cosine*(y-self.K[3])/self.K[1]+sine
+        self.ids.fill(3)
+        for height,rows in ((.60,480),(1.28,48),(1.28,480)):
+            self.depth.fill(0)
+            self.depth[:rows]=np.rint(height*1000/denom[:rows]).astype('H')
+            info,_=self.frame(1,reset=True)
+            if height<.85 or rows<480:
+                self.assertIsNone(info['floor'])
+            else:
+                self.assertIsNotNone(info['floor'])
+                np.testing.assert_allclose(info['up'],[0,-cosine,-sine],atol=.002)
+
+        # Large semantics alone cannot establish gravity from two levels.
+        self.depth[:240]=np.rint(1800/denom[:240]).astype('H')
+        info,_=self.frame(1,reset=True)
+        self.assertIsNone(info['floor'])
 
     def test_pitched_start_can_recover(self):
         self.desk()
