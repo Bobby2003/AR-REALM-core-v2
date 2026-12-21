@@ -109,6 +109,60 @@ print("wait %", round(100 * sum(r["wait_tracking_ms"] for r in t) / sum(r["write
 
 每套环境内独立比较 458 组物品关的两路和 458 组物品开的三路，逐帧包 SHA-256 相同，去除 ms、timing 后日志一致，分段和误差小于 0.0051 ms。固定供给下没有覆盖帧，结果不代表持续满载帧率。建议在原机同一序列和同等负载下轮换物品关、物品开默认、物品开平面后提交三组，全程设 `LS_STREAM_TIMING=1`。同时比较各段、等待及写包 P50 / P95、两类覆盖数、写包数与实际呈现帧率。
 
+## Windows 进程配置和内存复核
+
+建议把独立进程作为 Windows 实时物体换装的可选配置。默认仍使用线程。已有扫描需先正常结束。以下命令在项目根目录、独立 PowerShell 窗口中运行，仅在该窗口及其新启动的进程中设置变量。关闭测试窗口前先完成测量。要改回线程，可在新窗口直接用原启动命令，或把 `LS_TRACK_PROCESS` 设为 `0` 再启动。
+
+```powershell
+$env:LS_TRACK_PROCESS = '1'
+$env:LS_TRACK_AFTER_PLANES = '0'
+$env:LS_STREAM_TIMING = '1'
+& '.\Relight\start_product.ps1' -Objects
+```
+
+`-Objects` 会由 `scan_or_replay.py` 打开 `LS_OBJECTS` 和 `LS_STREAM`。直接运行 `live_scan.py` 仍须自行设置这两个变量。只想使用独立进程时可省略计时。当前示例会写入 `Relight/scan/stream.jsonl`，按在线测量流程跑独立回放时改用该轮 `--out` 目录。
+
+### 只采样跟踪进程
+
+在新一轮开始写包后，从项目根目录另开一个 PowerShell 窗口。仅当计时开启、进程模式实际工作时，`timing.tracking_pid` 才是处理该帧的跟踪进程 ID。若已回退，`tracking_process` 为 false，PID 字段缺省。旧日志没有 PID。请使用本次正在增长的日志，不能拿历史 PID 对照当前进程。
+
+```powershell
+$log = '.\Relight\scan\stream.jsonl'
+$row = Get-Content -LiteralPath $log -Tail 1 -Encoding UTF8 | ConvertFrom-Json
+if ($row.timing.tracking_process -ne $true -or !$row.timing.tracking_pid) {
+    throw 'No active tracker PID in this row.'
+}
+$trackerProcessId = [int]$row.timing.tracking_pid
+$tracker = Get-Process -Id $trackerProcessId -ErrorAction Stop
+[pscustomobject]@{
+    Frame = $row.seq
+    Id = $tracker.Id
+    StartTime = $tracker.StartTime
+    WorkingSet_MiB = [math]::Round($tracker.WorkingSet64 / 1048576, 1)
+    PrivateBytes_MiB = [math]::Round($tracker.PrivateMemorySize64 / 1048576, 1)
+}
+```
+
+- 每次重新读取一行和进程信息。记录序号、时间、PID 与启动时间，分开看预热、稳定运行及退出。采样期间若回退或进程结束，停止使用该 PID。扫描器另有发布进程，按名称或子进程顺序容易混淆。
+- [WorkingSet64](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.workingset64) 反映当前驻留的工作集，含共享页；[PrivateMemorySize64](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.privatememorysize64) 对应 Private Bytes，反映私有提交量，部分页可能未驻留。两项有重叠，不能相加，也不能据此计算显存或整机新增 RAM。父、子进程的工作集还可能重复统计共享页。
+- [原机 #35 记录](lead_pr35_process_lifecycle.md)中的 RSS 82–87 MiB 与 private 约 830 MiB 可以同时成立。以 [psutil 6.1.1 的 Windows 映射](https://github.com/giampaolo/psutil/blob/release-6.1.1/psutil/_pswindows.py#L804-L812)及[底层字段](https://github.com/giampaolo/psutil/blob/release-6.1.1/psutil/arch/windows/proc.c#L366-L377)为例，RSS 对应 WorkingSetSize，private 对应 [PrivateUsage](https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters_ex)。原记录未注明 psutil 版本，建议同一 PID、同一时段用上述两列交叉核对。单次差值不能证明存在泄漏，也不能说明提交量全部常驻。
+
+### OpenBLAS 单独对照
+
+使用与启动脚本相同的 Python 环境。先看基线，在新的测试窗口按实际后端设置变量，再启动新的 Python 重复探测。以下示例仅适用于非 OpenMP 构建的 OpenBLAS。
+
+```powershell
+$py = Join-Path $env:USERPROFILE 'anaconda3\envs\graduation-cu124-o3d\python.exe'
+$probe = "import numpy as np; print(np.__version__); np.show_config(); getattr(np, 'show_runtime', lambda: None)()"
+& $py -c $probe
+$env:OPENBLAS_NUM_THREADS = '1'
+& $py -c $probe
+```
+
+[show_config](https://numpy.org/doc/1.26/reference/generated/numpy.show_config.html) 给出构建信息。[show_runtime](https://numpy.org/doc/1.26/reference/generated/numpy.show_runtime.html) 自 NumPy 1.24 起提供，运行时库信息依赖可用的 threadpoolctl。核对 OpenBLAS 条目的 `threading_layer` 和 `num_threads`，缺少这些字段时标为未确认。探针只反映该 Python 已加载的库。
+
+[OpenBLAS 启动变量](https://www.openmathlib.org/OpenBLAS/docs/runtime_variables/)取决于构建方式。若为 OpenMP 构建，另开一轮用 `OMP_NUM_THREADS=1`，并记录该设置对其他 OpenMP 库的影响。若是 MKL 或其他后端，跳过 OpenBLAS 对照。不要写入系统环境或覆盖应用默认设置。按[原机交替回放](lead_abba_proc_7c78fcc.md)在每套环境分别轮换关闭物品、线程、进程，保持回放节奏、电源和负载相近，比较呈现帧率、writer 与等待 P50/P95、覆盖数、回退及内存采样。
+
 ## 独立 CPU 跟踪进程（默认关闭）
 
 [原机三组计时](lead_pr31_timing.md)显示平面后提交使后段和等待长尾增加。为单独比较解释器争用，建议保留 `LS_TRACK_AFTER_PLANES=0`，开启 `LS_STREAM_TIMING=1`，固定同一输入、回放节奏、推理和浏览器设置。交替跑以下三组，默认线程与进程两组可按 A、B、B、A 顺序重复。

@@ -1097,6 +1097,11 @@ class ObjectTests(unittest.TestCase):
                                  [False,True,False,True,False,True])
                 self.assertEqual([r['timing'].get('tracking_process') for r in rows],
                                  [True if process else None]*6)
+                for row in rows:
+                    if process:
+                        self.assertEqual(row['timing']['tracking_pid'],pid)
+                    else:
+                        self.assertNotIn('tracking_pid',row['timing'])
                 return packets
         expected=run(False,False)
         for late in (False,True):
@@ -1141,6 +1146,7 @@ class ObjectTests(unittest.TestCase):
         self.assertEqual([p['seq'] for p in packets],[1,2,3,4,6,7])
         self.assertEqual([p['objects'] for p in packets],[r['objects'] for r in rows])
         self.assertEqual([r['timing']['tracking_process'] for r in rows],[True]*4+[False]*2)
+        self.assertTrue(all('tracking_pid' not in r['timing'] for r in rows[4:]))
         self.assertEqual([bool(p['objects']['anchors']) for p in packets],
                          [False,True,False,True,False,True])
         generations=[p['objects']['generation'] for p in packets]
@@ -1180,6 +1186,7 @@ class ObjectTests(unittest.TestCase):
                 self.assertEqual([r['seq'] for r in rows],[1,2])
                 self.assertEqual([bool(r['objects']['anchors']) for r in rows],[False,True])
                 self.assertTrue(all(r['timing']['tracking_process'] is False for r in rows))
+                self.assertTrue(all('tracking_pid' not in r['timing'] for r in rows))
 
     def test_stream_packet_uses_current_frame(self):
         from stream_room import Stream
