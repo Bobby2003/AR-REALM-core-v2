@@ -352,7 +352,7 @@ class ObjectTracker:
                     del self.active['desk']
                     return
                 # Use current observations, never predicted desk coordinates, for small props.
-                self.cup(signed,solid,up,right)
+                self.cup(signed,solid,up,right,support)
             return
 
     def table_edge(self,keep,signed,point,up,height):
@@ -549,15 +549,37 @@ class ObjectTracker:
         return (.006<spread<.018 and np.linalg.norm(patch.mean(0))<.033
                 and dz[cap].std()<.02)
 
-    def cup(self, signed, desk, up, right):
+    def cup(self, signed, desk, up, right, support):
+        prev=self.tracks.get('cup')
+        candidate=self.find_cup(signed,desk,up,prev)
+        if (candidate is None and prev and prev.get('rim')
+                and self.tick-prev['seen']<=4 and up@prev['up']>.90):
+            # A keyboard can split the desk labels without hiding the cup.
+            # Only a fresh, matching rim may use the other measured patches.
+            candidate=self.find_cup(signed,support,up,prev,recheck=True)
+        if candidate is not None:
+            base,width,height,mask,rim=candidate
+            self.track('cup',base,right,up,[width,height,width],mask,.79)
+            entry=self.tracks.get('cup')
+            if entry and entry['seen']==self.tick:
+                entry['rim']=rim
+
+    def find_cup(self, signed, desk, up, prev, *, recheck=False):
         # A compact object protruding above, and supported by, the worktop.
         zone=dilate(desk,83)&self.valid
         r,g,b=cv2.split(self.rgb)
         blue=(cv2.subtract(b,r)>26)&(cv2.subtract(b,g)>14)&(r<115)
         evidence=self.groups['cup']|blue
-        prev=self.tracks.get('cup')
+        if recheck:
+            # Depth noise can break the loop at either standard section.
+            # Probe 5 mm above and below each, with no colour-only fallback.
+            elevated=zone&(signed<.18)
+            blobs=(item for cut in (.075,.065,.055,.045)
+                   for item in self.cup_rims(elevated&(signed>cut),zone,signed,up))
+        else:
+            blobs=self.cup_blobs(zone,signed,up)
         candidates=[]
-        for blob,(x,y,w,h,area),rim in self.cup_blobs(zone,signed,up):
+        for blob,(x,y,w,h,area),rim in blobs:
             if w>52 or h>70 or w<4 or h<5 or h<.66*w:
                 continue
             # Limit per-candidate gathers and morphology to the component
@@ -617,7 +639,7 @@ class ObjectTracker:
                 continue
             region=np.s_[max(0,j-12):j+13,max(0,i-12):i+13]
             local=desk[region]
-            if not labeled:
+            if recheck or not labeled:
                 local=local&(np.linalg.norm(self.xyz[region]-center,axis=2)<.11)
             if np.count_nonzero(local)<18:
                 continue
@@ -629,8 +651,11 @@ class ObjectTracker:
                 continue
             # Allow a brief gap before switching a confirmed cup to a
             # different prop. No prediction is published during the gap.
-            nearby=prev is not None and np.linalg.norm(center-prev['center'])<CUP_MATCH
+            distance=np.linalg.norm(center-prev['center']) if prev else np.inf
+            nearby=distance<CUP_MATCH
             if prev and prev['hits']>=3 and self.tick-prev['seen']<=4 and not nearby:
+                continue
+            if recheck and (distance>.03 or abs(high+.008-prev['size'][1])>.025):
                 continue
             score=(nearby,shape,rim is not None,labeled,area)
             candidates.append((score,center,blob,float(high),float(rad),rim is not None))
@@ -639,7 +664,7 @@ class ObjectTracker:
             width=np.clip(2*r+.012,.069,.098)
             mask=self.cup_mask(base,up,zone,signed,blob,width,h,open_rim)
             if mask is not None:
-                self.track('cup',base,right,up,[width,h+.008,width],mask,.79)
+                return base,width,h+.008,mask,open_rim
 
     def cup_mask(self,base,up,zone,signed,blob,width,height,open_rim):
         # Include the lower wall below the segmentation cut, excluding the desk.
