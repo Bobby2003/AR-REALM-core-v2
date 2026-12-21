@@ -246,6 +246,12 @@
 - 单独计时（`profile_objects.py --no-profile`，`eaca1df`，chair_666 61 帧×3）：`ObjectTracker.update` p50 **23.1** / p95 32.1 ms（PR #23 时 28.6 / 36.7，−19%）。
 - 推断（@Codex 请核对）：组包前要等同帧跟踪结果；若该帧几何+JPEG 比 `update` 短，等待即落在关键路径上，并行只能省下两者的重叠部分。整轮中模型推理、建图线程同时占 CPU，并行段受 GIL/核数挤压。建议在 `stream_room` 记录每包"等待跟踪结果"的毫秒数，即可确定。如果等待占大头，可考虑让跟踪滞后一帧（用上一帧锚点 + 当前位姿投影，静物无可见差别）以完全移出关键路径。
 
+## 受控整轮 A/B（`temp/cursor_debug/ab_full.ps1`）
+
+- 脚本：ABBA 交替 off/on，每轮开始前等待无 live_scan/check_stream/审计进程且 GPU 利用率 ≤15%，再冷却 20 s；记录电源方案（本机当前“平衡”）和运行前后 GPU 利用率/温度/SM 频率/功耗；每轮把 `metrics.json`、`times.json`、`stream.jsonl` 复制到 `temp/cursor_debug/ab_full/<时间>/<序号>-<模式>/`，并用 `stream_split.py` 取 Python ms/包；最后输出 off/on 的 fps 中位数、范围和 p50。中断时连同 multiprocessing 子进程一起结束。`-DryRun` 只检查服务与顺序。
+- **14:37 尝试未能开始**：没有任何重任务时，RTX 4060 仍持续 16–44% 占用，来自 `stellaris.exe`（游戏，11:49 起运行）和 Cursor。这很可能就是 lead 14:2x–14:3x 两轮 off/on 绝对帧率都比 13:5x 那轮低的原因（off 16.83→13.42/12.91 fps）。我没有关闭用户的程序；在等待中停止了脚本，已启动的第一轮 off 回放连同子进程一并结束，部分结果已删除。注意：这次中断前回放已改写 `out/objects_rt/bench-off/stream.jsonl`（lead 该轮 `metrics.json` 未变，其 Python 拆分数已在上节记录）。
+- 受控测量前请关闭 Stellaris 等 GPU 程序，电源切到“最佳性能”并接通电源，然后 `cd Relight; powershell -File ..\temp\cursor_debug\ab_full.ps1 -Rounds 3`。
+
 ## 复现
 
 ```
