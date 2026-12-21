@@ -1,4 +1,4 @@
-# Cursor 探针报告：`objects_rt_probe.py` 与 `ObjectTracker` 对照（2026-12-21）
+﻿# Cursor 探针报告：`objects_rt_probe.py` 与 `ObjectTracker` 对照（2026-12-21）
 
 本文件只覆盖分工 (a)：ADE-150 + 深度的离线探针。未改 `stream_room.py` / `stream.frag` / `stream.js` / `objects_rt.py`；v38 基线未动。
 
@@ -68,9 +68,9 @@
 
 ## v1.5 渲染审计（在 `42032fb` 之上，未提交：`objects_rt.frag`、`objects_rt.js`）
 
-按 Codex `audit_object_styles.js` 口径（RGB 差 > 30 计为变化）重跑七类×两款。20 帧（520 540 544 548 652 659 665 666 670 681 696 1190 1193 1196 1199 1200 1204 1208 1210 1227）来自 `cursor_full/` 全回放包，`audit_run.cjs` 用 CDP 拦截 `scan/sample*` 喂 `?audit=1` 页面，不写共享 `scan/`。v14 = `42032fb`，v26 = 本轮。全部帧关闭后均 `restored`；`test_objects_rt_probe test_objects_rt test_stream_room test_scan_or_replay test_verify_objects_rt` 51 OK。对照图与两份 `audit.json` 在 `cursor_audit_v15/`（左 v14，右 v26）。
+按 Codex `audit_object_styles.js` 口径（RGB 差 > 30 计为变化）重跑七类×两款。20 帧（520 540 544 548 652 659 665 666 670 681 696 1190 1193 1196 1199 1200 1204 1208 1210 1227）来自 `cursor_full/` 全回放包，`audit_run.cjs` 用 CDP 拦截 `scan/sample*` 喂 `?audit=1` 页面，不写共享 `scan/`。v14 = `42032fb`，v30 = 本轮。全部帧关闭后均 `restored`；`test_objects_rt_probe test_objects_rt test_stream_room test_scan_or_replay test_verify_objects_rt` 51 OK。对照图与两份 `audit.json` 在 `cursor_audit_v15/`（左 v14，右 v30）。
 
-| 帧/开关 | v14 变化像素 | v26 | 说明 |
+| 帧/开关 | v14 变化像素 | v30 | 说明 |
 |---|---|---|---|
 | 1227 桌面 | 64183 | 74217 | 近处 L 形桌延伸段补齐，杂物（书、电话、手柄、鼠标）保持原图 |
 | 1208 桌面 | 5570 | 11616 | 1.4 m 内台面补齐；更远桌只画标注像素 |
@@ -85,6 +85,7 @@
 - **键鼠透色**：高出台面超过容差的标注像素保留原图，652/1227 键盘、鼠标、手柄均不透明。1208（约 1.7 m）键盘右缘仍有零星木纹点。
 - **杯底旧物**：新增 `erase` 层（选杯款时开启），在杯掩码外扩 5/9/14 px 的环内，用八方向第一个非杯像素的稳健均值填充，再画三维杯身。666/696 原蓝色罐消失（`666-mug1.jpg`、`696-mug2.jpg`）；665 杯底仍残留小尖角，填充略斑驳。
 - **百叶/亚麻**：两款都向窗框下沿内侧延伸 2.5 cm，消除窗台亮线；亚麻改为六道横向鼓起+折痕+粗纱结（`1196-blind{1,2}.jpg`）。
+- **整桌材质**：木质抽柜原为青绿柜体配黄铜色把手，与橡木台面不协调；改为胡桃木纹柜体、浅一档的抽屉面、暗钢桌腿。石面钢架的台面原为正弦波纹（像等高线），改为多尺度斑驳加细砂粒的哑光青石。见 `652-table{1,2}.jpg`、`1227-top2.jpg`。
 - **软包外溢**：软包像素超出座椅锚点盒（x ±12 cm、z +20 cm、高于椅高）即丢弃，544/548 外溢减少约 30 px，作用小。
 - **整椅错位（未解决，跟踪侧）**：544/548 真椅被画面右缘截断，锚点中心落在可见部分，模型左移。试过按靠背剪影在渲染端配准（未覆盖率 544 1.8→1.4%、548 3.7→5.2%），时好时坏且残留在掩码外，已撤回。需 `objects_rt.py` 在截断时冻结尺寸/外推中心，留给 Codex。
 
@@ -100,6 +101,6 @@ python objects_rt_probe.py --seed 3 --out out/objects_rt/cursor_probe_rigid
 python ../temp/cursor_debug/probe_stability.py          # 四片段鲁棒性
 python ../temp/cursor_debug/stability_table.py          # 与 validation9 对照
 python -W error -m unittest test_objects_rt_probe test_objects_rt test_stream_room test_scan_or_replay test_verify_objects_rt   # 51 OK
-node ../temp/cursor_debug/audit_run.cjs v26 520 540 544 548 652 659 665 666 670 681 696 1190 1193 1196 1199 1200 1204 1208 1210 1227
-python ../temp/cursor_debug/montage.py v14 v26 out/objects_rt/cursor_audit_v15
+node ../temp/cursor_debug/audit_run.cjs v30 520 540 544 548 652 659 665 666 670 681 696 1190 1193 1196 1199 1200 1204 1208 1210 1227
+python ../temp/cursor_debug/montage.py v14 v30 out/objects_rt/cursor_audit_v15
 ```
