@@ -386,22 +386,93 @@ class ObjectTracker:
                 d=np.clip(-percentile_1d(z,3),.36,.92)
                 center=middle-front*d*.5
                 dims=np.float32([hi-lo+.04,height,d])
-                found=(center,right,dims)
+                # The minimum depth clamp, an edge-on view or a large
+                # amount of tabletop in front makes a competing fit suspect.
+                suspect=d<=.36 or (self.eye-middle)@front<.10 or (z>.08).mean()>.22
+                found=self.stabilize_table((center,right,dims),pts,point,up,suspect)
                 break
         prev=self.table
         if found:
-            center,right,dims=found
-            if prev and self.tick-prev[3]<7 and np.linalg.norm(center-prev[0])<.35 and right@prev[1]>.94:
-                center=.65*prev[0]+.35*center
-                right=unit(.75*prev[1]+.25*right)
-                dims=.7*prev[2]+.3*dims
-            self.table=(center,right,dims,self.tick)
+            self.table=(*found,self.tick)
         elif not prev or self.tick-prev[3]>3 or np.linalg.norm(prev[0]-point)>.8:
             return
         center,right,dims,_=self.table
+        refined=self.near_edge(support,signed,point,up,center,right,dims)
+        if refined is not None:
+            center,right,dims=refined
         right=unit(right-up*(right@up))
         self.active['desk']['model']=dict(center=center.tolist(),right=right.tolist(),
                                           up=up.tolist(),size=dims.tolist())
+
+    def stabilize_table(self,found,pts,point,up,suspect):
+        """Associate measured front edges before smoothing the mesh rectangle."""
+        if self.table is None:
+            return found
+        center,right,dims=found
+        old,axis,size,seen=self.table
+        age=self.tick-seen
+        if age>=7:
+            return found
+        front=np.cross(axis,up)
+        if right@axis<.94:
+            # A short perpendicular segment on an L-shaped desk can win
+            # RANSAC. Reuse the long side only with current edge evidence.
+            if age>4 or not (suspect or dims[0]<size[0]*.65):
+                return found
+            middle=old+front*(size[2]*.5)
+            x=(pts-middle)@axis
+            z=(pts-middle)@front
+            hits=(abs(x)<size[0]*.5)&(abs(z)<.03)
+            if (np.count_nonzero(hits)<22 or np.ptp(x[hits])<=.22
+                    or (self.eye-middle)@front<=.08):
+                return found
+            center=old+up*((point-old)@up)+front*np.median(z[hits])
+            right,dims=axis,size
+        # Even a clipped span can match the same front face. Reduce the
+        # influence of a shortened observation on the drawer position.
+        delta=center-old
+        offset=delta@front+.5*(dims[2]-size[2])
+        if abs(offset)>=.10 or abs(delta@axis)>=.5*(dims[0]+size[0])-.12:
+            return center,right,dims
+        gain=.05 if dims[0]<size[0]*.8 else .20
+        return old+gain*delta,unit(.75*axis+.25*right),size+gain*(dims-size)
+
+    def near_edge(self,support,signed,point,up,center,right,dims):
+        # A measured drop outside a narrow border of still-valid desk
+        # samples distinguishes the near lip from a hole on the tabletop.
+        right=unit(right-up*(right@up))
+        front=np.cross(right,up)
+        w,h,d=dims
+        middle=center+front*(d*.5)
+        lip=support&dilate((signed<-.04)|~self.valid,5)
+        lip&=dilate((signed<-.085)&self.valid,23)
+        lip[:3]=lip[-3:]=False
+        lip[:,:3]=lip[:,-3:]=False
+        points=sampled_pixels(self.xyz,lip)-middle
+        x,z=points@right,points@front
+        close=(abs(x)<w*.5+.03)&(abs(z)<.115)
+        if np.count_nonzero(close)<30:
+            return None
+        x,z=x[close],z[close]
+        vx,vz,cx,cz=cv2.fitLine(np.column_stack((x,z)).astype('f'),
+                                cv2.DIST_HUBER,.008,.001,.001).ravel()
+        if abs(vx)<.93:
+            return None
+        slope=vz/vx
+        residual=z-slope*x
+        good=abs(residual-(cz-slope*cx))<.012
+        if good.mean()<.65 or np.ptp(x[good])<max(.135,.18*w):
+            return None
+        # Bound both the midpoint adjustment and the extrapolation at
+        # the ends. Refine the emitted mesh only, never accumulate offsets.
+        extension=percentile_1d(residual[good],75)
+        if not .002<extension<.10 or abs(slope)*w*.5+extension>.16:
+            return None
+        axis=unit(right+front*slope)
+        direction=np.cross(axis,up)
+        depth=d+extension
+        middle=middle+front*extension+up*((point-middle)@up)
+        return middle-direction*(depth*.5),axis,np.array([w,h,depth],dtype='f')
 
     def cup_blobs(self, zone, signed, up):
         # At the lower cut a handle or a nearby pen may join the mug to
