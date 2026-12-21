@@ -821,6 +821,8 @@ class Stream(threading.Thread):
                     if timing is not None:
                         if self.process_requested:
                             timing['tracking_process']=self.worker is not None
+                            if self.worker is not None and (pid:=self.worker.process.pid) is not None:
+                                timing['tracking_pid']=pid
                         if self.after_planes:
                             timing['tracking_after_planes']=True
                         geometry=timing.pop('geometry_ns')
