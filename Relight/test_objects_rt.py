@@ -435,6 +435,63 @@ class ObjectTests(unittest.TestCase):
         self.assertEqual((desk['first'],desk['hits']),(1,3))
         self.assertFalse((mask[:,:160]==1).any())
 
+    def test_table_front_needs_measured_drop_and_does_not_move_rear(self):
+        self.desk_patches((-.4,.4),near=.9,far=1.5)
+        # Place a lower surface just beyond the visible front edge.
+        self.depth[386:]=1680
+        self.frame(1)
+        up=np.array([0,-1,0],'f')
+        right=np.array([1,0,0],'f')
+        center=np.array([0,.31,1.23],'f')
+        dims=np.array([.8,.74,.54],'f')
+        signed=.31-self.s.xyz[:,:,1]
+        support=(self.ids==33)&self.s.valid
+        args=support,signed,center,up,center,right,dims
+        corrected,axis,size=self.s.near_edge(*args)
+        self.assertAlmostEqual(corrected[2]-size[2]/2,.9,delta=.012)
+        self.assertAlmostEqual(corrected[2]+size[2]/2,1.5,delta=.002)
+        np.testing.assert_allclose(axis,right,atol=.005)
+        # An invalid depth band alone must not extend the model.
+        self.s.valid[signed<-.085]=False
+        self.assertIsNone(self.s.near_edge(*args))
+
+    def test_competing_perpendicular_edge_needs_current_support(self):
+        self.s.eye=np.zeros(3,'f')
+        self.s.tick=4
+        up=np.array([0,-1,0],'f')
+        right=np.array([1,0,0],'f')
+        center=np.array([0,.31,1.2],'f')
+        size=np.array([1.4,.74,.6],'f')
+        self.s.table=(center,right,size,3)
+        short=(np.array([.38,.31,1.24],'f'),np.array([0,0,1],'f'),
+               np.array([.56,.74,.36],'f'))
+        line=np.tile([0.,.31,.9],(48,1))
+        line[:,0]=np.linspace(-.25,.25,len(line))
+        measured=self.s.stabilize_table(short,line,center,up,True)
+        np.testing.assert_allclose(measured[1],right)
+        # A few points at the intersection cannot confirm the old front.
+        self.assertIs(self.s.stabilize_table(short,line[:6],center,up,True),short)
+        self.assertIs(self.s.stabilize_table(short,line+[0,0,.2],center,up,True),short)
+        self.s.tick=10
+        self.assertIs(self.s.stabilize_table(short,line,center,up,True),short)
+
+    def test_clipped_table_span_does_not_snap_or_follow_another_edge(self):
+        self.s.tick=2
+        up=np.array([0,-1,0],'f')
+        right=np.array([1,0,0],'f')
+        center=np.array([0,.31,1.2],'f')
+        self.s.table=(center,right,np.array([1.6,.74,.6],'f'),1)
+        dims=np.array([.5,.74,.6],'f')
+        line=np.empty((0,3),'f')
+        for x,z in ((.45,0.),(.45,.24),(1.2,0.)):
+            observed=(center+[x,0,z],right,dims)
+            result=self.s.stabilize_table(observed,line,center,up,False)
+            if z or x>1:
+                np.testing.assert_allclose(result[0],observed[0])
+            else:
+                self.assertLess(abs(result[0][0]),.04)
+                self.assertGreater(result[2][0],1.5)
+
     def test_distant_desk_keeps_support_after_resize(self):
         from verify_objects_rt import resized_intrinsics
         y,x=np.indices(self.depth.shape)
