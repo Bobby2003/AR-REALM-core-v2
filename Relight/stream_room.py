@@ -704,6 +704,15 @@ class Stream(threading.Thread):
             from objects_rt import ObjectTracker
             self.objects=ObjectTracker(intr)
         self.after_planes=self.objects is not None and os.getenv('LS_TRACK_AFTER_PLANES')=='1'
+        self.process_requested=self.objects is not None and os.getenv('LS_TRACK_PROCESS')=='1'
+        self.worker=None
+        if self.process_requested:
+            try:
+                from tracking_process import TrackingProcess
+                self.worker=TrackingProcess(intr)
+            except Exception:
+                traceback.print_exc()
+                print('Object tracker startup failed, using thread',flush=True)
         self.out,self.write=out,write
         self.pending=None
         self.cv=threading.Condition()
@@ -757,6 +766,13 @@ class Stream(threading.Thread):
                 self.cv.notify_all()
 
     def run(self):
+        try:
+            self.write_frames()
+        finally:
+            if self.worker is not None:
+                self.worker.close()
+
+    def write_frames(self):
         epoch=-1
         extra=None
 
@@ -766,7 +782,8 @@ class Stream(threading.Thread):
             nonlocal extra
             assert self.objects is not None
             rgb,depth,T,seq,_,_,good,generation=item
-            extra=tracker.submit(self.objects.update,rgb,depth,T,ids,seq,good,generation!=epoch)
+            target=self.worker or self.objects
+            extra=tracker.submit(target.update,rgb,depth,T,ids,seq,good,generation!=epoch)
             return extra
 
         # The executor starts its one worker only when objects are enabled.
@@ -797,6 +814,8 @@ class Stream(threading.Thread):
                         print('stream capture',item[3],flush=True)
                     row={k:head[k] for k in ('seq','stamp','coverage','filled','ms','good')}
                     if timing is not None:
+                        if self.process_requested:
+                            timing['tracking_process']=self.worker is not None
                         if self.after_planes:
                             timing['tracking_after_planes']=True
                         geometry=timing.pop('geometry_ns')
@@ -822,6 +841,12 @@ class Stream(threading.Thread):
                     # this update before resetting and accepting a new frame.
                     if extra is not None:
                         wait([extra])
+                        if self.worker is not None and extra.exception() is not None:
+                            # Never reuse the slot or the old tracker after a
+                            # broken exchange. Restart locally on the next frame.
+                            self.worker.close()
+                            self.worker=None
+                            print('Object tracker process failed, using thread',flush=True)
                     traceback.print_exc()
                     epoch=-1
                     time.sleep(.1)
