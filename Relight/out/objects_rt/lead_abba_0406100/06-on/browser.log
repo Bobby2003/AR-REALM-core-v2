@@ -1,0 +1,13 @@
+{
+  mode: 'bench-on',
+  frames: 479,
+  first: 1,
+  last: 1362,
+  fps: 10.841460648673168,
+  p50: 181.881103515625,
+  p95: 279.526123046875
+}
+
+--- stderr ---
+[15936:50488:1221/154110.681:ERROR:net\base\network_change_notifier_win.cc:224] WSALookupServiceBegin failed with: 10108
+Created TensorFlow Lite XNNPACK delegate for CPU.
