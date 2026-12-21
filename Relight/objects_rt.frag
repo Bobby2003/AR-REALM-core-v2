@@ -160,7 +160,11 @@ void main(){
       }
       fill=sum/max(weight,1e-6);
     }
-    result=vec4(fill+noise*.02,1.);
+    // Feather the outer pixels into the photo; the label grid is half
+    // resolution and leaves a stepped edge otherwise.
+    float edge=1e9;
+    for(int i=0;i<8;i++)if(near[i]>0.)edge=min(edge,1./near[i]);
+    result=vec4(fill+noise*.02,.35+.65*smoothstep(2.,8.,edge));
     return;
   }
   if(id!=layer+1&&!onDesk)discard;

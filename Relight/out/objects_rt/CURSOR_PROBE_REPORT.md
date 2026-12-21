@@ -160,6 +160,38 @@
 - 椅面木纹线：v1.5 起的台面几何补洞会在 665/666/670 的真椅靠背上画出一条斜木纹线，因为桌面高度平面与椅背相交处在 3 px 邻域内高度近乎不变。现在几何补洞只用于未标注像素（`id==0`），椅、杯、窗标注像素不再被当成台面。`audit_v39`：20 帧全部 `restored`；665/666/670 桌面变化像素各少约 1,000（即误涂线），其他帧桌面计数与 v34 相同；整桌计数 ±600 内的变化来自抽柜内移；单测 57 OK。
 - lead 13:58 整轮 `bench-on`（`out/objects_rt/bench-on/metrics.json`）：显示 573/1362 帧、13.05 fps、延迟 p50 144.9 / p95 192.4 ms。上节测得 RTX 4060 页面绘制 1–2 ms，可见端到端瓶颈不在着色器。
 
+## 端到端耗时拆分（交给跟踪侧）
+
+`stream_split.py` 读 lead 13:58 两轮整轮的 `stream.jsonl`（Python 每包 `ms`、`stamp`）与 `times.json`（浏览器呈现）：
+
+| 轮 | 包数 | 流 fps | Python ms/包 p50 / p95 | 包间隔 p50 | 浏览器延迟 p50 / p95 | 延迟−Python p50 |
+|---|---|---|---|---|---|---|
+| bench-off | 739 | 16.6 | 102.9 / 156.3 | 60.9 | 124.0 / 183.3 | 21.0 |
+| bench-on | 572 | 12.9 | 123.9 / 168.5 | 75.4 | 144.9 / 192.2 | 20.8 |
+
+浏览器只显示 573 帧，是因为 Python 只发了 572 包（不是丢帧）。传输、解码、绘制与呈现在开/关两轮都是约 21 ms。开物体多出的约 21 ms/包全部在 Python。
+
+`profile_objects.py`（`chair_clip_640_700.npz` 61 帧×2，`c769bcc` 含 PR #22，CUDA ONNX）：
+
+| 阶段 | p50 | p95 |
+|---|---|---|
+| `Structure.predict` | 19.6 ms | 24.3 ms |
+| `predict(full=True)` | 19.4 ms | 22.9 ms |
+| `ObjectTracker.update` | 27.9 ms | 37.3 ms |
+
+`full=True` 的原始类别无额外开销。`update` 在写包线程内与 `scene.packet` 串行，正好对应多出的约 21 ms。cProfile 累计：`desk()` 约 19 ms/帧，其中 `cup()` 8.3 ms（PR #22 高度图）、`table_edge` 3.4 ms，`surface`/`fit` 2.6 ms；另有约 13 次/帧 `np.percentile`（1554 次共 265 ms）、`connectedComponentsWithStats`、`dilate`。
+
+建议（Codex 定，`objects_rt.py`、`stream_room.py` 都不是 Cursor 的文件）：
+- `update` 移到单独线程，与 `scene.packet` 并行。代价是物体锚点晚一帧，但该路径已用位姿投影，静物影响很小。
+- 杯检测隔帧运行，确认后只在锚点附近局部更新。
+- 合并 `np.percentile` 调用（一次传多个分位数），或改用 `np.partition`。
+
+## PR #22 杯几何检测的渲染核对（`b35d8cf`）
+
+用合并后的跟踪器重放 `chair_clip_640_700.npz`，包存 `cursor_chair666_v22/`（原帧 639+k）。杯锚点由 19 帧（PR #21 版 `cursor_chair666_v17`）增至 35 帧，新增 654、657、672–675、678–680、683–684、687–689、691–692。审计 664、674、684、696 全部 `restored`，两款均有变化。
+
+`cup_pr22_zoom.jpg`（按包内杯框放大，左关右开）：664、696 原 Red Bull 罐完全被新杯盖住，位置与 PR #21 版基本一致；674、684 为新检出帧，罐同样被盖住。仍有：696 杯右侧擦除填充呈浅色块状晕；684 杯底下方留一小块暗色。`cup_pr22.jpg` 为整幅对照。
+
 ## PR #21 整椅校正的渲染核对（`4b3eea0` 跟踪器 + 本地 v1.7 着色器）
 
 两段短片用当前 `objects_rt.py` 重新回放（`live_scan.py --replay`，`LS_REPLAY_SLEEP=.15`），包存到 `cursor_chair540_v17/`（`chair_clip_520_570.npz`，包号 k = 原帧 519+k）和 `cursor_chair666_v17/`（`chair_clip_640_700.npz`，原帧 639+k）。回放有丢帧：前一段 545–549 与 551–552 无包，后一段 641–647 与 665–671 无包，所以 548、665 无法核对。

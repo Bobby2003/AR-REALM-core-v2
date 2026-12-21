@@ -1,0 +1,154 @@
+[
+ {
+  "seq": 25,
+  "restored": true,
+  "styles": {
+   "top": {
+    "vsOff": [
+     28781,
+     28634
+    ],
+    "between": 28855
+   },
+   "table": {
+    "vsOff": [
+     36897,
+     36524
+    ],
+    "between": 36769,
+    "vsTopOnly": [
+     8509,
+     8283
+    ]
+   },
+   "fabric": {
+    "vsOff": [
+     59025,
+     59356
+    ],
+    "between": 59384
+   },
+   "seat": {
+    "vsOff": [
+     72821,
+     72714
+    ],
+    "between": 69432
+   },
+   "mug": {
+    "vsOff": [
+     3799,
+     3799
+    ],
+    "between": 1806
+   }
+  }
+ },
+ {
+  "seq": 35,
+  "restored": true,
+  "styles": {
+   "top": {
+    "vsOff": [
+     30630,
+     30455
+    ],
+    "between": 30725
+   },
+   "table": {
+    "vsOff": [
+     46288,
+     45664
+    ],
+    "between": 41203,
+    "vsTopOnly": [
+     15666,
+     15212
+    ]
+   },
+   "fabric": {
+    "vsOff": [
+     26069,
+     26132
+    ],
+    "between": 26132
+   },
+   "seat": {
+    "vsOff": [
+     41947,
+     41948
+    ],
+    "between": 37882
+   },
+   "mug": {
+    "vsOff": [
+     3822,
+     3818
+    ],
+    "between": 2025
+   }
+  }
+ },
+ {
+  "seq": 45,
+  "restored": true,
+  "styles": {
+   "top": {
+    "vsOff": [
+     29866,
+     29748
+    ],
+    "between": 30119
+   },
+   "table": {
+    "vsOff": [
+     33567,
+     33392
+    ],
+    "between": 33790,
+    "vsTopOnly": [
+     4180,
+     3946
+    ]
+   },
+   "mug": {
+    "vsOff": [
+     3946,
+     3943
+    ],
+    "between": 2084
+   }
+  }
+ },
+ {
+  "seq": 57,
+  "restored": true,
+  "styles": {
+   "top": {
+    "vsOff": [
+     51032,
+     50786
+    ],
+    "between": 51168
+   },
+   "table": {
+    "vsOff": [
+     57525,
+     57228
+    ],
+    "between": 57719,
+    "vsTopOnly": [
+     6635,
+     6577
+    ]
+   },
+   "mug": {
+    "vsOff": [
+     3794,
+     3793
+    ],
+    "between": 1889
+   }
+  }
+ }
+]
