@@ -153,11 +153,17 @@ class Engine:
 
     def __init__(self, intr, seed=7):
         self.intr = np.asarray(intr, 'f')
-        fx, fy, cx, cy = self.intr
-        y, x = np.mgrid[4:480:8, 4:640:8].astype('f')
-        self.rays = np.stack(((x - cx) / fx, (y - cy) / fy, np.ones_like(x)), 2).reshape(-1, 3)
+        self.rays = np.zeros((0, 3), 'f')
         self.rng = np.random.default_rng(seed)
         self.reset()
+
+    def ray_grid(self, shape):
+        h, w = shape
+        if len(self.rays) != len(range(4, h, 8)) * len(range(4, w, 8)):
+            fx, fy, cx, cy = self.intr
+            y, x = np.mgrid[4:h:8, 4:w:8].astype('f')
+            self.rays = np.stack(((x - cx) / fx, (y - cy) / fy, np.ones_like(x)), 2).reshape(-1, 3)
+        return self.rays
 
     def reset(self):
         self.down = None
@@ -466,7 +472,7 @@ class Engine:
         # Votes accumulate on a grid in the wall plane. Glass returns no depth
         # or the scene outside, so a ray votes unless something is in front.
         eye = T[:3, 3]
-        rays = self.rays @ T[:3, :3].T
+        rays = self.ray_grid(depth.shape) @ T[:3, :3].T
         facing = rays @ wall.normal
         t = (wall.offset - eye @ wall.normal) / np.where(abs(facing) > 1e-6, facing, 1e-6)
         z = depth[4::8, 4::8].reshape(-1) / 1000.
@@ -631,8 +637,12 @@ class Engine:
             patch = depth[max(cy_ - r, 0):cy_ + r + 1, max(cx_ - r, 0):cx_ + r + 1] / 1000.
             patch = patch[patch > 0]
             if len(patch) < 10:
-                return True, False
+                return False, False
             return True, bool((patch > zc + .1).all())
+        # Without depth on the footprint nothing confirms the object is still
+        # there, so it is hidden but kept.
+        if has.sum() < min(3, len(p)):
+            return False, False
         margin = dict(desk=.12, chair=.25)[t.kind]
         beyond = has & (seen > z[inside] + margin)
         against = has.sum() >= min(3, len(p)) and beyond.sum() > .6 * has.sum()

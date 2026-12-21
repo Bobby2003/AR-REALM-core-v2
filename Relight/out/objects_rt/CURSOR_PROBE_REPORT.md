@@ -1,0 +1,71 @@
+# Cursor 探针报告：`objects_rt_probe.py` 与 `ObjectTracker` 对照（2026-12-21）
+
+本文件只覆盖分工 (a)：ADE-150 + 深度的离线探针。未改 `stream_room.py` / `stream.frag` / `stream.js` / `objects_rt.py`；v38 基线未动。
+
+## 结论
+
+1. **探针不应替换 `ObjectTracker`**：在 Codex 的 `verify_objects_rt.py` 套件上，探针在短片段冷启动（`start_*`）和 desk 中心稳定性上明显更差，单帧几何也更慢（p95 38–48 ms vs 8–21 ms）。
+2. **但有三处做法在同一套件上明显更稳，建议移植到 `objects_rt.py`**：
+   - **窗格用“玻璃在墙面之后”拆分**：窗框木条落在墙面上，玻璃/百叶的深度在墙面之后（或无回波）。把墙面 (u,v) 3 cm 栅格上的 `window 概率 > .5` 与 `墙后比例 > .5` 相与，再做连通域，就能把 ADE 连成一片的两扇窗分开（fr1_room 起点 400 时，中间窗从合并的 half 1.37 m 变为 0.57 m，中心误差 0.73 m → 0.12 m）。
+   - **度量单位的门槛，而不是像素计数**：探针所有面积门槛都在墙面/桌面 cm 栅格上，因此 `resize`（0.75×）下：cold_window window 27/27 帧、p95 36 mm（ObjectTracker 12/21、356 mm），cold_desk cup p95 5 mm、多检 0（ObjectTracker 25 mm、多检 10）。ObjectTracker 的 `candidate.sum()<650`、`support.sum()<530`、`components(...,600)`、`chair.sum()<850`、`components(chair,830)` 等是绝对像素数，0.75× 下像素少 44%，这就是 `resize` 下 desk miss20 / window miss9 的直接原因。建议按 `(z/fx)·(z/fy)` 换成 m²，或至少按 `(w·h)/(640·480)` 缩放。
+   - **杯子用桌面高度图多阈值切割 + 等高检查**（1 cm 顶面图，切 2/4.5/7 cm，要求 ≥55% 足迹高于 0.55×峰值），不依赖颜色。ObjectTracker 杯子用 `blue=(b-r>26)&(b-g>14)&(r<115)` 颜色先验，这是本场景蓝色罐子的特征，换场景（白瓷杯）会失效，违背“不硬编码、新场景自动标定”的要求。
+3. **修了探针自身一个真 bug**：空输入（深度全 0）后桌面仍报 `present`。现在足迹上无深度时只隐藏、不删除轨迹（套件 `blank_leaks` 全部为空）。`test_objects_rt_probe.py` 覆盖此项（变异测试确认能抓到旧行为）。
+
+## 鲁棒性对照（同一 `evaluate()`、同一 `Structure.predict(full=True)` 标签）
+
+格式：`同时检出/基准帧 p95漂移 m漏检 a多检`。ObjectTracker 数据来自 `validation9/*/stability.json`；探针来自 `cursor_probe_stability/*/stability.json`（`temp/cursor_debug/probe_stability.py` 生成，argmax 标签转 one-hot 组分数）。
+
+| 片段 | 变体 | 类 | ObjectTracker | 探针 |
+|---|---|---|---|---|
+| fr1_desk | base | desk | 62/62 | 47/47 |
+| fr1_desk | start_21 | desk | 41/42 40mm m1 | **0/35 m35** |
+| fr1_desk | resize | desk | 60/62 125mm m2 a1 | **0/47 m47** |
+| fr1_desk | noise | desk | 61/62 71mm | 46/47 184mm |
+| cold_desk | start_20 | desk | 40/41 76mm | 32/41 514mm m9 |
+| cold_desk | reverse | desk | 59/60 224mm | 33/52 657mm m19 a9 |
+| cold_desk | resize | cup | 28/31 25mm m3 a10 | **46/47 5mm m1 a0** |
+| cold_desk | noise | chair | 14/15 24mm a2 | **13/14 2mm** |
+| cold_desk | noise | cup | 29/31 15mm a10 | **47/47 27mm a1** |
+| cold_window | resize | window | 12/21 356mm m9 | **27/27 36mm a1** |
+| cold_window | reverse | window | 20/21 357mm a4 | 23/27 2672mm a5 |
+| cold_window | start_20 | window | 20/21 83mm | **0/23 m23** |
+| chair540 | noise | chair | 5/9 291mm m4 | **13/13 11mm a2** |
+| chair540 | resize | chair | 9/9 3mm | 13/13 893mm a11 |
+| 全部 | 单帧 p95 | — | 8–21 ms | 21–48 ms |
+
+完整表见 `cursor_probe_stability/`（每片段 `stability.json`）。探针的冷启动短板来自重力锁定：需要 ≥8 帧、≥2000 内点、跨度 ≥0.8 m 的地面才锁定，60 帧片段从中段开始往往锁不上。ObjectTracker 的冷启动地面判定（Codex 正在放宽 `fit/surface` 的 `cold_floor`）在这一点上更合适，不建议移植探针的锁定方式到短片段。
+
+## 全序列结果（fr1_room 1362 帧，step 2）
+
+与手工标定锚点（同一世界系）对比：
+
+| 类 | 基线（seq 1 起） | 起点 400 | 刚体变换（seed 3） |
+|---|---|---|---|
+| window 中心 | 0.099 m（half 0.59×0.60，手标 0.67×0.65 含窗框） | 0.122 m（half 0.57×0.62） | 窗 #105 0.07 m，其余 0.000 |
+| cup 底心 | 0.039 m（637–743 连续跟踪） | 0.063 m | 0.000 |
+| chair 地面中心 | 0.057 m | 0.066 m | 0.000 |
+| desk 平面高度 | −0.022 m（倾角 5.2°） | −0.062 m | 0.000 |
+
+- 重力：锁定于 seq 155；基线与全局参考差 2.6°，起点 400 差 1.0°；刚体变换下 0.02°。
+- 时序（present 区间）见 `cursor_probe/calibration.json` 的 `present`；窗在 179–1289 共 7 段，桌 11 段，杯 8 段，椅 6 段。
+- 叠加图：`cursor_probe/{25,301,...,1301}-objects.jpg`；墙面投票图 `cursor_probe*/wall*-map.png`（上：窗概率，下：墙后比例，黄框为窗格）。图片被 `.gitignore` 忽略，需 `git add -f` 才能进归档。
+
+## 已知问题（探针）
+
+- 杯：杂物区仍有多个低置信候选（笔筒、盒子、手机）。试过用 ADE `small` 组概率排序，真杯 #52 得分 0.017，比杂物还低（ADE-150 无“杯”类），无效，已撤回。
+- 窗：seq 907 木板墙上有一个误检窗（#77）；`reverse` 下窗中心漂移 2.7 m（反向时先见到的墙不同）。
+- 桌：L 形桌被拆成多块；`resize` 在 fr1_desk 完全丢失（地面不足以锁定）。
+- 椅：转椅只在座面可见时成立（需 ≥25 个座高 3 cm 格）。
+- 性能：几何单帧中位约 20 ms、p95 约 49 ms（未优化，CPU numpy）；ADE 推理另计。
+
+## 复现
+
+```
+cd Relight
+python objects_rt_probe.py --render 25,301,505,547,601,641,667,675,701,907,1001,1199,1201,1301
+python objects_rt_probe.py --start 400 --out out/objects_rt/cursor_probe_start400
+python objects_rt_probe.py --seed 3 --out out/objects_rt/cursor_probe_rigid
+python ../temp/cursor_debug/probe_stability.py          # 四片段鲁棒性
+python ../temp/cursor_debug/stability_table.py          # 与 validation9 对照
+python -W error -m unittest test_objects_rt_probe test_objects_rt test_stream_room test_scan_or_replay test_verify_objects_rt   # 45 OK
+```
