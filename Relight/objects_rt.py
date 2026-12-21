@@ -7,6 +7,7 @@ import numpy as np
 PLANE_TOL = .027
 MAX_TRACK_AGE = 9
 CUP_MATCH = .055
+CUP_GRACE = 4
 DESK_MATCH = .58
 KINDS = ('desk', 'chair', 'window', 'cup')
 CLASSES = {'desk': [33, 15], 'chair': [19, 30, 75, 31],
@@ -14,6 +15,8 @@ CLASSES = {'desk': [33, 15], 'chair': [19, 30, 75, 31],
 LUT = {}
 for key, values in CLASSES.items():
     LUT[key] = np.isin(np.arange(256), values).astype('B')
+# Screen classes from objects_rt_probe.GROUPS.
+SCREEN = np.isin(np.arange(256), [74,141,143,130])
 PROTECTED = np.isin(np.arange(256), [12,17,19,30,31,36,41,67,74,75,89,98,125,135,143,147]).astype('B')
 
 
@@ -219,6 +222,7 @@ class ObjectTracker:
                 # Neither an old edge fit nor its small props belong to a new desk.
                 self.table=None
                 self.tracks.pop('cup',None)
+                self.tracks.pop('bottle',None)
         self.tracks[kind]=entry
         if hits < (3 if kind=='cup' else 2):
             return
@@ -491,7 +495,7 @@ class ObjectTracker:
         for blob,stats in components(opened,20,28):
             if stats[2]<=52:
                 yield blob,stats,None
-            elif prev and prev['hits']>=3 and self.tick-prev['seen']<=4:
+            elif prev and prev['hits']>=3 and self.tick-prev['seen']<=CUP_GRACE:
                 # A high depth bridge can join the top to a taller object.
                 # Recheck a lower section only for an established cup.
                 split=(blob&(signed<.16)).astype('B')
@@ -576,7 +580,7 @@ class ObjectTracker:
         prev=self.tracks.get('cup')
         candidate=self.find_cup(signed,desk,up,prev)
         if (candidate is None and prev and prev.get('rim')
-                and self.tick-prev['seen']<=4 and up@prev['up']>.90):
+                and self.tick-prev['seen']<=CUP_GRACE and up@prev['up']>.90):
             # A keyboard can split the desk labels without hiding the cup.
             # Only a fresh, matching rim may use the other measured patches.
             candidate=self.find_cup(signed,support,up,prev,recheck=True)
@@ -643,6 +647,10 @@ class ObjectTracker:
             labeled=np.count_nonzero(evidence[crop]&patch)>=max(7,area*.105)
             if not shape and (rim is not None or not labeled):
                 continue
+            # A small blue screen corner can survive the elongated edge
+            # test. Keep independent geometric evidence on a real cup.
+            if not shape and np.count_nonzero(SCREEN[self.ids[crop][patch]])>area*.5:
+                continue
             if rim is not None and self.broad_rim(blob,rim,up,signed,high,(x,y,w,h,area)):
                 continue
             center=med-front*.016 if rim is None else rim
@@ -672,13 +680,21 @@ class ObjectTracker:
             # different levels occur on adjacent desks fitted as one plane.
             level=np.median(signed[region][local])
             center+=up*level
-            if high-level<.14 and self.bottle_cap(center,up,signed,level,high-level,rad):
-                continue
+            if high-level<.14:
+                # A transparent bottle's cap can leave the depth image
+                # before the base. Only a measured cap refreshes the veto.
+                if self.bottle_cap(center,up,signed,level,high-level,rad):
+                    self.tracks['bottle']=dict(seen=self.tick,center=center)
+                    continue
+                bottle=self.tracks.get('bottle')
+                if (bottle and self.tick-bottle['seen']<=CUP_GRACE
+                        and np.linalg.norm(center-bottle['center'])<CUP_MATCH):
+                    continue
             # Allow a brief gap before switching a confirmed cup to a
             # different prop. No prediction is published during the gap.
             distance=np.linalg.norm(center-prev['center']) if prev else np.inf
             nearby=distance<CUP_MATCH
-            if prev and prev['hits']>=3 and self.tick-prev['seen']<=4 and not nearby:
+            if prev and prev['hits']>=3 and self.tick-prev['seen']<=CUP_GRACE and not nearby:
                 continue
             if recheck and (distance>.03 or abs(high+.008-prev['size'][1])>.025):
                 continue
