@@ -8,6 +8,8 @@ PLANE_TOL = .027
 MAX_TRACK_AGE = 9
 CUP_MATCH = .055
 CUP_GRACE = 4
+MIN_CUP_HEIGHT = .077
+CUP_SECTION = .045
 DESK_MATCH = .58
 KINDS = ('desk', 'chair', 'window', 'cup')
 CLASSES = {'desk': [33, 15], 'chair': [19, 30, 75, 31],
@@ -489,7 +491,7 @@ class ObjectTracker:
     def cup_blobs(self, zone, signed, up):
         # At the lower cut a handle or a nearby pen may join the mug to
         # the rest of a desk organizer. Look also for a closed raised rim.
-        elevated=zone&(signed>.045)&(signed<.18)
+        elevated=zone&(signed>CUP_SECTION)&(signed<.18)
         opened=cv2.morphologyEx(elevated.astype('B'),cv2.MORPH_OPEN,np.ones((3,3),'B'))
         prev=self.tracks.get('cup')
         for blob,stats in components(opened,20,28):
@@ -556,6 +558,23 @@ class ObjectTracker:
         points-=points.mean(0)
         return np.linalg.eigvalsh(points.T@points/len(points))[1]>.035**2
 
+    def low_platform(self,center,region,signed,up,level,high,area):
+        # A short block on a power strip can reach cup height above the desk.
+        # Look for a broad, flat step beneath it, not just the lower sidewall.
+        z=signed[region]-level
+        low=self.valid[region]&(z>.018)&(z<CUP_SECTION)
+        if np.count_nonzero(low)<area:
+            return False
+        delta=self.xyz[region]-center-z[...,None]*up
+        d2=np.einsum('ijk,ijk->ij',delta,delta)
+        for patch,_ in components(low&(d2<.055**2),area,1):
+            if not np.any(patch&(d2<.02**2)):
+                return False
+            heights=z[patch]
+            step=np.median(heights)
+            return high-level-step<=MIN_CUP_HEIGHT and np.median(abs(heights-step))<.006
+        return False
+
     def bottle_cap(self,center,up,signed,level,high,radius):
         # A transparent neck can disappear in depth, leaving two separate
         # returns. Look above the same footprint, even across a gap.
@@ -617,7 +636,7 @@ class ObjectTracker:
             if heights.min()>.078:
                 continue
             high=percentile_1d(heights,94)
-            if high<=.077:
+            if high<=MIN_CUP_HEIGHT:
                 continue
             points=self.xyz[crop][patch]
             base=points-heights[:,None]*up
@@ -644,7 +663,8 @@ class ObjectTracker:
             if rim is None and elongated_top(uv,heights,high):
                 continue
             shape=rad>=.026 and cup_footprint(uv,heights,high)
-            labeled=np.count_nonzero(evidence[crop]&patch)>=max(7,area*.105)
+            minimum=max(7,area*.105)
+            labeled=np.count_nonzero(evidence[crop]&patch)>=minimum
             if not shape and (rim is not None or not labeled):
                 continue
             # A small blue screen corner can survive the elongated edge
@@ -660,7 +680,19 @@ class ObjectTracker:
                 if 12<np.count_nonzero(label)<area*1.6:
                     mark=robust_center(self.xyz[crop][label])
                     mark-=up*((mark-med)@up)
-                    center=mark-front*.026
+                    adjusted=mark-front*.026
+                    # A few blue pen tips can pull the axis off a holder.
+                    # A weak mark needs a lower wall within one grid cell
+                    # of the fitted radius. A flat can lid can stand alone.
+                    supported=np.count_nonzero(blue[crop]&patch)>=minimum
+                    if not supported:
+                        wall=base[heights<high*.6]
+                        inside=np.linalg.norm(wall-adjusted,axis=1)<rad+.01
+                        supported=np.count_nonzero(inside)*2>=len(wall)
+                    if supported:
+                        center=adjusted
+                    elif not shape or np.count_nonzero(abs(heights-high)<.005)<area*.1:
+                        continue
                 elif not shape and np.count_nonzero(self.groups['cup'][crop]&patch)<area*.34:
                     continue
             projected=(center-self.eye)@self.rot
@@ -680,6 +712,9 @@ class ObjectTracker:
             # different levels occur on adjacent desks fitted as one plane.
             level=np.median(signed[region][local])
             center+=up*level
+            if (rim is None and high-level<MIN_CUP_HEIGHT+CUP_SECTION
+                    and self.low_platform(center,region,signed,up,level,high,area)):
+                continue
             if high-level<.14:
                 # A transparent bottle's cap can leave the depth image
                 # before the base. Only a measured cap refreshes the veto.
@@ -709,7 +744,7 @@ class ObjectTracker:
 
     def cup_mask(self,base,up,zone,signed,blob,width,height,open_rim):
         # Include the lower wall below the segmentation cut, excluding the desk.
-        lower=dilate(blob,21)&zone&(signed>.018)&(signed<=.045)
+        lower=dilate(blob,21)&zone&(signed>.018)&(signed<=CUP_SECTION)
         y,x=np.nonzero(blob|lower)
         delta=self.xyz[y,x]-base
         lateral=delta-(delta@up)[:,None]*up
