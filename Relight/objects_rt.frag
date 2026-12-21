@@ -299,7 +299,10 @@ void main(){
   }else{
     if(abs(dir.z)<.11)discard;
     float t=-origin.z/dir.z;
-    if(t<.2||(z>.2&&z<t-.095))discard;
+    // The old window's own glass/mullion returns (id==3) must not punch
+    // original-pane cracks through the new rectangle; real foreground outside
+    // the old window mask still occludes.
+    if(t<.2||(z>.2&&z<t-.095&&id!=3))discard;
     vec2 p=(origin+dir*t).xy;
     vec2 edge=dims.xy*.5-abs(p);
     float d=min(edge.x,edge.y);
@@ -307,7 +310,9 @@ void main(){
     if(styles.z>0&&(d<.026||(styles.w==0&&min(abs(p.x),abs(p.y))<.019))){
       vec3 trim=styles.z==1?vec3(.88,.85,.78):vec3(.19,.22,.24);
       float bevel=.88+.09*power+.08*smoothstep(-.06,-.031,d)-.23*smoothstep(.008,.026,d);
-      result=vec4(trim*bevel+noise*.02,alpha);return;
+      // The window is painted as a complete measured rectangle; semantic
+      // mask holes at mullions/reflections must not reveal the old pane.
+      result=vec4(trim*bevel+noise*.02,1.);return;
     }
     // Hang slightly under the frame lip so no daylight line shows at the sill.
     if(styles.w==0||d<-.025)discard;
@@ -328,6 +333,6 @@ void main(){
       float slub=.94+.07*noise2(p*vec2(310.,95.))+.035*noise2(p*vec2(40.,900.));
       colour=vec3(.86,.79,.65)*(.74+.3*bulge)*crease*slub;
     }
-    result=vec4(colour*shade+noise*.018,alpha);
+    result=vec4(colour*shade+noise*.018,1.);
   }
 }

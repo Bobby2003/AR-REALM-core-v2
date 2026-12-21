@@ -1101,6 +1101,18 @@ class ObjectTracker:
                             normal=-normal
                         right=unit(np.cross(self.up,normal))
                         up=np.cross(normal,right)
+                        if prev is not None and prev.get('right') is not None:
+                            # A thin ring around a dim window can pick a slightly
+                            # different plane tilt per frame, tilting the
+                            # projected rectangle. Keep the first well-measured
+                            # orientation and re-anchor only its offset to the
+                            # current measured ring.
+                            right=np.asarray(prev['right'])
+                            up=np.asarray(prev['up'])
+                            normal=unit(np.cross(right,up))
+                            pts=self.xyz[::2,::2][ring[::2,::2]&self.valid[::2,::2]]
+                            if len(pts)>=20:
+                                point=normal*float(np.median(pts@normal))
                         rays=sampled_pixels(self.dirs,opening,5)
                         den=rays@normal
                         if percentile_1d(den,90)<=-.28:
