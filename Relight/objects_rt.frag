@@ -179,6 +179,11 @@ void main(){
     // out of it, so it still covers the new cup instead of leaving a hole.
     float front=(transpose(R)*(cupBase+cupUp*cupSize.y*.5-eye)).z-cupSize.x*.5-.02;
     if(z>.2&&z<front&&!insideCup(uv))discard;
+    // Measured depth here is the old cup, not the desk, so shade by where the
+    // ray meets the tabletop under it; otherwise the erased part stays lit.
+    vec3 v=R*vec3((uv*res-.5-K.zw)/K.xy,1.);
+    float s=-dot(eye-cupBase,cupUp)/dot(v,cupUp);
+    shade=s>.2?.28*(1.-smoothstep(cupSize.x*.5-.005,cupSize.x*.5+.035,length(eye+s*v-cupBase))):0.;
     vec3 found[8];float near[8];
     vec3 mean=vec3(0.);float count=0.;
     for(int i=0;i<8;i++){
