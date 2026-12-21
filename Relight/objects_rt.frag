@@ -2,7 +2,7 @@
 precision highp float;
 precision highp int;
 uniform sampler2D photo,dataMap,wood,labels;
-uniform int layer,finish;
+uniform int layer,finish,erase;
 uniform ivec4 styles;
 uniform vec2 res;
 uniform vec4 K;
@@ -37,6 +37,14 @@ float weave(vec2 p){
   return .81+.14*line(p.x*17.,.12)+.11*line(p.y*17.,.12)+.16*line((p.x+p.y)*17.,.024);
 }
 int tag(vec2 uv){return int(round(texture(labels,uv).r*255.));}
+bool nearCup(vec2 uv){
+  if(tag(uv)==4)return true;
+  for(int i=0;i<8;i++){
+    vec2 d=vec2(cos(.785*float(i)),sin(.785*float(i)));
+    if(tag(uv+5.*d/res)==4||tag(uv+9.*d/res)==4||tag(uv+14.*d/res)==4)return true;
+  }
+  return false;
+}
 void main(){
   vec2 uv=vec2(gl_FragCoord.x,res.y-gl_FragCoord.y)/res;
   vec4 data=texture(dataMap,uv);
@@ -87,19 +95,54 @@ void main(){
   vec3 origin=transpose(axes)*(eye-base);
   // Measured height above the desk plane: the labels miss bare tabletop next
   // to clutter, and anything a centimetre or two tall should stay opaque.
-  float rise=origin.y+z*dir.y,band=.011+.004*z;
-  bool onDesk=layer==0&&id!=1&&z>.2&&abs(rise)<.6*band&&
-    all(lessThan(abs((origin+z*dir).xz),dims.xz*.5+.02));
+  // Structured-light depth error grows with the square of range.
+  float rise=origin.y+z*dir.y,band=.01+.0045*z*z;
+  bool onDesk=layer==0&&id!=1&&z>.2&&abs(rise)<band&&
+    all(lessThan(abs((origin+z*dir).xz),dims.xz*.5+(z<1.4?.8:.02)));
   // Unlabelled pixels also need a flat neighbourhood, which rejects the rims
-  // and tops of low objects such as a closed laptop.
+  // and tops of low objects such as a closed laptop. The mean height is
+  // tested so sensor noise does not flip single pixels in and out.
+  float mean=rise;
   for(int i=0;i<4&&onDesk;i++){
     vec2 o=3.*(i==0?vec2(-1,0):i==1?vec2(1,0):i==2?vec2(0,-1):vec2(0,1));
     vec2 q=uv+o/res;
     float zq=dot(texture(dataMap,q).rg,vec2(.255,65.28));
     vec3 dq=transpose(axes)*R*vec3((q*res-.5-K.zw)/K.xy,1.);
-    onDesk=zq>.2&&abs(origin.y+zq*dq.y)<.6*band;
+    float rq=origin.y+zq*dq.y;
+    onDesk=zq>.2&&abs(rq)<band;
+    mean+=rq;
   }
-  if((id!=layer+1&&!onDesk)||layer==3)discard;
+  onDesk=onDesk&&abs(mean*.2)<.35*band;
+  if(layer==3){
+    // Paint out the replaced object from the nearest surroundings so a
+    // blurred or slightly offset original does not show past the new cup.
+    // Motion blur spreads the old object a few pixels past its mask.
+    if(erase==0||!nearCup(uv))discard;
+    vec3 found[8];float near[8];
+    vec3 mean=vec3(0.);float count=0.;
+    for(int i=0;i<8;i++){
+      vec2 d=vec2(cos(.785*float(i)),sin(.785*float(i)));
+      near[i]=0.;
+      for(int s=2;s<48;s+=2){
+        vec2 q=uv+d*float(s)/res;
+        if(!nearCup(q)){found[i]=texture(photo,q).rgb;near[i]=1./float(s);mean+=found[i];count++;break;}
+      }
+    }
+    if(count==0.)discard;
+    mean/=count;
+    // The blur trail of the old object is usually one or two directions;
+    // the surrounding surface outvotes it.
+    vec3 sum=vec3(0.);float weight=0.;
+    for(int i=0;i<8;i++){
+      if(near[i]==0.)continue;
+      vec3 e=found[i]-mean;
+      float k=near[i]*exp(-dot(e,e)/.012);
+      sum+=k*found[i];weight+=k;
+    }
+    result=vec4(sum/max(weight,1e-6)+noise*.02,1.);
+    return;
+  }
+  if(id!=layer+1&&!onDesk)discard;
   float alpha=1.;
   for(int i=0;i<4;i++){
     vec2 d=i==0?vec2(-1,0):i==1?vec2(1,0):i==2?vec2(0,-1):vec2(0,1);
@@ -127,6 +170,8 @@ void main(){
   }else if(layer==1){
     if(styles.y==0||z<.18)discard;
     vec3 p=origin+dir*z;
+    // Labels bleed onto the wall or floor seen past the chair outline.
+    if(abs(p.x)>dims.x*.5+.12||p.y>dims.y||abs(p.z)>dims.z+.2)discard;
     vec2 st=p.xy+vec2(0.,p.z);
     float fabric=styles.y==1?weave(st):.93+.075*sin(365.*(st.x+st.y));
     vec3 colour=styles.y==1?vec3(.14,.39,.40):vec3(.64,.29,.19);
@@ -145,9 +190,10 @@ void main(){
       float bevel=.88+.09*power+.08*smoothstep(-.06,-.031,d)-.23*smoothstep(.008,.026,d);
       result=vec4(trim*bevel+noise*.02,alpha);return;
     }
-    if(styles.w==0||d<0.)discard;
+    // Hang slightly under the frame lip so no daylight line shows at the sill.
+    if(styles.w==0||d<-.025)discard;
     vec2 st=p/dims.xy+.5;
-    float shade=(.73+.27*smoothstep(.0,.085,d))*(.89+.11*power);
+    float shade=(.73+.27*smoothstep(-.025,.085,d))*(.89+.11*power);
     vec3 colour;
     if(styles.w==1){
       float slat=fract(st.y*18.);
@@ -156,8 +202,12 @@ void main(){
       colour=mix(colour,vec3(.99,.96,.92),smoothstep(.91,.99,slat));
       colour*=1.-.26*line(st.x*2.,.014);
     }else{
+      // Roman shade: each fold bulges towards the room and creases at its seam.
       float fold=fract(st.y*6.);
-      colour=vec3(.86,.79,.65)*(.84+.16*fold-.17*line(fold+.46,.04)+.075*noise);
+      float bulge=pow(sin(3.1416*fold),.55);
+      float crease=1.-.32*smoothstep(.1,0.,fold)-.22*smoothstep(.9,1.,fold);
+      float slub=.94+.07*noise2(p*vec2(310.,95.))+.035*noise2(p*vec2(40.,900.));
+      colour=vec3(.86,.79,.65)*(.74+.3*bulge)*crease*slub;
     }
     result=vec4(colour*shade+noise*.018,alpha);
   }

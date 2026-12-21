@@ -179,6 +179,7 @@ export async function createObjects(gl,shader,draw){
     gl.uniform1i(loc('wood'),3);gl.uniform1i(loc('labels'),8);
     gl.uniform4i(loc('styles'),style('top')||(active.desk?.model?style('table'):0),
       style('fabric'),style('rim'),style('blind'));
+    gl.uniform1i(loc('erase'),style('mug')?1:0);
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     function anchor(a){
       gl.uniform3fv(loc('base'),a.center);gl.uniform3fv(loc('dims'),a.size);
