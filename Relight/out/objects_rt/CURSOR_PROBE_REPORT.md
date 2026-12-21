@@ -68,7 +68,7 @@
 
 ## v1.5 渲染审计（在 `42032fb` 之上，未提交：`objects_rt.frag`、`objects_rt.js`）
 
-按 Codex `audit_object_styles.js` 口径（RGB 差 > 30 计为变化）重跑七类×两款。20 帧（520 540 544 548 652 659 665 666 670 681 696 1190 1193 1196 1199 1200 1204 1208 1210 1227）来自 `cursor_full/` 全回放包，`audit_run.cjs` 用 CDP 拦截 `scan/sample*` 喂 `?audit=1` 页面，不写共享 `scan/`。v14 = `42032fb`，v30 = 本轮。全部帧关闭后均 `restored`；`test_objects_rt_probe test_objects_rt test_stream_room test_scan_or_replay test_verify_objects_rt` 51 OK。对照图与两份 `audit.json` 在 `cursor_audit_v15/`（左 v14，右 v30）。
+按 Codex `audit_object_styles.js` 口径（RGB 差 > 30 计为变化）重跑七类×两款。20 帧（520 540 544 548 652 659 665 666 670 681 696 1190 1193 1196 1199 1200 1204 1208 1210 1227）来自 `cursor_full/` 全回放包，`audit_run.cjs` 用 CDP 拦截 `scan/sample*` 喂 `?audit=1` 页面，不写共享 `scan/`。v14 = `42032fb`，v30 = 本轮。全部帧关闭后均 `restored`；`test_objects_rt_probe test_objects_rt test_stream_room test_scan_or_replay test_verify_objects_rt` 51 OK。对照图与 `audit_*.json` 在 `cursor_audit_v15/`；拼图已刷新为左 v14、右 v34（含后续各版改动）。
 
 | 帧/开关 | v14 变化像素 | v30 | 说明 |
 |---|---|---|---|
@@ -108,7 +108,51 @@
 - 主要耗时在桌面层的四邻平整检测：数据相关循环里用 `texture()`，ANGLE 的 D3D11 后端为求导数把循环展平。改为 `textureLod(…,0.)`（标签、深度邻域、接触阴影、杯擦除），并把 `transpose(axes)*R` 提到循环外。叠加层全开现为 0–2 ms，20 帧审计与 v30 相比各计数差 ≤50 px、全部 `restored`，单测 57 OK。
 - **给 lead 的建议（未改主文件）**：`stream.frag` 有十余处循环内 `texture()`，同样问题。仅在测试中用 CDP 换入 `#version` 后加一行 `#define texture(s,p) textureLod(s,p,0.)` 的副本：实时换装底图 652 / 666 / 1227 由 17.6 / 19.8 / 14.5 ms 降到 9.7 / 9.4 / 6.7 ms；652、1196、1227 共 15 个开关状态的 PNG 逐像素相同（最大差 0）。只验证了 remat 视图；`stream.frag` 若有采样器启用 mipmap，需逐处改。数据见 `cursor_audit_v15/bench*.json`。
 
+### `stream.frag` 独立补丁（未应用到主文件）
+
+`cursor_audit_v15/stream_textureLod.patch`（`lod_patch.py` 生成，`git apply --check` 在仓库根目录通过）：把 13 处 `texture(s,p)` 逐处改为 `textureLod(s,p,0.)`，不用宏。mipmap 安全性按 `stream.js` 核对：
+
+| 采样器 | 过滤 | 有无 mipmap | 本补丁 |
+|---|---|---|---|
+| photo、dataMap、pastDepth | NEAREST | 无 | 改（6、1、2 处） |
+| past | LINEAR | 无 | 改 |
+| occupancy（3D，`texStorage3D` 1 级） | LINEAR | 无 | 改 |
+| brick、wood | LINEAR_MIPMAP_LINEAR | 有 | 原本已用 `textureLod`，不动 |
+
+所以对每个调用 `textureLod(…,0.)` 与原来完全等价。`stream_resolve.frag` 无循环内采样，不改。
+
+六个视图同帧核对（`modes_run.cjs`，CDP 换入补丁副本，PNG 无损，ms/帧，前→后）：
+
+| 帧 | 实时换装 | 相机 | 重光 r | 表面 t | 反照率 v | 掩码 |
+|---|---|---|---|---|---|---|
+| 652 | 19.2→10.1 | 0.9→0.9 | 19.0→10.2 | 2.9→2.6 | 10.2→10.0 | 1.0→0.9 |
+| 1196 | 12.5→6.3 | 0.9→0.9 | 12.4→6.0 | 2.5→2.7 | 6.1→6.1 | 1.1→1.1 |
+| 1227 | 14.2→7.1 | 1.0→0.9 | 15.3→7.3 | 2.9→2.5 | 8.0→7.0 | 1.0→1.3 |
+
+18 张 PNG 逐像素相同（差异像素 0）。限制：同一静态包反复重绘，时域复用（`past`/`pastDepth`）只走了单帧路径；连续回放下的复用分支需 lead 在整轮里再核对。
+
+### RTX 4060 页面绘制耗时
+
+同一 `bench_run.cjs` 加 `HIGHGPU=1`（Chrome `--force_high_performance_gpu`，实际 `NVIDIA GeForce RTX 4060 Laptop GPU`，ANGLE D3D11），当前 `objects_rt` 着色器；“旧底图”用 CDP 换回补丁前的 `stream.frag`。ms/帧：
+
+| 帧 | 相机 | 关（旧底图→新） | 开（旧底图→新） |
+|---|---|---|---|
+| 544 | 0.37 | 2.12→1.12 | 1.83→1.54 |
+| 652 | 0.33 | 1.50→0.97 | 2.15→1.18 |
+| 666 | 0.41 | 1.57→1.01 | 2.08→1.98 |
+| 1196 | 0.41 | 1.14→0.82 | 1.26→0.81 |
+| 1208 | 0.42 | 1.18→0.77 | 1.40→0.93 |
+| 1227 | 0.42 | 1.31→0.69 | 1.42→0.99 |
+
+独显上整页绘制全开也只有约 1–2 ms，补丁省 0.3–1 ms，换装开/关差别在 1 ms 内。旧整轮基准 off 19.47 / on 15.65 fps（p50 111.5 / 121.7 ms）的瓶颈因此不在浏览器 GPU 绘制，更可能在 Python 端或传输解码（短片回放的网格发布日志样例中 `lat` 700–1400 ms，大头是 `mesh`、`col`；未逐帧剖析）。整轮端到端 fps 仍需最终版测量。数据：`bench_rtx4060*.json`。
+
 注：以上均为单帧耗时（ms），不是 fps；如 20 ms ≈ 50 fps。仅为本机核显、页面绘制部分，不含解码、网络与 Python 端；最终整轮端到端口径另测。
+
+## v1.11 远处桌面（在 `a4e5225` 之上，未提交：`objects_rt.frag`）
+
+台面外 0.8 m 的 L 形延伸从 1.4 m 内放宽到 2.2 m 内；1.4 m 外深度噪声更大，平整检测的四邻从 3 px 加宽到 6 px（均值阈值仍为 0.35×容差）。20 帧审计 `audit_v34`：全部 `restored`；桌面变化像素 1227 74,217→82,323、1204 6,019→8,371、1208 11,616→12,732、1200 5,273→6,236、652 55,420→56,175，其余桌帧 +300～+1,100。1227 键盘后方与右上台面补齐，杂物仍保持原图。1208 左侧和后排的远桌仍未覆盖：它们不在该锚点台面附近，或高度与锚点桌不同，属跟踪侧的多桌实例。座椅计数比 v32 少约 1,000–1,300 px，来自 v1.9 扶手缩小。单测 57 OK；桌面全开 652 / 1227 为 10.7 / 7.7 ms（已含 lead 应用的 `stream.frag` 补丁，关 9.9 / 7.0 ms）。
+
+杯底擦除填充（同为未提交 `objects_rt.frag`）：原来八方向样本按颜色一致性加权平均，杯上方海报与下方桌面会混成棕色斑块。现在四条轴各取两端样本按距离插值，选两端颜色最接近的轴；四轴都不干净（差方 > .03）才退回加权平均。`cup_fill_v34_v35.jpg`（放大，左旧右新）：665 杯左侧斑块消失，桌沿与海报边缘连续；杯底下方仍留一小块蓝色旧罐尖，位于 14 px 搜索环之外。665/666/696 `restored`，杯变化像素基本不变（3,799 / 4,078 / 3,859）。
 
 ## PR #21 整椅校正的渲染核对（`4b3eea0` 跟踪器 + 本地 v1.7 着色器）
 

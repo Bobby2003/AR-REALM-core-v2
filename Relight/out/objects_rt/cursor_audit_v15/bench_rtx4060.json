@@ -1,0 +1,85 @@
+[
+ {
+  "seq": 544,
+  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "w": 640,
+  "h": 480,
+  "camera": 0.37,
+  "off": 1.12,
+  "on": 1.54,
+  "controls": [
+   "fabric",
+   "seat"
+  ]
+ },
+ {
+  "seq": 652,
+  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "w": 640,
+  "h": 480,
+  "camera": 0.33,
+  "off": 0.97,
+  "on": 1.18,
+  "controls": [
+   "top",
+   "table"
+  ]
+ },
+ {
+  "seq": 666,
+  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "w": 640,
+  "h": 480,
+  "camera": 0.41,
+  "off": 1.01,
+  "on": 1.98,
+  "controls": [
+   "top",
+   "table",
+   "fabric",
+   "seat",
+   "mug"
+  ]
+ },
+ {
+  "seq": 1196,
+  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "w": 640,
+  "h": 480,
+  "camera": 0.41,
+  "off": 0.82,
+  "on": 0.81,
+  "controls": [
+   "rim",
+   "blind"
+  ]
+ },
+ {
+  "seq": 1208,
+  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "w": 640,
+  "h": 480,
+  "camera": 0.42,
+  "off": 0.77,
+  "on": 0.93,
+  "controls": [
+   "top",
+   "table",
+   "rim",
+   "blind"
+  ]
+ },
+ {
+  "seq": 1227,
+  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "w": 640,
+  "h": 480,
+  "camera": 0.42,
+  "off": 0.69,
+  "on": 0.99,
+  "controls": [
+   "top",
+   "table"
+  ]
+ }
+]

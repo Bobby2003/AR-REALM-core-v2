@@ -7,7 +7,7 @@ const [tag,...seqs]=process.argv.slice(2);
 const src=process.env.SRC||'out/objects_rt/cursor_full';
 const out=path.join(__dirname,'audit',tag);fs.mkdirSync(out,{recursive:true});
 const proc=require('node:child_process').spawn('C:/Program Files/Google/Chrome/Application/chrome.exe',
- ['--headless=new','--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist','--no-first-run','--remote-debugging-pipe','--user-data-dir='+fs.mkdtempSync(path.join(os.tmpdir(),'obja-'))],
+ ['--headless=new','--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist',...(process.env.HIGHGPU?['--force_high_performance_gpu']:[]),'--no-first-run','--remote-debugging-pipe','--user-data-dir='+fs.mkdtempSync(path.join(os.tmpdir(),'obja-'))],
  {stdio:['ignore','ignore','inherit','pipe','pipe'],windowsHide:true});
 let pending={},id=0,buf='',sessionId;
 proc.stdio[4].setEncoding('utf8').on('data',data=>{
@@ -64,6 +64,7 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
  }
  fs.writeFileSync(path.join(out,'bench.json'),JSON.stringify(res,null,1));
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{call('Browser.close');setTimeout(()=>process.exit(),500)});
+
 
 
 
