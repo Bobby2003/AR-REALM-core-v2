@@ -529,6 +529,29 @@ class ObjectTracker:
                 blob[region]=part
                 yield blob,(*cv2.boundingRect(blob.astype('B')),part.sum()),center
 
+    def broad_rim(self,blob,center,up,signed,high,box):
+        # The radius cut in cup_rims can turn a hole in a broad shelf
+        # into a compact wall. Check for a continuation outside the cut.
+        x,y,w,h,area=box
+        region=np.s_[max(0,y-h):y+2*h,max(0,x-w):x+2*w]
+        z=signed[region]
+        delta=self.xyz[region]-z[...,None]*up-center
+        d2=np.einsum('ijk,ijk->ij',delta,delta)
+        top=self.valid[region]&(abs(z-high)<.025)&(d2<.105**2)
+        outside=top&(d2>=.055**2)
+        if np.count_nonzero(outside)<area*.5:
+            return False
+        # Exclude disconnected clutter and thin handles. A broad top
+        # extends in both desk directions, even when the camera rolls.
+        n,labels=cv2.connectedComponents(top.astype('B'))
+        linked=np.zeros(n,bool)
+        linked[labels[top&blob[region]]]=True
+        points=delta[outside&linked[labels]]
+        if len(points)<area*.5:
+            return False
+        points-=points.mean(0)
+        return np.linalg.eigvalsh(points.T@points/len(points))[1]>.035**2
+
     def bottle_cap(self,center,up,signed,level,high,radius):
         # A transparent neck can disappear in depth, leaving two separate
         # returns. Look above the same footprint, even across a gap.
@@ -619,6 +642,8 @@ class ObjectTracker:
             shape=rad>=.026 and cup_footprint(uv,heights,high)
             labeled=np.count_nonzero(evidence[crop]&patch)>=max(7,area*.105)
             if not shape and (rim is not None or not labeled):
+                continue
+            if rim is not None and self.broad_rim(blob,rim,up,signed,high,(x,y,w,h,area)):
                 continue
             center=med-front*.016 if rim is None else rim
             # Refine the contact with the centre of the measured label.
