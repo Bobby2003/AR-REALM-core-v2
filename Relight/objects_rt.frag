@@ -170,20 +170,40 @@ void main(){
     result=vec4(fill+noise*.02,.35+.65*smoothstep(2.,8.,edge));
     return;
   }
-  if(id!=layer+1&&!onDesk)discard;
-  float alpha=1.;
-  for(int i=0;i<4;i++){
+  // The erased cup is drawn first; a styled tabletop then continues under it
+  // instead of the photo-based fill, which would show the original colour.
+  float t=abs(dir.y)<.08?-1.:-origin.y/dir.y;
+  bool hole=layer==0&&erase==1&&t>.2&&nearCup(uv)&&
+    all(lessThan(abs((origin+t*dir).xz),dims.xz*.5+(t<2.2?.8:.02)));
+  // Only where the tabletop around the hole is painted too; otherwise the
+  // photo-based fill already matches the original surroundings.
+  float around=0.;
+  for(int i=0;i<8&&hole;i++){
+    vec2 d=vec2(cos(.785*float(i)),sin(.785*float(i)));
+    for(int s=2;s<48;s+=2){
+      vec2 q=uv+d*float(s)/res;
+      if(nearCup(q))continue;
+      float zq=dot(textureLod(dataMap,q,0.).rg,vec2(.255,65.28));
+      vec3 dq=M*vec3((q*res-.5-K.zw)/K.xy,1.);
+      int iq=tag(q);
+      if(iq==1||iq==0&&zq>.2&&abs(origin.y+zq*dq.y)<.01+.0045*zq*zq)around+=.125;
+      break;
+    }
+  }
+  hole=hole&&around>.7;
+  if(id!=layer+1&&!onDesk&&!hole)discard;
+  float alpha=hole?smoothstep(.7,.95,around):1.;
+  for(int i=0;i<4&&!hole;i++){
     vec2 d=i==0?vec2(-1,0):i==1?vec2(1,0):i==2?vec2(0,-1):vec2(0,1);
     if(tag(uv+d/res)!=id&&!onDesk)alpha-=.22;
   }
   if(layer==0){
     if(styles.x==0||abs(dir.y)<.08)discard;
-    float t=-origin.y/dir.y;
-    if(t<.2||(z>.2&&rise>band))discard;
+    if(t<.2||(z>.2&&rise>band&&!hole))discard;
     vec3 p=origin+t*dir;
     vec3 tex=styles.x==1?oak(p.xz):stone(p.xz);
     float lighting=.59+.4*data.a+.14*power;
-    float detail=clamp((luma(rgb)+.05)/(data.a+.05),.54,1.09);
+    float detail=hole?1.:clamp((luma(rgb)+.05)/(data.a+.05),.54,1.09);
     float contact=0.;
     for(int i=0;i<8;i++){
       float a=2.4*float(i);

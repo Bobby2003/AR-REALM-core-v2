@@ -209,7 +209,8 @@ export async function createObjects(gl,shader,draw){
       gl.uniformMatrix3fv(loc('axes'),false,[...a.right,...a.up,...cross(a.right,a.up)]);
     }
     gl.bindVertexArray(null);
-    for(const [index,id] of ['desk','chair','window','cup'].entries()){
+    // The cup erase goes first so a styled tabletop can cover the hole.
+    for(const [index,id] of [[3,'cup'],[0,'desk'],[1,'chair'],[2,'window']]){
       if(!active[id])continue;
       if(!debug&&!style(['top','fabric','blind','mug'][index])&&!(index===0&&style('table'))&&!(index===2&&style('rim')))continue;
       anchor(active[id]);gl.uniform1i(loc('layer'),debug?-1:index);
