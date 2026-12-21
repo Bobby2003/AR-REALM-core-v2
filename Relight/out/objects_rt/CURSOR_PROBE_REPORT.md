@@ -1,5 +1,11 @@
 ﻿# Cursor 探针报告：`objects_rt_probe.py` 与 `ObjectTracker` 对照（2026-12-21）
 
+> **最终状态（Cursor 渲染侧，截至 `eaca1df` + 工作树）**
+> - 各对象的核对结论与残留见 `Relight/OBJECTS_RT.md`“验收状态与已知残留”表；本报告后文按版本（v1.4–v1.16）记录每次改动的证据图与审计。
+> - 渲染侧已完成：桌面近/远覆盖与平整检测、整桌（抽屉柜避腿、实测桌面处不画桌体、矩形 3 包确认）、窗框/百叶/亚麻帘、椅面软包、整椅（`model`/`partial="back"`/`null`）、陶瓷杯（擦除 + 轴向插值 + 边缘羽化），以及 `stream.frag` / `objects_rt.frag` 的 `textureLod` 性能修复（页面物体绘制 RTX 4060 约 1–2 ms）。
+> - 需跟踪侧继续的项：`desk.model` 在 L 形两臂间切换、桌近边短于实测桌沿、椅掩码不含扶手/侧板、多桌实例、白杯长漏检，以及开物体约 +22 ms/包的 Python 关键路径。
+> - 整轮帧率需受控交替测量：`temp/cursor_debug/ab_full.ps1`（ABBA 顺序、每轮前等待无重任务且 GPU 空闲、记录电源方案与 GPU 温度/频率、逐轮保存 metrics/stream.jsonl 并输出中位数与范围）。结果见文末“受控整轮 A/B”。
+
 本文件只覆盖分工 (a)：ADE-150 + 深度的离线探针。未改 `stream_room.py` / `stream.frag` / `stream.js` / `objects_rt.py`；v38 基线未动。
 
 ## 结论
@@ -68,7 +74,7 @@
 
 ## v1.5 渲染审计（在 `42032fb` 之上，未提交：`objects_rt.frag`、`objects_rt.js`）
 
-按 Codex `audit_object_styles.js` 口径（RGB 差 > 30 计为变化）重跑七类×两款。20 帧（520 540 544 548 652 659 665 666 670 681 696 1190 1193 1196 1199 1200 1204 1208 1210 1227）来自 `cursor_full/` 全回放包，`audit_run.cjs` 用 CDP 拦截 `scan/sample*` 喂 `?audit=1` 页面，不写共享 `scan/`。v14 = `42032fb`，v30 = 本轮。全部帧关闭后均 `restored`；`test_objects_rt_probe test_objects_rt test_stream_room test_scan_or_replay test_verify_objects_rt` 51 OK。对照图与两份 `audit.json` 在 `cursor_audit_v15/`（左 v14，右 v30）。
+按 Codex `audit_object_styles.js` 口径（RGB 差 > 30 计为变化）重跑七类×两款。20 帧（520 540 544 548 652 659 665 666 670 681 696 1190 1193 1196 1199 1200 1204 1208 1210 1227）来自 `cursor_full/` 全回放包，`audit_run.cjs` 用 CDP 拦截 `scan/sample*` 喂 `?audit=1` 页面，不写共享 `scan/`。v14 = `42032fb`，v30 = 本轮。全部帧关闭后均 `restored`；`test_objects_rt_probe test_objects_rt test_stream_room test_scan_or_replay test_verify_objects_rt` 51 OK。对照图与 `audit_*.json` 在 `cursor_audit_v15/`；拼图已刷新为左 v14、右 v39（含后续各版改动）。
 
 | 帧/开关 | v14 变化像素 | v30 | 说明 |
 |---|---|---|---|
@@ -108,7 +114,89 @@
 - 主要耗时在桌面层的四邻平整检测：数据相关循环里用 `texture()`，ANGLE 的 D3D11 后端为求导数把循环展平。改为 `textureLod(…,0.)`（标签、深度邻域、接触阴影、杯擦除），并把 `transpose(axes)*R` 提到循环外。叠加层全开现为 0–2 ms，20 帧审计与 v30 相比各计数差 ≤50 px、全部 `restored`，单测 57 OK。
 - **给 lead 的建议（未改主文件）**：`stream.frag` 有十余处循环内 `texture()`，同样问题。仅在测试中用 CDP 换入 `#version` 后加一行 `#define texture(s,p) textureLod(s,p,0.)` 的副本：实时换装底图 652 / 666 / 1227 由 17.6 / 19.8 / 14.5 ms 降到 9.7 / 9.4 / 6.7 ms；652、1196、1227 共 15 个开关状态的 PNG 逐像素相同（最大差 0）。只验证了 remat 视图；`stream.frag` 若有采样器启用 mipmap，需逐处改。数据见 `cursor_audit_v15/bench*.json`。
 
+### `stream.frag` 独立补丁（未应用到主文件）
+
+`cursor_audit_v15/stream_textureLod.patch`（`lod_patch.py` 生成，`git apply --check` 在仓库根目录通过）：把 13 处 `texture(s,p)` 逐处改为 `textureLod(s,p,0.)`，不用宏。mipmap 安全性按 `stream.js` 核对：
+
+| 采样器 | 过滤 | 有无 mipmap | 本补丁 |
+|---|---|---|---|
+| photo、dataMap、pastDepth | NEAREST | 无 | 改（6、1、2 处） |
+| past | LINEAR | 无 | 改 |
+| occupancy（3D，`texStorage3D` 1 级） | LINEAR | 无 | 改 |
+| brick、wood | LINEAR_MIPMAP_LINEAR | 有 | 原本已用 `textureLod`，不动 |
+
+所以对每个调用 `textureLod(…,0.)` 与原来完全等价。`stream_resolve.frag` 无循环内采样，不改。
+
+六个视图同帧核对（`modes_run.cjs`，CDP 换入补丁副本，PNG 无损，ms/帧，前→后）：
+
+| 帧 | 实时换装 | 相机 | 重光 r | 表面 t | 反照率 v | 掩码 |
+|---|---|---|---|---|---|---|
+| 652 | 19.2→10.1 | 0.9→0.9 | 19.0→10.2 | 2.9→2.6 | 10.2→10.0 | 1.0→0.9 |
+| 1196 | 12.5→6.3 | 0.9→0.9 | 12.4→6.0 | 2.5→2.7 | 6.1→6.1 | 1.1→1.1 |
+| 1227 | 14.2→7.1 | 1.0→0.9 | 15.3→7.3 | 2.9→2.5 | 8.0→7.0 | 1.0→1.3 |
+
+18 张 PNG 逐像素相同（差异像素 0）。限制：同一静态包反复重绘，时域复用（`past`/`pastDepth`）只走了单帧路径；连续回放下的复用分支需 lead 在整轮里再核对。
+
+### RTX 4060 页面绘制耗时
+
+同一 `bench_run.cjs` 加 `HIGHGPU=1`（Chrome `--force_high_performance_gpu`，实际 `NVIDIA GeForce RTX 4060 Laptop GPU`，ANGLE D3D11），当前 `objects_rt` 着色器；“旧底图”用 CDP 换回补丁前的 `stream.frag`。ms/帧：
+
+| 帧 | 相机 | 关（旧底图→新） | 开（旧底图→新） |
+|---|---|---|---|
+| 544 | 0.37 | 2.12→1.12 | 1.83→1.54 |
+| 652 | 0.33 | 1.50→0.97 | 2.15→1.18 |
+| 666 | 0.41 | 1.57→1.01 | 2.08→1.98 |
+| 1196 | 0.41 | 1.14→0.82 | 1.26→0.81 |
+| 1208 | 0.42 | 1.18→0.77 | 1.40→0.93 |
+| 1227 | 0.42 | 1.31→0.69 | 1.42→0.99 |
+
+独显上整页绘制全开也只有约 1–2 ms，补丁省 0.3–1 ms，换装开/关差别在 1 ms 内。旧整轮基准 off 19.47 / on 15.65 fps（p50 111.5 / 121.7 ms）的瓶颈因此不在浏览器 GPU 绘制，更可能在 Python 端或传输解码（短片回放的网格发布日志样例中 `lat` 700–1400 ms，大头是 `mesh`、`col`；未逐帧剖析）。整轮端到端 fps 仍需最终版测量。数据：`bench_rtx4060*.json`。
+
 注：以上均为单帧耗时（ms），不是 fps；如 20 ms ≈ 50 fps。仅为本机核显、页面绘制部分，不含解码、网络与 Python 端；最终整轮端到端口径另测。
+
+## v1.11 远处桌面（在 `a4e5225` 之上，未提交：`objects_rt.frag`）
+
+台面外 0.8 m 的 L 形延伸从 1.4 m 内放宽到 2.2 m 内；1.4 m 外深度噪声更大，平整检测的四邻从 3 px 加宽到 6 px（均值阈值仍为 0.35×容差）。20 帧审计 `audit_v34`：全部 `restored`；桌面变化像素 1227 74,217→82,323、1204 6,019→8,371、1208 11,616→12,732、1200 5,273→6,236、652 55,420→56,175，其余桌帧 +300～+1,100。1227 键盘后方与右上台面补齐，杂物仍保持原图。1208 左侧和后排的远桌仍未覆盖：它们不在该锚点台面附近，或高度与锚点桌不同，属跟踪侧的多桌实例。座椅计数比 v32 少约 1,000–1,300 px，来自 v1.9 扶手缩小。单测 57 OK；桌面全开 652 / 1227 为 10.7 / 7.7 ms（已含 lead 应用的 `stream.frag` 补丁，关 9.9 / 7.0 ms）。
+
+杯底擦除填充（同为未提交 `objects_rt.frag`）：原来八方向样本按颜色一致性加权平均，杯上方海报与下方桌面会混成棕色斑块。现在四条轴各取两端样本按距离插值，选两端颜色最接近的轴；四轴都不干净（差方 > .03）才退回加权平均。`cup_fill_v34_v35.jpg`（放大，左旧右新）：665 杯左侧斑块消失，桌沿与海报边缘连续；杯底下方仍留一小块蓝色旧罐尖，位于 14 px 搜索环之外。665/666/696 `restored`，杯变化像素基本不变（3,799 / 4,078 / 3,859）。
+
+## v1.13 整桌抽柜与椅面误涂（在 `c30c6c2` 之上，未提交：`objects_rt.frag`）
+
+- 抽柜内移（已在 `c30c6c2`）：原柜体贴在模型左端，正好压在真实桌腿上；现从端部内移 min(15 cm, 8%·桌宽)。652 真实黑色桌腿露在柜体旁边，不再被半遮。
+- 椅面木纹线：v1.5 起的台面几何补洞会在 665/666/670 的真椅靠背上画出一条斜木纹线，因为桌面高度平面与椅背相交处在 3 px 邻域内高度近乎不变。现在几何补洞只用于未标注像素（`id==0`），椅、杯、窗标注像素不再被当成台面。`audit_v39`：20 帧全部 `restored`；665/666/670 桌面变化像素各少约 1,000（即误涂线），其他帧桌面计数与 v34 相同；整桌计数 ±600 内的变化来自抽柜内移；单测 57 OK。
+- lead 13:58 整轮 `bench-on`（`out/objects_rt/bench-on/metrics.json`）：显示 573/1362 帧、13.05 fps、延迟 p50 144.9 / p95 192.4 ms。上节测得 RTX 4060 页面绘制 1–2 ms，可见端到端瓶颈不在着色器。
+
+## 端到端耗时拆分（交给跟踪侧）
+
+`stream_split.py` 读 lead 13:58 两轮整轮的 `stream.jsonl`（Python 每包 `ms`、`stamp`）与 `times.json`（浏览器呈现）：
+
+| 轮 | 包数 | 流 fps | Python ms/包 p50 / p95 | 包间隔 p50 | 浏览器延迟 p50 / p95 | 延迟−Python p50 |
+|---|---|---|---|---|---|---|
+| bench-off | 739 | 16.6 | 102.9 / 156.3 | 60.9 | 124.0 / 183.3 | 21.0 |
+| bench-on | 572 | 12.9 | 123.9 / 168.5 | 75.4 | 144.9 / 192.2 | 20.8 |
+
+浏览器只显示 573 帧，是因为 Python 只发了 572 包（不是丢帧）。传输、解码、绘制与呈现在开/关两轮都是约 21 ms。开物体多出的约 21 ms/包全部在 Python。
+
+`profile_objects.py`（`chair_clip_640_700.npz` 61 帧×2，`c769bcc` 含 PR #22，CUDA ONNX）：
+
+| 阶段 | p50 | p95 |
+|---|---|---|
+| `Structure.predict` | 19.6 ms | 24.3 ms |
+| `predict(full=True)` | 19.4 ms | 22.9 ms |
+| `ObjectTracker.update` | 27.9 ms | 37.3 ms |
+
+`full=True` 的原始类别无额外开销。`update` 在写包线程内与 `scene.packet` 串行，正好对应多出的约 21 ms。cProfile 累计：`desk()` 约 19 ms/帧，其中 `cup()` 8.3 ms（PR #22 高度图）、`table_edge` 3.4 ms，`surface`/`fit` 2.6 ms；另有约 13 次/帧 `np.percentile`（1554 次共 265 ms）、`connectedComponentsWithStats`、`dilate`。
+
+建议（Codex 定，`objects_rt.py`、`stream_room.py` 都不是 Cursor 的文件）：
+- `update` 移到单独线程，与 `scene.packet` 并行。代价是物体锚点晚一帧，但该路径已用位姿投影，静物影响很小。
+- 杯检测隔帧运行，确认后只在锚点附近局部更新。
+- 合并 `np.percentile` 调用（一次传多个分位数），或改用 `np.partition`。
+
+## PR #22 杯几何检测的渲染核对（`b35d8cf`）
+
+用合并后的跟踪器重放 `chair_clip_640_700.npz`，包存 `cursor_chair666_v22/`（原帧 639+k）。杯锚点由 19 帧（PR #21 版 `cursor_chair666_v17`）增至 35 帧，新增 654、657、672–675、678–680、683–684、687–689、691–692。审计 664、674、684、696 全部 `restored`，两款均有变化。
+
+`cup_pr22_zoom.jpg`（按包内杯框放大，左关右开）：664、696 原 Red Bull 罐完全被新杯盖住，位置与 PR #21 版基本一致；674、684 为新检出帧，罐同样被盖住。仍有：696 杯右侧擦除填充呈浅色块状晕；684 杯底下方留一小块暗色。`cup_pr22.jpg` 为整幅对照。
 
 ## PR #21 整椅校正的渲染核对（`4b3eea0` 跟踪器 + 本地 v1.7 着色器）
 
@@ -118,6 +206,51 @@
 - 审计 12 帧全部 `restored`，软包、整椅两款均有变化。
 - `chair_pr21_seat.jpg`：544 新版整椅右移贴合真椅，右缘旧深蓝只剩细条（旧版露出一整条）；554、674 仅靠背可见时模型仍贴在靠背上；663 新旧基本相同。整椅扶手垫在近距离俯视下呈深色椭圆；已由 8.8×31.6 cm 缩为 7.2×25 cm（常见办公椅尺寸），544 近处扶手仍明显，因其离相机很近。
 - 审计结果：`cursor_audit_v15/audit_c540_v17.json`、`audit_c666_v17.json`、`audit_c666_old.json`；锚点清单脚本 `chair_anchors.py`。
+
+## v1.14 杯擦除边缘羽化（`objects_rt.frag`，已随 `50c8388` 提交为 WIP；此处补验证）
+
+- 擦除区由半分辨率标签决定，边缘呈 2 px 台阶；696（PR #22 包 57）杯下方的亮色块状光晕主要来自这道硬边。
+- 改动：layer 3 用 8 方向行进中最近的出界距离 `edge` 做 alpha，`.35+.65*smoothstep(2,8,edge)`，外圈 2–8 px 与原图渐变，内部仍全填充。
+- 对照 `cursor_audit_v15/cup_feather.jpg`：665 左侧台阶边消失；696 杯下亮光晕明显减弱；684 下方小块暗残留基本不变（在杯体内部，羽化不覆盖）。
+- 回归：20 帧审计 v40 全部 true；`test_objects_rt test_stream_room test_scan_or_replay test_verify_objects_rt test_objects_rt_probe` OK。
+
+## v1.15 1227 桌体下沿碎条（工作树 `objects_rt.frag`）
+
+- 诊断图 `cursor_audit_v15/1227-desk_body_discard_debug.jpg`（临时着色，桌体 layer 4 在桌面以下的片元：红=无深度、蓝=桌面标签、绿=真实表面在前）：1227 跟踪得到的桌面近边比真实近边短约 5 cm，桌体前板投到真实桌面上；绝大部分已被正确遮挡（蓝/绿），漏出来的木纹碎条是**未标注但有深度的真实桌面像素**。
+- 改动：layer 4 若该像素实测点位于桌面平面高度带内（与 layer 0 同一 `.01+.0045z²`）则丢弃——看得到桌面的地方不可能看到桌面下方的桌体。
+- 结果 `1227-table1_v41.jpg`（左 v40 / 右 v41）：底部横贯的木纹条消失；左下真实桌沿下方的桌体保留。652 抽屉柜/前板不变。20 帧审计 v41 全 true，5 个测试模块 OK。
+- 剩余（跟踪侧）：652/1227 近边的白色桌沿厚度带落在跟踪范围外，渲染器不能画出桌面板前沿；若 Codex 把 desk `size` 的近边扩到实测边缘（例如沿相机方向取桌面点的分位而非 RANSAC 内点盒），前沿会自动出现。
+
+## v1.16 PR #23 渲染核对 + 桌体模型保持（工作树 `objects_rt.js`）
+
+- 用 `fc7715a`（含 PR #23）重放 `chair_clip_640_700.npz` → `out/objects_rt/cursor_chair666_v23/`（原帧 639+k，46/61 包）。椅锚点与 v22 一致（34 包为回放丢包）；杯锚点 684 消失、690 新增，其余相同。审计包 25/35/45/57 全 `restored=true`。
+- **发现（跟踪侧，@Codex）**：`desk.model`（桌体网格用的拟合矩形）在两个矩形间来回跳：长臂 1.2–1.6 m 与短段约 0.6×0.36 m（深度正好是 0.36 下限），后者旋转约 90°，即 L 形桌的另一臂/退化拟合。逐包统计（角度 >10° 或中心 >0.2 m 记一次跳变）：v22 11 次（3 次约 90°），v23 12 次（5 次约 90°：674、675、677、679、683、685）。684 在 v23 恰好落在短段上，桌体与抽屉柜被画到左侧笔记本桌前、压在椅子上（`desk_hold_684.jpg` 中图）。`desk` 锚点本身（桌面层用）稳定，只有 `model` 跳。建议跟踪侧在 `model` 上做与锚点相同的关联/平滑（例如与上一帧矩形 IoU 关联，或固定取最长臂），并避免 0.36 下限的退化矩形。
+- **渲染侧缓解**（`objects_rt.js` `steadyDesk`）：仅桌体网格使用；与当前显示矩形方向差 <20°、中心差 <0.2 m 视为同一矩形，直接跟随；不同矩形须连续 3 包一致才切换；seq 断开 ≥12 或无 model 时重置；同 seq 重绘保持不变。按 v22/v23 包序离线模拟：可见切换 11→4、12→4（保持 2 包为 6/8，4 包为 2/2，取 3 作延迟折中）。684 结果见 `desk_hold_684.jpg` 右图（桌体回到键盘桌）。
+- 回归：20 帧审计 v42 全 true，c666_v23h 4 包全 true，5 个测试模块 OK。不改 Codex 的椅 `model` 读取路径。
+- 另：`profile_objects.py` 新增 `--no-profile`。本机（RTX 4060，CUDA，`fc7715a`，chair_666 61 帧×3）关闭 profiler：`ObjectTracker.update` p50 28.6 / p95 36.7 ms（开 profiler 30.5 / 38.6）；`predict` 20.7 / 24.1，`predict(full=True)` 20.3 / 23.6。profiler 只多约 2 ms，前述 ~21 ms/包结论不变。
+
+## 亚麻/百叶目视核对（v42 审计图，`temp/cursor_debug/audit/v42/`）
+
+- 百叶（1193–1210，blind1 木百叶 / blind2 亚麻卷帘）：铺满窗洞，叶片/褶与窗框方向一致，窗台保留，无溢出到墙面或桌面。
+- 椅面织物（544/548/665/666/670，fabric1 绿色菱格 / fabric2 红色亚麻编织）：座面与靠背轮廓贴合，纹理随表面方向。小残留：544 原深色扶手与座椅右侧蓝色侧板仍为原色；666 靠背外缘约 2–4 px 深色描边。这些像素不在椅掩码内（半分辨率掩码边界），渲染器不越界着色以免染到背景；若需改善应在跟踪侧扩展椅掩码（扶手/侧板）。
+
+## PR #24 后整轮拆分（lead 14:31–14:33 的 bench-off/on，`stream_split.py`）
+
+| 1362 帧整轮 | 浏览器 fps | 浏览器 p50/p95 ms | Python ms/包 p50/p95 | 延迟−Python p50 |
+|---|---|---|---|---|
+| off | 12.91 | 156.0 / 227.1 | 127.8 / 191.7 | 25.2 |
+| on | 10.89 | 177.6 / 249.3 | 149.6 / 217.7 | 26.9 |
+
+- 本轮机器整体偏慢（off 的 Python 段由此前 102.9 升到 127.8 ms，off fps 16.83→12.91），绝对值不能与 13:5x 那轮直接比。
+- **开/关差仍约 +22 ms/包，全在 Python 段**（浏览器侧开/关都约 26 ms），与 PR #24 之前的 +21 ms 相同 → PR #24 的单独提速在整轮里**尚未体现**。
+- 单独计时（`profile_objects.py --no-profile`，`eaca1df`，chair_666 61 帧×3）：`ObjectTracker.update` p50 **23.1** / p95 32.1 ms（PR #23 时 28.6 / 36.7，−19%）。
+- 推断（@Codex 请核对）：组包前要等同帧跟踪结果；若该帧几何+JPEG 比 `update` 短，等待即落在关键路径上，并行只能省下两者的重叠部分。整轮中模型推理、建图线程同时占 CPU，并行段受 GIL/核数挤压。建议在 `stream_room` 记录每包"等待跟踪结果"的毫秒数，即可确定。如果等待占大头，可考虑让跟踪滞后一帧（用上一帧锚点 + 当前位姿投影，静物无可见差别）以完全移出关键路径。
+
+## 受控整轮 A/B（`temp/cursor_debug/ab_full.ps1`）
+
+- 脚本：ABBA 交替 off/on，每轮开始前等待无 live_scan/check_stream/审计进程且 GPU 利用率 ≤15%，再冷却 20 s；记录电源方案（本机当前“平衡”）和运行前后 GPU 利用率/温度/SM 频率/功耗；每轮把 `metrics.json`、`times.json`、`stream.jsonl` 复制到 `temp/cursor_debug/ab_full/<时间>/<序号>-<模式>/`，并用 `stream_split.py` 取 Python ms/包；最后输出 off/on 的 fps 中位数、范围和 p50。中断时连同 multiprocessing 子进程一起结束。`-DryRun` 只检查服务与顺序。
+- **14:37 尝试未能开始**：没有任何重任务时，RTX 4060 仍持续 16–44% 占用，来自 `stellaris.exe`（游戏，11:49 起运行）和 Cursor。这很可能就是 lead 14:2x–14:3x 两轮 off/on 绝对帧率都比 13:5x 那轮低的原因（off 16.83→13.42/12.91 fps）。我没有关闭用户的程序；在等待中停止了脚本，已启动的第一轮 off 回放连同子进程一并结束，部分结果已删除。注意：这次中断前回放已改写 `out/objects_rt/bench-off/stream.jsonl`（lead 该轮 `metrics.json` 未变，其 Python 拆分数已在上节记录）。
+- 受控测量前请关闭 Stellaris 等 GPU 程序，电源切到“最佳性能”并接通电源，然后 `cd Relight; powershell -File ..\temp\cursor_debug\ab_full.ps1 -Rounds 3`。
 
 ## 复现
 
