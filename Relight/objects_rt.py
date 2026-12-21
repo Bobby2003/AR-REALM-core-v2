@@ -338,6 +338,7 @@ class ObjectTracker:
                 continue
             if not overlap:
                 self.tracks.pop('desk',None)
+            recent=self.tracks.get('cup')
             obj=self.track('desk',center,right,up,[w,height,d],keep,.92,support=sample)
             if obj is not None:
                 self.table_edge(keep,signed,point,up,height)
@@ -359,6 +360,11 @@ class ObjectTracker:
                     return
                 # Use current observations, never predicted desk coordinates, for small props.
                 self.cup(signed,solid,up,right,support)
+            elif ('cup' not in self.tracks and recent and recent.get('rim')
+                  and recent['hits']>=3 and self.tick-recent['seen']==1):
+                # A change of dominant patch clears both tracks. A matching
+                # measured rim may start again at hit one, never publish here.
+                self.cup(signed,solid,up,right,support,seed=recent)
             return
 
     def table_edge(self,keep,signed,point,up,height):
@@ -595,28 +601,39 @@ class ObjectTracker:
         return (.006<spread<.018 and np.linalg.norm(patch.mean(0))<.033
                 and dz[cap].std()<.02)
 
-    def cup(self, signed, desk, up, right, support):
-        prev=self.tracks.get('cup')
-        candidate=self.find_cup(signed,desk,up,prev)
+    def cup(self, signed, desk, up, right, support, *, seed=None):
+        prev=seed or self.tracks.get('cup')
+        candidate=None if seed is not None else self.find_cup(signed,desk,up,prev)
         if (candidate is None and prev and prev.get('rim')
                 and self.tick-prev['seen']<=CUP_GRACE and up@prev['up']>.90):
             # A keyboard can split the desk labels without hiding the cup.
             # Only a fresh, matching rim may use the other measured patches.
             candidate=self.find_cup(signed,support,up,prev,recheck=True)
+            if (candidate is None and seed is None and prev['hits']>=2
+                    and self.tick-prev['seen']==1):
+                candidate=self.find_cup(signed,support,up,prev,recheck=True,bridge=True)
         if candidate is not None:
             base,width,height,mask,rim=candidate
             self.track('cup',base,right,up,[width,height,width],mask,.79)
             entry=self.tracks.get('cup')
             if entry and entry['seen']==self.tick:
-                entry['rim']=rim
+                # Re-enable split-patch checks only after a main-patch hit.
+                entry['rim']=rim and seed is None
 
-    def find_cup(self, signed, desk, up, prev, *, recheck=False):
+    def find_cup(self, signed, desk, up, prev, *, recheck=False, bridge=False):
         # A compact object protruding above, and supported by, the worktop.
         zone=dilate(desk,83)&self.valid
         r,g,b=cv2.split(self.rgb)
         blue=(cv2.subtract(b,r)>26)&(cv2.subtract(b,g)>14)&(r<115)
         evidence=self.groups['cup']|blue
-        if recheck:
+        if recheck and bridge:
+            # Only bridge short dips in the 55 mm section. Every contour
+            # pixel must still have a measured return above 45 mm.
+            section=(zone&(signed>.055)&(signed<.18)).astype('B')
+            closed=cv2.morphologyEx(section,cv2.MORPH_CLOSE,np.ones((3,3),'B'))
+            section=zone&(signed>.045)&(signed<.18)&(closed!=0)
+            blobs=self.cup_rims(section,zone,signed,up)
+        elif recheck:
             # Depth noise can break the loop at either standard section.
             # Probe 5 mm above and below each, with no colour-only fallback.
             elevated=zone&(signed<.18)
