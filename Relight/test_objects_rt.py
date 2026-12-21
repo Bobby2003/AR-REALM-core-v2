@@ -734,6 +734,19 @@ class ObjectTests(unittest.TestCase):
             self.assertNotIn('window',info['anchors'])
             self.assertFalse(mask.any())
 
+    def test_dim_measured_pane_is_tracked_when_bright_detector_has_no_pane(self):
+        # A night window: the pane is dark and carries measured depth, so the
+        # bright-pane detector has nothing to open. The semantic pane label
+        # still provides a measured opening with a plane and metric extent.
+        self.window()
+        self.rgb.fill(40)
+        self.depth[84:382,148:490]=2300
+        self.frame(1)
+        info,mask=self.frame(2)
+        self.assertIn('window',info['anchors'])
+        self.assertTrue(mask.any())
+        self.assertLess(info['anchors']['window']['size'][0],2.)
+
     def test_clipped_window_reuses_only_a_matching_full_pane(self):
         self.window()
         self.frame(1)

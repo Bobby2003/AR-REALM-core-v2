@@ -1076,6 +1076,41 @@ class ObjectTracker:
             if x==0 or x+w==win.shape[1]:
                 score*=.52
             choices.append((score,center,right,up,[width,height,.045],opening))
+        if not choices:
+            # Dim/night windows: the bright-pane detector has nothing to open.
+            # The semantic pane label still gives a measured opening when its
+            # boundary supports a stable plane and plausible metric extent.
+            # Only the top may be cropped (camera tilted up); side/bottom crop
+            # would invent an unobserved frame edge.
+            opening=(self.ids==8)
+            ys,xs=np.nonzero(opening)
+            if len(xs)>=1050:
+                x0,x1=int(xs.min()),int(xs.max())+1
+                y0,y1=int(ys.min()),int(ys.max())+1
+                w,h=x1-x0,y1-y0
+                area=len(xs)
+                intact=x0>0 and x1<win.shape[1] and y1<win.shape[0]
+                dim=float(np.mean(self.gray[opening]))<110.
+                if ((intact or (y0==0 and x0>0 and x1<win.shape[1] and y1<win.shape[0]))
+                        and dim and min(w,h)>=30 and area>=w*h*.61):
+                    ring=((dilate(opening.astype('B'),19)>0)&~opening).astype(bool)
+                    plane=self.surface(ring,'window',.045)
+                    if plane is not None:
+                        normal,point=plane
+                        if normal@(self.eye-point)<0:
+                            normal=-normal
+                        right=unit(np.cross(self.up,normal))
+                        up=np.cross(normal,right)
+                        rays=sampled_pixels(self.dirs,opening,5)
+                        den=rays@normal
+                        if percentile_1d(den,90)<=-.28:
+                            hits=self.eye+rays*(((point-self.eye)@normal)/den)[:,None]
+                            lo,hi=np.percentile((hits-point)@np.stack((right,up),1),[1,99],axis=0)
+                            width,height=hi-lo
+                            center=point+right*float(np.mean([lo[0],hi[0]]))+up*float(np.mean([lo[1],hi[1]]))
+                            if (.29<width<3.4 and .29<height<2.6 and .34<width/height<4.3
+                                    and (self.floor is None or (center-self.floor)@self.up>=.91)):
+                                choices.append((float(area),center,right,up,[width,height,.045],opening))
         if choices:
             _,center,right,up,size,opening=max(choices,key=lambda c:c[0])
             # Project the complete pane; segmentation holes inside the glass
@@ -1145,4 +1180,3 @@ class ObjectTracker:
                   up=self.up.tolist() if self.up is not None else None,
                   floor=self.floor.tolist() if self.floor is not None else None)
         return info,self.mask
-
