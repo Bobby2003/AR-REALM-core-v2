@@ -58,6 +58,14 @@
 - 椅：转椅只在座面可见时成立（需 ≥25 个座高 3 cm 格）。
 - 性能：几何单帧中位约 20 ms、p95 约 49 ms（未优化，CPU numpy）；ADE 推理另计。
 
+## 实时渲染改进（在 `4d88b91` 之上，未提交：`objects_rt.frag`、`objects_rt.js`）
+
+按 issue 分工（渲染文件与整椅/整桌建模留给 Cursor），用真实 `.rgbd` 包离线渲染 `objects_rt.html`（`cursor_render/render_packets.cjs`：CDP 拦截 `current.rgbd` 换成指定包，不改共享 `scan/` 目录）。椅子包来自 `chair_clip_640_700.npz` 的 61 帧短回放（`live_scan.py --replay`，输出到 `out/objects_rt/cursor_chair666/`，`keep_packets.py` 逐帧保存）。
+
+- **桌面覆盖与遮挡**：原来只画 `mask==1` 像素，标注漏掉的台面（键盘、鼠标四周的浅色边，桌面后部、左侧）留白，正是 lead 看到的“键盘区浅色半透明”。现在按实测高度判断：台面范围内、深度距桌面平面 < 0.6·(1.1 cm + 0.4 cm·z)、且上下左右 3 px 邻域同样平整的像素也画材质；高出台面超过 1.1 cm + 0.4 cm·z 的像素一律保留原图（原阈值 5 cm 会把键盘、鼠标画成半透明）。对照 `cursor_render/703-desk-{before,after}.jpg`、`1001-desk-{before,after}.jpg`：703 桌面后部和左侧补齐、键盘鼠标边缘紧贴；1001 合上的笔记本和显示器底座保持原样。
+- **整椅模型**：坐垫/靠背原为椭球（厚约 15 cm，像气球），改为圆角盒（超二次曲面，法线用对偶指数），坐垫厚 10 cm、靠背厚 9 cm，下加底壳和靠背连接件。对照 `chair25-model-{before,after}.jpg`、`chair21-model2-after.jpg`（赤陶）。
+- **已目视、未改**：软包 `chair25-fabric.jpg`、百叶 `1203-blind.jpg`、亚麻 `1203-linen.jpg`、杯子（三维杯身+把手）。整桌模型的抽柜位于模型左端，可能与真实桌腿交叠（`chair25-model-after.jpg` 右侧），仍是程序化叠加、未擦除原物。
+
 ## 复现
 
 ```
