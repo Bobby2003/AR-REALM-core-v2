@@ -157,7 +157,7 @@ class ObjectTests(unittest.TestCase):
             np.testing.assert_allclose(result,b[key],atol=.015)
         np.testing.assert_allclose(a['size'],b['size'],atol=.015)
 
-    def cylinder(self, radius=.036, height=.115, gap=0., level=.31, opening=0.):
+    def cylinder(self, radius=.036, height=.115, gap=0., level=.31, opening=0., slope=0.):
         """Ray-cast an unlabelled white cylinder and its top on the desk."""
         self.desk(level)
         y,x=np.indices(self.depth.shape)
@@ -168,9 +168,9 @@ class ObjectTests(unittest.TestCase):
         b=.11*u+1.08
         d=b*b-a*(.11**2+1.08**2-radius**2)
         side=(b-np.sqrt(np.maximum(d,0)))/a
-        top=(level-height-gap)/np.maximum(v,1e-6)
+        top=(level-height-gap+slope*.11)/np.maximum(v+slope*u,1e-6)
         cap=((top*u-.11)**2+(top-1.08)**2<=radius**2)&(v>0)
-        hit=cap|((d>=0)&(side*v<=level-gap)&(side*v>=level-height-gap))
+        hit=cap|((d>=0)&(side*v<=level-gap)&(side*v>=level-height-gap-slope*(side*u-.11)))
         self.depth[hit]=np.rint(1000*np.where(cap,top,side)[hit]).astype('H')
         if opening:
             # No registered depth inside the rim.
@@ -188,19 +188,24 @@ class ObjectTests(unittest.TestCase):
         np.testing.assert_allclose(cup['center'],[.11,.31,1.08],atol=.02)
         self.assertAlmostEqual(cup['size'][1],.115,delta=.015)
         self.assertGreater(np.count_nonzero((mask==4)&hit),.4*hit.sum())
+        self.assertFalse(np.any((mask==4)&~hit))
         # Confirmation does not authorize publishing a stale silhouette.
         self.depth[::2,::2][hit]=0
         info,mask=self.frame(4)
         self.assertNotIn('cup',info['anchors'])
         self.assertFalse((mask==4).any())
 
-    def test_rim_separates_white_cup_from_connected_clutter(self):
-        hit=self.cylinder(radius=.047,height=.11,level=.5,opening=.035)
+    def cluttered_cup(self,height=.11,slope=0.):
+        hit=self.cylinder(radius=.047,height=height,level=.5,opening=.035,slope=slope)
         # One connected silhouette at the lower cut, much too wide for a cup.
         y,x=np.indices(self.ids.shape)
         strip=(x>=112)&(x<=181)&(y>=200)&(y<=206)&~hit
         self.depth[::2,::2][strip]=1060
         self.ids[strip]=0
+        return hit,strip
+
+    def test_rim_separates_white_cup_from_connected_clutter(self):
+        hit,strip=self.cluttered_cup()
         trans=self.eye.copy()
         trans[:3,:3]=cv2.Rodrigues(np.array([.52,-.76,.28],'f'))[0]
         trans[:3,3]=[1.6,-.45,2.]
@@ -213,7 +218,44 @@ class ObjectTests(unittest.TestCase):
         expected=trans[:3,:3]@center+trans[:3,3]
         np.testing.assert_allclose(shifted['anchors']['cup']['center'],expected,atol=.0001)
         self.assertGreater(np.count_nonzero((mask==4)&hit),.5*hit.sum())
-        self.assertFalse(np.any((mask==4)&strip&(x<165)))
+        self.assertFalse(np.any((mask==4)[:,:165]&strip[:,:165]))
+
+    def test_lower_section_recovers_a_sloping_rim(self):
+        # The low side of this rim falls below the 7 cm section.
+        hit,_=self.cluttered_cup(height=.085,slope=.5)
+        for i in range(5):
+            info,mask=self.frame(i)
+        np.testing.assert_allclose(info['anchors']['cup']['center'],[.11,.5,1.08],atol=.02)
+        self.assertGreater(np.count_nonzero((mask==4)&hit),.5*hit.sum())
+        self.assertFalse(np.any((mask==4)&(self.depth[::2,::2]==0)))
+
+    def test_high_bridge_split_requires_recent_confirmation(self):
+        signed=np.zeros(self.ids.shape,'f')
+        signed[80:112,100:118]=signed[80:112,160:178]=.105
+        signed[80:84,118:160]=.17
+        def blobs():
+            return list(self.s.cup_blobs(signed>0,signed,np.array([0,-1,0],'f')))
+        self.assertFalse(blobs())
+        self.s.tracks['cup']=dict(hits=3,seen=self.s.tick)
+        parts=blobs()
+        self.assertEqual(len(parts),2)
+        for blob,_,_ in parts:
+            self.assertFalse(np.any(blob&(signed>.16)))
+        self.s.tick+=5
+        self.assertFalse(blobs())
+
+    def test_can_mask_excludes_tall_background_but_preserves_open_rim(self):
+        y,x=np.indices(self.ids.shape)
+        blob=(x>=140)&(x<158)&(y>=80)&(y<112)
+        high=blob&(y<88)
+        signed=np.where(high,.156,.105).astype('f')
+        self.s.eye=np.zeros(3,'f')
+        self.s.xyz=np.stack(((x-149)*.003,.31-signed,np.where(high,1.035,.975)),2).astype('f')
+        base=np.array([0,.31,1.],'f')
+        up=np.array([0,-1,0],'f')
+        for rim in (False,True):
+            mask=self.s.cup_mask(base,up,blob,signed,blob,.09,.156,rim)
+            np.testing.assert_array_equal(mask,blob if rim else blob&~high)
 
     def test_unlabelled_cup_needs_local_desk_depth(self):
         self.cylinder()

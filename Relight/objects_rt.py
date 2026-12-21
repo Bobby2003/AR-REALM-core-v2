@@ -479,10 +479,24 @@ class ObjectTracker:
         # the rest of a desk organizer. Look also for a closed raised rim.
         elevated=zone&(signed>.045)&(signed<.18)
         opened=cv2.morphologyEx(elevated.astype('B'),cv2.MORPH_OPEN,np.ones((3,3),'B'))
+        prev=self.tracks.get('cup')
         for blob,stats in components(opened,20,28):
-            yield blob,stats,None
-        contours,tree=cv2.findContours((elevated&(signed>.07)).astype('B'),
-                                       cv2.RETR_CCOMP,cv2.CHAIN_APPROX_NONE)
+            if stats[2]<=52:
+                yield blob,stats,None
+            elif prev and prev['hits']>=3 and self.tick-prev['seen']<=4:
+                # A high depth bridge can join the top to a taller object.
+                # Recheck a lower section only for an established cup.
+                split=(blob&(signed<.16)).astype('B')
+                split=cv2.morphologyEx(split,cv2.MORPH_OPEN,np.ones((3,3),'B'))
+                for part,box in components(split,20):
+                    yield part,box,None
+        # The higher section can break at a shallow or poorly measured
+        # rim. Both sections still need a closed contour and a measured wall.
+        for cut in (.07,.05):
+            yield from self.cup_rims(elevated&(signed>cut),zone,signed,up)
+
+    def cup_rims(self,section,zone,signed,up):
+        contours,tree=cv2.findContours(section.astype('B'),cv2.RETR_CCOMP,cv2.CHAIN_APPROX_NONE)
         if tree is None:
             return
         holes=(c for c,link in zip(contours,tree[0],strict=True)
@@ -498,7 +512,7 @@ class ObjectTracker:
             if not .025<np.median(radius)<.055 or percentile_1d(radius,90)>.065:
                 continue
             # Recover the connected lower wall within a cup-sized radius.
-            region=np.s_[max(0,y-h):y+h+w,max(0,x-w):x+2*w]
+            region=np.s_[max(0,y-max(h,w//2)):y+h+w,max(0,x-w):x+2*w]
             delta=self.xyz[region]-signed[region][...,None]*up-center
             wall=zone[region]&(signed[region]>.025)&(signed[region]<.18)
             wall&=np.linalg.norm(delta,axis=2)<.055
@@ -583,22 +597,36 @@ class ObjectTracker:
             if prev and prev['hits']>=3 and self.tick-prev['seen']<=4 and not nearby:
                 continue
             score=(nearby,shape,rim is not None,labeled,area)
-            candidates.append((score,center,blob,float(high),float(rad)))
+            candidates.append((score,center,blob,float(high),float(rad),rim is not None))
         if candidates:
-            _,base,blob,h,r=max(candidates,key=lambda c:c[0])
+            _,base,blob,h,r,open_rim=max(candidates,key=lambda c:c[0])
             width=np.clip(2*r+.012,.069,.098)
-            # Bound the erase mask by the measured footprint. Include the
-            # lower side below the segmentation cut, excluding the tabletop.
-            lower=dilate(blob,21)&zone&(signed>.018)&(signed<=.045)
-            y,x=np.nonzero(blob|lower)
-            delta=self.xyz[y,x]-base
-            lateral=delta-(delta@up)[:,None]*up
-            keep=np.linalg.norm(lateral,axis=1)<width*.65
-            body=np.zeros_like(blob,dtype='B')
-            body[y[keep],x[keep]]=1
-            body=cv2.morphologyEx(body,cv2.MORPH_OPEN,np.ones((3,3),'B'))
-            for part,_ in components(body,12,1):
-                self.track('cup',base,right,up,[width,h+.008,width],dilate(part,3),.79)
+            mask=self.cup_mask(base,up,zone,signed,blob,width,h,open_rim)
+            if mask is not None:
+                self.track('cup',base,right,up,[width,h+.008,width],mask,.79)
+
+    def cup_mask(self,base,up,zone,signed,blob,width,height,open_rim):
+        # Include the lower wall below the segmentation cut, excluding the desk.
+        lower=dilate(blob,21)&zone&(signed>.018)&(signed<=.045)
+        y,x=np.nonzero(blob|lower)
+        delta=self.xyz[y,x]-base
+        lateral=delta-(delta@up)[:,None]*up
+        keep=np.linalg.norm(lateral,axis=1)<width*.65
+        if not open_rim:
+            # A depth bridge to the background behind a can may appear
+            # taller than its front. Do not clip a measured open rim.
+            facing=keep&((lateral@(self.eye-base))>0)
+            if np.count_nonzero(facing)>=20:
+                ceiling=percentile_1d(signed[y[facing],x[facing]],90)+.008
+                if .7*height<ceiling<height:
+                    keep&=signed[y,x]<=ceiling
+        measured=np.zeros_like(blob)
+        measured[y[keep],x[keep]]=True
+        body=cv2.morphologyEx(measured.astype('B'),cv2.MORPH_OPEN,np.ones((3,3),'B'))
+        for part,_ in components(body,12,1):
+            # Restore contour pixels only where this frame has cup depth.
+            return dilate(part,3)&measured
+        return None
 
     def chair_model(self, obj, comp, offset, tone):
         """Fit the mesh laterally, without moving the tracked seat or its fabric."""
