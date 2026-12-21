@@ -1,0 +1,39 @@
+C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\site-packages\numba\cuda\dispatcher.py:536: NumbaPerformanceWarning: [1mGrid size 62 will likely result in GPU under-utilization due to low occupancy.[0m
+  warn(NumbaPerformanceWarning(msg))
+C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\site-packages\numba\cuda\dispatcher.py:536: NumbaPerformanceWarning: [1mGrid size 86 will likely result in GPU under-utilization due to low occupancy.[0m
+  warn(NumbaPerformanceWarning(msg))
+C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\site-packages\numba\cuda\dispatcher.py:536: NumbaPerformanceWarning: [1mGrid size 94 will likely result in GPU under-utilization due to low occupancy.[0m
+  warn(NumbaPerformanceWarning(msg))
+C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\site-packages\numba\cuda\dispatcher.py:536: NumbaPerformanceWarning: [1mGrid size 102 will likely result in GPU under-utilization due to low occupancy.[0m
+  warn(NumbaPerformanceWarning(msg))
+C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\site-packages\numba\cuda\dispatcher.py:536: NumbaPerformanceWarning: [1mGrid size 127 will likely result in GPU under-utilization due to low occupancy.[0m
+  warn(NumbaPerformanceWarning(msg))
+Timeout (0:01:00)!
+Thread 0x0000ae14 (most recent call first):
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 320 in wait
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\multiprocessing\queues.py", line 231 in _feed
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 953 in run
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 1016 in _bootstrap_inner
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 973 in _bootstrap
+
+Thread 0x000011f8 (most recent call first):
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\multiprocessing\connection.py", line 283 in _send_bytes
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\multiprocessing\connection.py", line 200 in send_bytes
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\multiprocessing\queues.py", line 246 in _feed
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 953 in run
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 1016 in _bootstrap_inner
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 973 in _bootstrap
+
+Thread 0x0000911c (most recent call first):
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\multiprocessing\connection.py", line 283 in _send_bytes
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\multiprocessing\connection.py", line 200 in send_bytes
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\multiprocessing\queues.py", line 246 in _feed
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 953 in run
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 1016 in _bootstrap_inner
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\threading.py", line 973 in _bootstrap
+
+Thread 0x0000b934 (most recent call first):
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\multiprocessing\popen_spawn_win32.py", line 108 in wait
+  File "C:\Users\Bobby2003\anaconda3\envs\graduation-cu124-o3d\lib\multiprocessing\process.py", line 149 in join
+  File "C:\Users\Bobby2003\Desktop\\u6742\u9879\u6587\u4ef6\u5939\end\AR-REALM-core-v2 - \u526f\u672c - \u526f\u672c\Relight\live_scan.py", line 1545 in main
+  File "C:\Users\Bobby2003\Desktop\\u6742\u9879\u6587\u4ef6\u5939\end\AR-REALM-core-v2 - \u526f\u672c - \u526f\u672c\Relight\live_scan.py", line 1564 in <module>
