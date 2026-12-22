@@ -747,6 +747,26 @@ class ObjectTests(unittest.TestCase):
         self.assertTrue(mask.any())
         self.assertLess(info['anchors']['window']['size'][0],2.)
 
+    def test_dim_pane_follows_a_changed_world_up_and_camera_origin(self):
+        self.window()
+        self.rgb.fill(40)
+        self.depth.fill(2300)
+        self.frame(1)
+        first=self.frame(2)[0]['anchors']['window']
+        # Re-express the same observation after a roll in the pose basis.
+        rot=cv2.Rodrigues(np.array([0,0,.21],'f'))[0]
+        self.eye[:3,:3]=rot
+        self.s.up=-rot[:,1].copy()
+        info,mask=self.frame(3)
+        moved=info['anchors']['window']
+        self.assertEqual((moved['first'],moved['hits']),(1,3))
+        np.testing.assert_allclose(moved['up'],self.s.up,atol=.001)
+        np.testing.assert_allclose(moved['right'],rot@first['right'],atol=.001)
+        self.assertTrue((mask==3).any())
+        self.eye[0,3]=.35
+        shifted=self.frame(4)[0]['anchors']['window']
+        np.testing.assert_allclose(shifted['center'],np.array(moved['center'])+[.35,0,0],atol=.002)
+
     def test_clipped_window_reuses_only_a_matching_full_pane(self):
         self.window()
         self.frame(1)
