@@ -41,7 +41,8 @@ float weave(vec2 p){
 }
 // Explicit LOD: lookups inside data-dependent loops otherwise force ANGLE's
 // D3D backend to flatten them for derivatives, costing several ms per frame.
-int tag(vec2 uv){return int(round(textureLod(labels,uv,0.).r*255.));}
+// The room pass owns bit 7. Neighbour lookups need the same object ID as the centre.
+int tag(vec2 uv){return int(round(textureLod(labels,uv,0.).r*255.))&127;}
 bool nearCup(vec2 uv){
   if(tag(uv)==4)return true;
   for(int i=0;i<8;i++){
@@ -90,7 +91,7 @@ void main(){
   vec4 data=texture(dataMap,uv);
   float z=dot(data.rg,vec2(.255,65.28));
   vec3 rgb=texture(photo,uv).rgb;
-  int id=tag(uv)&31;
+  int id=tag(uv);
   if(layer==-1){
     if(id==0)discard;
     result=vec4(id==1?vec3(.2,.9,.65):id==2?vec3(1.,.65,.22):id==3?vec3(.2,.6,1.):vec3(1.,.25,.4),.6);
@@ -299,10 +300,18 @@ void main(){
   }else{
     if(abs(dir.z)<.11)discard;
     float t=-origin.z/dir.z;
-    // The old window's own glass/mullion returns (id==3) must not punch
-    // original-pane cracks through the new rectangle; real foreground outside
-    // the old window mask still occludes.
+    // Glass and mullions can return depth ahead of the fitted window.
+    // The projected rectangle can also cover a real foreground object.
     if(t<.2||(z>.2&&z<t-.095&&id!=3))discard;
+    if(id==3&&z>.2&&z<t-.30){
+      int closer=0;
+      for(int i=0;i<4;i++){
+        vec2 d=i==0?vec2(-1,0):i==1?vec2(1,0):i==2?vec2(0,-1):vec2(0,1);
+        float nz=dot(textureLod(dataMap,uv+d/res,0.).rg,vec2(.255,65.28));
+        if(nz>.2&&nz<t-.30)closer++;
+      }
+      if(closer>=2)discard;
+    }
     vec2 p=(origin+dir*t).xy;
     vec2 edge=dims.xy*.5-abs(p);
     float d=min(edge.x,edge.y);

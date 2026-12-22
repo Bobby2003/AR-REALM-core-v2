@@ -44,9 +44,9 @@ void main(){
   vec3 rgb=textureLod(photo,uv,0.).rgb;
   result=vec4(rgb,1.);
   if(mode==0)return;
-  // Dense semantic wall mask (set by the object-label byte high bit). Only
-  // used while brick wall replacement is enabled in real-time remat mode.
-  float wallSem=(mode==4&&surfaces.x)?step(.45,textureLod(wallMask,uv,0.).r):0.;
+ // Protect furniture. The window mask includes a padded rectangle, so
+ // semantic wall pixels around its trim still need brick underneath.
+ int label=(mode==4&&surfaces.x)?int(round(textureLod(wallMask,uv,0.).r*255.)):0;
  vec4 dat=raw(p);
  int tag=int(round(dat.b*255.));
  bool cable=tag>160;
@@ -102,7 +102,10 @@ void main(){
  surround/=weights;
  float field=.43+1.03*sqrt(max(.001,.46*broad+.54*surround));
  vec3 fallback=linearize(rgb)/field;
-  if(z<.2&&wallSem<.5){
+ int objectId=label&127;
+ bool furniture=objectId!=0&&objectId!=3;
+ bool wallSem=label>=128&&!furniture&&(k==0||k==1);
+ if(z<.2&&!wallSem){
    if(mode==2)result.rgb=display(fallback);
    if(mode>=3)result.rgb=display(fallback*(.65+.24*power)*mix(vec3(1.),incident(-unit(ray(p)))+.65,.2));
    return;
@@ -126,19 +129,22 @@ void main(){
   bool wallFree=false;
   float wallHit=0.;
   int wallId=-1;
-  if(wallSem>.5){
+  if(wallSem){
     // Prefer the wall plane that agrees with this pixel's measured depth; a
     // plane that only extends arbitrarily along the ray must not supply the
     // texture frame (it would skew bricks on the other wall).
     bool measured=z>.25&&z<5.5;
     float best=1e9;
-    bool have=false;
+    bool have=false,foreground=false;
     for(int j=0;j<4;j++){
       if(kind[j]==1){
         float den=dot(eq[j].xyz,d);
         if(den<-.09){
           float t=-(dot(eye,eq[j].xyz)+eq[j].w)/den;
           if(t>.25&&t<5.5){
+            // A fitted back wall can veto a closer desk or chair. A lone
+            // side wall extrapolated across the view cannot do so.
+            if(measured&&t-z>.30&&dot(eq[j].xyz,rot[2])<-.7)foreground=true;
             float score=measured?abs(t-z):t;
             if(!have||score<best){best=score;wallId=j;wallHit=t;have=true;}
           }
@@ -146,7 +152,7 @@ void main(){
       }
     }
     if(have&&(!measured||best<.30)){wallPaint=true;}
-    if(!wallPaint){
+    if(!wallPaint&&!foreground){
       // No wall plane currently explains this semantic wall (e.g. after a pan
       // before the plane fitter catches up). Paint it from the ray/depth so
       // it does not revert to a white hole; use screen-stable drape axes.
@@ -173,7 +179,7 @@ void main(){
   }
   if(wallPaint){
     k=1;mask=1.;offset=d*wallHit;
-    if(wallFree){id=wallId>=0?wallId:0;N=unit(vec3(-d.x,0.,-d.z));}
+    if(wallFree){id=0;N=-rot[2];}
     else{id=wallId;N=unit(eq[id].xyz);}
   }
  vec3 pos=eye+offset;
@@ -318,11 +324,12 @@ void main(){
  }
  float rough=.63;
  vec3 floorReflection=vec3(0.);
- bool replacing=mode==4&&mask>0.&&k>0&&surfaces[k-1];
+ // The regular plane pass must honour the same foreground veto as gap fill.
+ bool replacing=mode==4&&mask>0.&&k>0&&surfaces[k-1]&&!(k==1&&furniture);
   if(replacing){
     vec3 axis=basis[id].xyz;
     vec3 anchor=eye+d*(-(dot(axis,eye)+basis[id].w)/min(-.09,dot(axis,d)));
-    if(wallFree)anchor=eye+d*wallHit;
+    if(wallFree)anchor=d*wallHit;
    float blur=clamp(.42+.015*motion,.52,1.22);
     vec3 paint=vec3(.76,.745,.71);
     if(k==1){
@@ -337,7 +344,8 @@ void main(){
          vert=unit(cross(axis,tangent));
        }
        vec2 st=vec2(dot(anchor,tangent),dot(anchor,vert))/1.85;
-      vec3 b=linearize(textureLod(brick,st,clamp(log2(z*1.3/nv)+blur,0.,6.)).rgb);
+      float brickDepth=wallPaint?wallHit:z;
+      vec3 b=linearize(textureLod(brick,st,clamp(log2(brickDepth*1.3/nv)+blur,0.,6.)).rgb);
       paint=.41*b+.24*luma(b)+.056;
    }else if(k==2){
       vec3 tangent=unit(cross(axis,vec3(0,0,1)));

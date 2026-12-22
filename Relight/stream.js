@@ -21,39 +21,30 @@ const textures=[];
 for(const [i,name] of ['photo','dataMap','brick','wood','past','pastDepth'].entries()){
   textures[i]=gl.createTexture();
   gl.activeTexture(gl.TEXTURE0+i); gl.bindTexture(gl.TEXTURE_2D,textures[i]);
-  if(i>=4){
-    gl.uniform1i(loc(name),i);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,i===4?gl.LINEAR:gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,i===4?gl.LINEAR:gl.NEAREST);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
-    continue;
-  }
   gl.uniform1i(loc(name),i);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,i<2?gl.NEAREST:gl.LINEAR_MIPMAP_LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,i<2?gl.NEAREST:gl.LINEAR);
-  if(i<2){
+  if(i<2||i>=4){
+    for(const filter of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,filter,gl.NEAREST);
     for(const ax of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,ax,gl.CLAMP_TO_EDGE);
+    if(i>=4)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
   }else{
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
     const img=await createImageBitmap(await fetch('tex_'+name+'.png').then(r=>r.blob()));
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
     gl.generateMipmap(gl.TEXTURE_2D);img.close();
   }
 }
-// Dense semantic wall mask (high bit of the object-label byte) for room
-// replacement across depth holes and wall-plane gaps.
-const wallMask=gl.createTexture();
-gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,wallMask);
+// The photo textures swap every frame. Only the history slot interpolates.
+const historySampler=gl.createSampler();
+for(const filter of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.samplerParameteri(historySampler,filter,gl.LINEAR);
+for(const ax of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.samplerParameteri(historySampler,ax,gl.CLAMP_TO_EDGE);
+gl.bindSampler(4,historySampler);
+// Read bit 7 from the same R8 texture as the object pass. A packet without
+// labels must never inherit the last frame's wall, including after a reset.
+gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
-gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
-gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
 gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,1,1,0,gl.RED,gl.UNSIGNED_BYTE,new Uint8Array([0]));
 gl.uniform1i(loc('wallMask'),9);
-function uploadWall(w,h,data){
-  gl.activeTexture(gl.TEXTURE9);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,w>>1,h>>1,0,gl.RED,gl.UNSIGNED_BYTE,data);
-  gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
-}
 // Local visibility volume. Integrate only the current and previous measurements.
 const volume=new Uint8Array(128*80*128), voxel=.085;
 let origin=null;
@@ -141,13 +132,19 @@ function report(){
 async function read(url){
   const response=await fetch(url,{cache:'no-store'});
   if(!response.ok)throw Error('等待 RGB-D 数据');
-  const buf=await response.arrayBuffer(),len=new DataView(buf).getUint32(0,true);
+  await readPacket(await response.arrayBuffer());
+}
+async function readPacket(buf){
+  const len=new DataView(buf).getUint32(0,true);
   const f=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,len)));
   if(frame?.stamp===f.stamp)return;
   const [fx,fy,cx,cy,w,h]=f.intr;
   const jpg=4+len+w*h*4,end=buf.byteLength-(f.objectBytes||0);
   const img=await createImageBitmap(new Blob([new Uint8Array(buf,jpg,end-jpg)],{type:'image/jpeg'}));
-  if(objects&&f.objectBytes){const labels=new Uint8Array(buf,end);objects.upload(w,h,labels);uploadWall(w,h,labels);}
+  if(objects){
+    if(f.objectBytes)objects.upload(w,h,new Uint8Array(buf,end));
+    gl.uniform1i(loc('wallMask'),f.objectBytes?8:9);
+  }
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);}
   const reuse=frame && !f.reset && frame.good && f.good && frame.replay===f.replay &&
     f.intr.every((x,i)=>x===frame.intr[i]) && f.seq>frame.seq && f.seq-frame.seq<12 &&
@@ -168,7 +165,12 @@ async function read(url){
   gl.uniform4f(loc('intr'),fx,fy,cx,cy);
   gl.uniform3fv(loc('eye'),f.T.slice(0,3).map(r=>r[3]));
   gl.uniformMatrix3fv(loc('rot'),false,[0,1,2].flatMap(i=>f.T.slice(0,3).map(r=>r[i])));
-  gl.uniform3fv(loc('down'),f.down);gl.uniform3fv(loc('lamp'),f.light);
+  // The room fitter may still have its initial Y axis after a SLAM
+  // reset. Use the measured floor for brick courses in that case.
+  const up=f.objects?.up;
+  const stale=f.objects?.floor&&up&&up.reduce((sum,v,i)=>sum+v*f.down[i],0)>-.94;
+  gl.uniform3fv(loc('down'),stale?up.map(v=>-v):f.down);
+  gl.uniform3fv(loc('lamp'),f.light);
   gl.uniform3fv(loc('env[0]'),f.env.flat());
   const planes=Array.from({length:4},(_,i)=>f.planes[i]||[0,0,0,0,0]);
   gl.uniform4fv(loc('eq[0]'),planes.flatMap(r=>r.slice(1)));
@@ -247,6 +249,7 @@ function captures(){
     }));
 }
 if(params.get('audit')==='1'){
+  window.loadAuditPacket=readPacket;
   window.capture=async n=>{
     await read('scan/sample'+Number(n)+'.rgbd');
     return Object.values(captures());
